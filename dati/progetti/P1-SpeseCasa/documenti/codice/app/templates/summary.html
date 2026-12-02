@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+
+{% block content %}
+<h1>{{ t('summary_title') }}</h1>
+
+<form class="filters" method="get" action="/">
+  <div class="field">
+    <label for="field-month">{{ t('month') }}</label>
+    <input type="month" id="field-month" name="month" value="{{ month_value }}"
+           pattern="[0-9]{4}-[0-9]{2}" aria-describedby="hint-month{% if month_error %} error-month{% endif %}"
+           {% if month_error %}aria-invalid="true"{% endif %}>
+    <p class="hint" id="hint-month">{{ t('hint_month_format') }}</p>
+    {% if month_error %}<p class="field-error" id="error-month"><span aria-hidden="true">!</span> {{ month_error }}</p>{% endif %}
+  </div>
+  <div class="field">
+    <label for="field-category">{{ t('category') }}</label>
+    <select id="field-category" name="category">
+      <option value="">{{ t('all_categories') }}</option>
+      {% for category in categories %}
+      <option value="{{ category.code }}"{% if category.code == selected_category %} selected{% endif %}>
+        {{ category_label(category) }}{% if not category.active %} ({{ t('inactive_category') }}){% endif %}
+      </option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field field-actions">
+    <button type="submit">{{ t('update') }}</button>
+  </div>
+</form>
+
+<h2>{{ t('expenses_of_month', month=month_name) }}</h2>
+{% if expenses %}
+<div class="table-wrap" role="region" tabindex="0" aria-label="{{ t('expenses_of_month', month=month_name) }}">
+  <table>
+    <caption class="visually-hidden">{{ t('expenses_of_month', month=month_name) }}</caption>
+    <thead>
+      <tr>
+        <th scope="col">{{ t('col_date') }}</th>
+        <th scope="col">{{ t('col_descr') }}</th>
+        <th scope="col">{{ t('col_category') }}</th>
+        <th scope="col">{{ t('col_payer') }}</th>
+        <th scope="col" class="numeric">{{ t('col_amount') }}</th>
+        <th scope="col">{{ t('col_actions') }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for expense in expenses %}
+      <tr>
+        <td>{{ show_date(expense.date) }}</td>
+        <th scope="row" class="row-title">{{ expense.descr }}</th>
+        <td>{{ category_label(expense) }}</td>
+        <td>{{ expense.payer_name }}</td>
+        <td class="numeric">{{ money(expense.amount) }}</td>
+        <td>
+          <a class="action" href="/expenses/{{ expense.id }}/delete">
+            {{ t('delete') }}<span class="visually-hidden"> – {{ t('delete_expense_named', descr=expense.descr) }}</span>
+          </a>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p class="empty">{{ t('no_expenses') }}</p>
+{% endif %}
+
+<h2>{{ t('month_total') }}</h2>
+<p class="total">{{ money(total) }}</p>
+
+<h2 id="totals-heading">{{ t('totals_by_category') }}</h2>
+{% if total_rows %}
+<figure class="chart-figure">
+  <canvas id="category-chart" width="400" height="400" role="img"
+          aria-label="{{ t('chart_alt') }}"></canvas>
+  <figcaption>{{ t('chart_caption') }}</figcaption>
+</figure>
+<div class="table-wrap" role="region" tabindex="0" aria-label="{{ t('totals_by_category') }}">
+  <table>
+    <caption>{{ t('chart_caption') }}</caption>
+    <thead>
+      <tr>
+        <th scope="col">{{ t('col_category') }}</th>
+        <th scope="col" class="numeric">{{ t('col_amount') }}</th>
+        <th scope="col" class="numeric">{{ t('col_percent') }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for entry in total_rows %}
+      <tr>
+        <th scope="row">{{ entry.label }}</th>
+        <td class="numeric">{{ entry.amount }}</td>
+        <td class="numeric">{{ entry.percent }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p class="empty">{{ t('no_expenses') }}</p>
+{% endif %}
+
+<h2>{{ t('download_heading') }}</h2>
+<p class="downloads">
+  <a href="/summary.csv?{{ download_query }}">{{ t('download_csv') }}</a>
+  <a href="/summary.pdf?{{ download_query }}">{{ t('download_pdf') }}</a>
+</p>
+{% endblock %}
+
+{% block scripts %}
+{% if total_rows %}
+<script id="chart-data" type="application/json">{{ chart_json | safe }}</script>
+<script src="/static/vendor/chart.umd.js"></script>
+<script src="/static/js/summary.js"></script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,72 @@
+# P2 PrenotaCampo – Architettura (implementa P2_requisiti.md)
+Vincola le scelte tecnologiche, il modello dati, i servizi REST e le regole non negoziabili. Organizzazione del codice, nomi delle classi, componenti e stile sono scelti da chi realizza; i nomi del modello dati e dei servizi REST sono invece vincolanti.
+
+## Scelte tecnologiche
+- Backend: Java 21; Spring Boot 3 (web, validation, security, jdbc, mail, scheduling); SQLite in modalità WAL, file unico, tramite sqlite-jdbc; schema creato e aggiornato con Flyway.
+- Frontend: React 18 con TypeScript e React Router, compilato con Vite; i file compilati sono serviti dal backend. Nessuna libreria di componenti grafici.
+- Frontend e backend dialogano solo tramite servizi REST con dati JSON, sotto /api.
+- PDF con OpenPDF; file Excel con Apache POI; file calendario .ics generato direttamente; fusi orari con java.time (Europe/Rome).
+- Test: JUnit 5 e Spring Boot Test per il backend; Vitest e Testing Library per il frontend.
+- Nessuna dipendenza oltre a queste; nessun servizio esterno richiesto per funzionare.
+
+Motivazione non funzionale: manutenibilità. La tipizzazione statica di Java e TypeScript rende il codice più facile da leggere e verificare; il contratto REST separa interfaccia e logica, che si possono testare e sostituire indipendentemente; lo stack è diffuso e facilita il passaggio ad altri manutentori.
+
+## Struttura
+Un solo progetto e un solo eseguibile, con tre parti:
+- backend: servizi REST, regole di prenotazione e annullamento, accesso al database, email, ricevuta PDF, file .ics ed Excel;
+- frontend: pagine Calendario, Prenotazione, Le mie prenotazioni, Elenco del gestore (riservate agli utenti autenticati) e pagina Informativa privacy (pubblica, raggiungibile solo dal collegamento nel modulo di prenotazione, senza voci di menu); nessuna pagina di accesso, salvo il comando di test "Accedi come" descritto sotto;
+- elaborazione oraria dei promemoria: nello stesso backend, pianificata ogni ora con lo scheduling di Spring; avviabile anche una sola volta da riga di comando con lo stesso eseguibile e l'argomento --promemoria (esegue, scrive il log ed esce). È idempotente.
+Il calcolo del prezzo, quello della penale e la scelta delle prenotazioni da avvisare sono funzioni pure, verificabili con test propri.
+
+## Identità (SSO con il sito del circolo, simulato)
+- Il backend ottiene l'utente corrente da un'unica interfaccia di identità, che restituisce: utente_id, nome, email, cellulare (facoltativo), ruolo ('cliente' | 'gestore').
+- Nel funzionamento reale l'accesso avviene sul sito del circolo: se una chiamata ai servizi risponde 401, il frontend reindirizza automaticamente all'indirizzo di accesso del sito del circolo, letto dalla configurazione.
+- In questo rilascio esiste solo l'implementazione simulata, senza collegamento reale al sito del circolo. La configurazione dell'applicazione definisce due utenti fittizi, uno con ruolo cliente e uno con ruolo gestore (identificativo, nome, email, cellulare).
+- Comando di test "Accedi come" (solo in modalità simulata): in testata, al posto del reindirizzamento, il frontend mostra il comando "Accedi come" con la scelta tra Cliente e Gestore; la scelta è conservata nella sessione del server e può essere cambiata in qualsiasi momento. Serve solo a semplificare i test: non è un requisito del circolo, non esiste nel funzionamento reale ed è escluso dal conteggio SNAP.
+- Un'implementazione OpenID Connect verso il sito del circolo potrà sostituire quella simulata senza modifiche al resto del codice; non fa parte di questo rilascio.
+- Tutti i servizi sotto /api richiedono un utente autenticato, tranne quelli sotto /api/identita; i servizi sotto /api/gestore richiedono il ruolo gestore. Una richiesta senza utente riceve 401, una con ruolo insufficiente 403.
+
+## Modello dati
+Nomi di tabelle, colonne e valori degli stati sono vincolanti: gli strumenti di verifica li usano così come sono. Importi in centesimi (interi); date come AAAA-MM-GG e ore come intero 8-21, in ora italiana; istanti (colonne *_il) come data e ora ISO 8601 con fuso.
+
+campo(id, nome, tipo: 'tennis' | 'padel')
+prenotazione(id, campo_id, data, ora_inizio, utente_id, nome_cliente, email_cliente, cellulare_cliente, prezzo_centesimi, penale_centesimi, penale_saldata, codice_prenotazione, stato: 'confermata' | 'annullata', motivo_annullamento: 'cliente' | 'cliente_non_presentato' | 'gestore', annullata_il, consenso_privacy_il, promemoria_inviato, creata_il)
+
+- utente_id è l'identificativo dell'utente sul sito del circolo; nome_cliente ed email_cliente sono copiati dal profilo al momento della prenotazione.
+- penale_centesimi vale 0 se non c'è penale; penale_saldata vale 0 o 1 (predefinito 0) ed è modificata solo dai tecnici.
+- promemoria_inviato vale 0 o 1 (predefinito 0).
+- motivo_annullamento e annullata_il sono nulli finché la prenotazione è confermata.
+- codice_prenotazione è unico.
+
+Vincoli e indici: un vincolo del database impedisce due prenotazioni con stato 'confermata' sullo stesso campo, data e ora_inizio; indici su (data, ora_inizio) e su (stato, data) per l'elenco del gestore e per i promemoria; indice su (utente_id, data) per "Le mie prenotazioni" e per i controlli sul cliente.
+Colonne aggiuntive sono ammesse se servono; quelle elencate devono esistere con questi nomi.
+
+## Servizi REST
+Nomi e percorsi vincolanti; errori restituiti come JSON {codice, messaggio} con messaggio in italiano.
+- GET /api/identita — utente corrente (nome, email, cellulare, ruolo), usato dal frontend per mostrare le funzioni del ruolo; 401 se nessun utente
+- POST /api/identita/simulata {ruolo: 'cliente' | 'gestore'} — solo in modalità simulata, per il comando di test "Accedi come"; non esiste nel funzionamento reale ed è escluso dal conteggio SNAP
+- GET /api/campi
+- GET /api/calendario?campo_id=&dal=AAAA-MM-GG — sette giorni a partire da dal: per ogni turno data, ora_inizio, stato ('libero' | 'occupato' | 'passato'), prezzo_centesimi
+- POST /api/prenotazioni {campo_id, data, ora_inizio, cellulare, consenso_privacy}
+- GET /api/mie-prenotazioni — include, per le prenotazioni annullabili, la penale_prevista_centesimi
+- POST /api/mie-prenotazioni/{id}/annullamento
+- GET /api/gestore/prenotazioni?dal=&al=&stato=
+- GET /api/gestore/prenotazioni.xlsx?dal=&al=&stato=
+- POST /api/gestore/prenotazioni/{id}/annullamento {motivo: 'cliente_non_presentato' | 'gestore'}
+
+## Regole di realizzazione
+- Creazione della prenotazione in un'unica transazione, con i controlli: utente autenticato; consenso privacy dato; nessuna penale aperta; meno di 2 prenotazioni future confermate; data e turno validi e non passati; turno libero. Il conflitto sul vincolo del database si traduce in un messaggio di turno non più disponibile, non in un errore del server.
+- Consenso privacy: casella da spuntare presente solo nel modulo di prenotazione, con il collegamento all'informativa; non è preselezionata.
+- Penale aperta: esiste una prenotazione dell'utente con penale_centesimi > 0 e penale_saldata = 0.
+- Prenotazione futura: stato 'confermata' e inizio del turno successivo all'istante attuale.
+- Prezzo: tariffa oraria per tipo di campo; +20% se ora_inizio ≥ 18; arrotondamento al centesimo (half-up).
+- Penale: 50% del prezzo, arrotondamento half-up. Annullamento del cliente: 0 se mancano più di 24 h all'inizio del turno; 50% da 24 h prima fino alla fine del turno; dopo la fine del turno il cliente non può annullare. Annullamento del gestore: motivo 'gestore' → 0; motivo 'cliente_non_presentato' → 50%, ammesso solo dall'inizio del turno in poi.
+- Il cliente può annullare solo le proprie prenotazioni (controllo su utente_id lato server).
+- Codice di prenotazione generato in modo casuale non prevedibile; non serve per annullare; compare nell'email, nella ricevuta, in "Le mie prenotazioni" e nell'elenco del gestore.
+- Promemoria: a ogni esecuzione si scelgono le prenotazioni con stato 'confermata', promemoria_inviato = 0, inizio del turno tra 23 e 24 ore dopo l'istante dell'esecuzione e creata_il almeno 24 ore prima dell'inizio del turno. Gli intervalli si calcolano su istanti reali in Europe/Rome, quindi restano corretti nei giorni del cambio dell'ora. Per ciascuna si invia l'email e si imposta promemoria_inviato = 1 anche se l'invio fallisce (un solo tentativo). Esecuzioni ripetute non inviano doppioni.
+- Email di conferma, di annullamento e di promemoria: inviate subito (le prime due dopo la conclusione della transazione); in caso di errore si scrive nel log, senza ritentativi.
+- Modalità di invio: server SMTP se configurato nell'ambiente, altrimenti i messaggi vengono salvati come file in una cartella locale.
+- Elenco del gestore: intervallo validato (inizio non oltre 6 mesi fa, inizio non successivo alla fine); l'esportazione usa gli stessi dati e lo stesso ordine della pagina.
+- Protezione CSRF su tutte le richieste che modificano dati: token in un cookie, ripetuto in un'intestazione della richiesta e confrontato a tempo costante.
+- Blocco di turni: nessuna funzione; se serve, intervengono i tecnici nel codice.
+- Pagine con HTML semantico, etichette collegate ai campi, messaggi d'errore annunciati ai lettori di schermo, focus spostato sul titolo della pagina a ogni cambio di pagina, layout fluido fino a 320 px.

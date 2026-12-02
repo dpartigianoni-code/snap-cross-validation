@@ -1,0 +1,38 @@
+# P1 SpeseCasa – Architettura (implementa P1_requisiti.md)
+Vincola le scelte tecnologiche, il modello dati e le regole non negoziabili. Organizzazione del codice, nomi dei moduli, template e stile sono scelti da chi realizza; i nomi del modello dati sono invece vincolanti.
+
+## Scelte tecnologiche
+- Python 3.11; FastAPI; SQLAlchemy 2; SQLite, file unico.
+- Pagine HTML generate dal server con Jinja2 e JavaScript essenziale, senza framework frontend; grafico con Chart.js.
+- PDF con fpdf2; formati locali con Babel; password con bcrypt; file di impostazioni in formato TOML letto con tomllib.
+- Test con pytest.
+- Nessuna dipendenza oltre a queste; nessun servizio esterno richiesto per funzionare.
+
+## Struttura
+Un'unica applicazione web con le pagine: riepilogo del mese, inserimento ed eliminazione spesa, rimborso, saldi, domande frequenti. 
+I totali per categoria del grafico sono forniti dal server in JSON e disegnati dal JavaScript della pagina, con sotto una tabella equivalente.
+Il calcolo delle quote, dei saldi e dei pagamenti suggeriti è realizzato come funzioni pure, verificabili con test propri.
+
+## Modello dati
+Nomi di tabelle, colonne e valori sono vincolanti. Importi in centesimi (interi); date come AAAA-MM-GG.
+
+person(id, name, active)
+category(code, label_it, label_en, active)
+expense(id, descr, amount, date, payer_id, category_code)
+share(expense_id, person_id, amount)
+refund(id, from_id, to_id, amount, date)
+login_block(client, failures, locked_until)   client = indirizzo di rete
+
+Vincoli: la somma delle quote di una spesa è uguale al suo importo; nomi dei coinquilini e codici delle categorie unici; indice sulla data delle spese.
+Colonne aggiuntive sono ammesse se servono; quelle elencate devono esistere con questi nomi.
+
+## Impostazioni
+File TOML nella cartella dell'applicazione, con l'elenco dei coinquilini e, per ogni categoria, codice ed etichette in italiano e inglese; contiene i valori iniziali indicati nei requisiti e il codice "altro" è obbligatorio. A ogni richiesta si verifica se il file è cambiato e, se valido, si aggiornano person e category: le voci nuove sono inserite, quelle assenti disattivate (active = 0), i nomi modificati aggiornati. Se il file non è valido si continua con l'ultima configurazione valida e si mostra un avviso che indica l'errore. I moduli propongono solo le voci attive; spese e saldi mostrano anche quelle disattivate.
+
+## Regole di realizzazione
+- Divisione in parti uguali: quota intera in centesimi, resto attribuito al pagante (se non coinvolto, al primo partecipante). Percentuali: quota arrotondata al centesimo, resto come sopra.
+- Saldo di un coinquilino: pagato − dovuto + rimborsi dati − rimborsi ricevuti. I pagamenti suggeriti sono un elenco che azzera tutti i saldi, il più corto possibile.
+- Eliminazione di una spesa: rimozione anche delle sue quote, in un'unica transazione.
+- Accesso: autenticazione HTTP Basic con un'unica password condivisa, il cui hash è letto dall'ambiente e non è mai presente nel codice; 5 tentativi errati dallo stesso indirizzo di rete bloccano l'accesso per 15 minuti; i blocchi sono conservati nel database, non in memoria.
+- Lingua scelta in base alle preferenze del browser, con l'italiano come predefinito; testi, etichette delle categorie, formati di date e importi coerenti con la lingua anche nei file scaricati.
+- Pagine con HTML semantico, etichette collegate ai campi, messaggi d'errore annunciati ai lettori di schermo, layout fluido fino a 320 px, alternativa testuale al grafico.

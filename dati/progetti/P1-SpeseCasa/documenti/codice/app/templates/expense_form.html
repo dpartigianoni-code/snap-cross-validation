@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+
+{% block content %}
+<h1>{{ t('new_expense_title') }}</h1>
+
+{{ ui.error_summary(errors, t) }}
+
+{% if not persons %}
+<p class="empty">{{ t('no_active_people') }}</p>
+{% elif not categories %}
+<p class="empty">{{ t('no_active_categories') }}</p>
+{% else %}
+<p class="hint">{{ t('required_fields_note') }}</p>
+
+<form method="post" action="/expenses/new" class="stacked" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+  <div class="field">
+    <label for="field-descr">{{ t('f_descr') }} <span aria-hidden="true">*</span></label>
+    <input type="text" id="field-descr" name="descr" maxlength="100" required
+           value="{{ values.descr }}"{{ ui.described_by(errors, 'descr', '') }}>
+    {{ ui.field_error(errors, 'descr') }}
+  </div>
+
+  <div class="field">
+    <label for="field-amount">{{ t('f_amount') }} <span aria-hidden="true">*</span></label>
+    <input type="text" inputmode="decimal" id="field-amount" name="amount" required
+           value="{{ values.amount }}"{{ ui.described_by(errors, 'amount', 'hint-amount') }}>
+    <p class="hint" id="hint-amount">{{ t('amount_hint', max=max_amount) }}</p>
+    {{ ui.field_error(errors, 'amount') }}
+  </div>
+
+  <div class="field">
+    <label for="field-date">{{ t('f_date') }} <span aria-hidden="true">*</span></label>
+    <input type="date" id="field-date" name="date" required max="{{ today_iso }}"
+           value="{{ values.date }}"{{ ui.described_by(errors, 'date', 'hint-date') }}>
+    <p class="hint" id="hint-date">{{ t('hint_date_format') }}</p>
+    {{ ui.field_error(errors, 'date') }}
+  </div>
+
+  <div class="field">
+    <label for="field-payer">{{ t('f_payer') }} <span aria-hidden="true">*</span></label>
+    <select id="field-payer" name="payer" required{{ ui.described_by(errors, 'payer', '') }}>
+      <option value="">—</option>
+      {% for person in persons %}
+      <option value="{{ person.id }}"{% if values.payer == person.id|string %} selected{% endif %}>{{ person.name }}</option>
+      {% endfor %}
+    </select>
+    {{ ui.field_error(errors, 'payer') }}
+  </div>
+
+  <div class="field">
+    <label for="field-category">{{ t('f_category') }} <span aria-hidden="true">*</span></label>
+    <select id="field-category" name="category" required{{ ui.described_by(errors, 'category', '') }}>
+      <option value="">—</option>
+      {% for category in categories %}
+      <option value="{{ category.code }}"{% if values.category == category.code %} selected{% endif %}>{{ category_label(category) }}</option>
+      {% endfor %}
+    </select>
+    {{ ui.field_error(errors, 'category') }}
+  </div>
+
+  <fieldset id="field-split">
+    <legend>{{ t('f_split') }} <span aria-hidden="true">*</span></legend>
+    {{ ui.help_details(t, t('f_split'), t('help_split')) }}
+    <div class="choice">
+      <input type="radio" id="split-equal" name="split" value="equal"
+             {% if values.split != 'percent' %}checked{% endif %}>
+      <label for="split-equal">{{ t('split_equal') }}</label>
+    </div>
+    <div class="choice">
+      <input type="radio" id="split-percent" name="split" value="percent"
+             {% if values.split == 'percent' %}checked{% endif %}>
+      <label for="split-percent">{{ t('split_percent') }}</label>
+    </div>
+    {{ ui.field_error(errors, 'split') }}
+  </fieldset>
+
+  <fieldset id="field-participants" tabindex="-1">
+    <legend>{{ t('f_participants') }} <span aria-hidden="true">*</span></legend>
+    {{ ui.field_error(errors, 'participants') }}
+    <p class="hint" id="field-percent_total" tabindex="-1">{{ t('percent_hint') }}</p>
+    {{ ui.field_error(errors, 'percent_total') }}
+    <ul class="participants" id="participants-list">
+      {% for person in persons %}
+      <li>
+        <div class="choice">
+          <input type="checkbox" id="participant-{{ person.id }}" name="participants"
+                 value="{{ person.id }}"
+                 {% if person.id|string in values.participants %}checked{% endif %}>
+          <label for="participant-{{ person.id }}">{{ person.name }}</label>
+        </div>
+        <div class="percent-field">
+          <label for="field-percent_{{ person.id }}">{{ t('percent_for', name=person.name) }}</label>
+          <input type="text" inputmode="decimal" id="field-percent_{{ person.id }}"
+                 name="percent_{{ person.id }}" value="{{ values.percents.get(person.id|string, '') }}"
+                 {{ ui.described_by(errors, 'percent_' ~ person.id, '') }}>
+          {{ ui.field_error(errors, 'percent_' ~ person.id) }}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  </fieldset>
+
+  <div class="field field-actions">
+    <button type="submit">{{ t('save') }}</button>
+    <a class="action" href="/">{{ t('cancel') }}</a>
+  </div>
+</form>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if persons and categories %}
+<script src="/static/js/expense-form.js"></script>
+{% endif %}
+{% endblock %}

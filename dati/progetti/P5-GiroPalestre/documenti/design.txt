@@ -1,0 +1,112 @@
+# P5 GiroPalestre – Architettura (implementa P5_requisiti.md)
+Job batch giornaliero, senza interfaccia utente e senza avvio manuale. Vincola tecnologie, componente riusato, cartelle, formati di scambio e regole non negoziabili. Organizzazione del codice e nomi delle classi sono liberi; nomi di cartelle, file e proprietà dei formati di scambio sono vincolanti.
+
+## Scelte tecnologiche
+- Java 21; build con Maven. Il job batch è distribuito come pacchetto `giropalestre-batch.jar` (dipendenze incluse): non è un programma da lanciare a mano, lo avvia solo lo scheduler.
+- Dipendenze: Jackson Databind 2.17 per il JSON; JUnit 5 per i test. Nessun'altra libreria, nessun database, nessun server, nessuna interfaccia grafica.
+- Il job è registrato nello scheduler del sistema operativo (Utilità di pianificazione di Windows; cron su Linux) e parte ogni mattina all'orario stabilito: esegue un'elaborazione completa, restituisce l'esito allo scheduler con il codice di uscita e termina. Nessuno scheduler interno, nessun processo sempre attivo.
+- Log tecnico con java.util.logging su `log/giropalestre.log`.
+
+Motivazione dei formati:
+- **JSON** per gli ordini validi restituiti dal componente e per l'elenco dei giri: la struttura è gerarchica (giro → tappe → ordini → prodotti) e il JSON la rappresenta senza ripetizioni; palmare e fatturazione lo leggono con librerie standard.
+- **CSV** per il file dei tempi: è una tabella piatta (partenza, arrivo, minuti), mantenuta a mano dall'azienda e modificabile con Excel; in JSON sarebbe più verboso e meno comodo da aggiornare, senza alcun vantaggio.
+- I tre formati dei gestionali (A testo, B Excel, C strutturato) non sono definiti qui: li legge solo il componente Registro ordini.
+
+## Componente riusato (obbligatorio)
+`componenti/registro-ordini.jar`, fornito con il progetto, usato così com'è: non va modificato, copiato, riscritto né sostituito con codice equivalente. Il job non contiene alcun controllo sugli ordini.
+- Chiamata: `RegistroOrdini.elabora(List<Path> file)` con tutti i file presenti nella cartella di arrivo.
+- Risultato: il JSON degli ordini validi (formato sotto). Registro degli ordini arrivati, errori e avvisi ai referenti restano interni al componente.
+
+## Cartelle e file
+Percorsi in `config/giropalestre.properties` (valori predefiniti indicati).
+```
+arrivi/                         file degli ordini delle palestre (tipi A, B, C), come arrivano
+arrivi/elaborati/               file già passati al componente, spostati qui con lo stesso nome
+dati/tempi.csv                  tempi di percorrenza (esistente, mantenuto dall'azienda)
+uscita/palmare/giri_AAAA-MM-GG.json        \ stesso contenuto,
+uscita/fatturazione/giri_AAAA-MM-GG.json   / byte per byte
+log/giropalestre.log
+```
+
+## Formati di scambio
+Codifica UTF-8. Date in JSON come `AAAA-MM-GG` (ISO 8601). Tempi in minuti interi.
+
+### Ingresso 1 – Ordini validi (restituiti dal Registro ordini)
+Array di ordini; un elemento per ordine.
+```json
+[
+  {
+    "numero_ordine": "A-2026-0412",
+    "data_ordine": "2026-10-18",
+    "palestra": { "codice": "P03", "nome": "Fit Center Nord", "indirizzo": "Via Roma 12, Milano", "zona": "NORD" },
+    "prodotti": [
+      { "codice": "INT-050", "descrizione": "Proteine whey 1 kg", "quantita": 6 }
+    ]
+  }
+]
+```
+Proprietà (9): numero_ordine, data_ordine, palestra.codice, palestra.nome, palestra.indirizzo, palestra.zona, prodotti[].codice, prodotti[].descrizione, prodotti[].quantita (confezioni, intero).
+
+### Ingresso 2 – Tempi di percorrenza (`dati/tempi.csv`)
+Intestazione inclusa, separatore `;`.
+```
+partenza;arrivo;minuti
+MAG;P03;14
+P03;MAG;16
+P03;P07;9
+NORD;CENTRO;12
+```
+Proprietà (3): partenza, arrivo, minuti.
+- I tre tipi di tratta stanno nello stesso file e si distinguono dai codici: `MAG` è il magazzino, i codici palestra sono quelli degli ordini, i codici zona sono quelli di `palestra.zona`. Magazzino, palestre e zone hanno codici distinti tra loro.
+- Il tempo può essere diverso nei due sensi: ogni direzione ha la propria riga.
+
+### Uscita – Elenco dei giri (palmare e fatturazione)
+```json
+{
+  "data": "2026-10-19",
+  "giri": [
+    {
+      "numero_giro": 1,
+      "zone": ["NORD"],
+      "durata_minuti": 57,
+      "tappe": [
+        {
+          "posizione": 1,
+          "palestra": { "codice": "P03", "nome": "Fit Center Nord", "indirizzo": "Via Roma 12, Milano" },
+          "ordini": [
+            {
+              "numero_ordine": "A-2026-0412",
+              "data_ordine": "2026-10-18",
+              "prodotti": [ { "codice": "INT-050", "descrizione": "Proteine whey 1 kg", "quantita": 6 } ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+Proprietà nuove rispetto all'ingresso (5): data, numero_giro, zone, durata_minuti, posizione. Le altre sono le stesse dell'ordine, senza la zona della palestra (riportata a livello di giro in `zone`).
+
+## Struttura
+Un solo job, organizzato in step eseguiti in sequenza da un unico punto di ingresso del job:
+- job: lettura della configurazione, esecuzione degli step, esito per lo scheduler (codice di uscita 0 riuscita, 1 errore);
+- step di ingresso: chiamata al Registro ordini e lettura di `tempi.csv`;
+- step di pianificazione: composizione dei giri e ordine di visita, come funzioni pure (dati in ingresso → giri), verificabili con test propri senza file;
+- step di uscita: scrittura del JSON nelle due cartelle e spostamento dei file in `arrivi/elaborati/`.
+
+## Regole di realizzazione
+- Step del job, in quest'ordine: (1) elenco dei file in `arrivi/`; (2) chiamata al Registro ordini; (3) lettura di `tempi.csv`; (4) composizione dei giri; (5) ordine di visita di ogni giro; (6) scrittura dell'elenco nelle due cartelle di uscita; (7) spostamento dei file letti in `arrivi/elaborati/`. Lo spostamento avviene solo se i punti 1-6 sono riusciti, così un'esecuzione fallita può essere ripetuta rilanciando il job dallo scheduler.
+- Il job non controlla gli ordini ricevuti: tutti quelli restituiti dal componente sono pianificati. I tempi necessari si assumono presenti in `tempi.csv`;
+- Tappe: una per palestra; gli ordini della stessa palestra sono riuniti nella stessa tappa, in ordine di numero_ordine.
+- Composizione dei giri (deterministica):
+  1. le palestre con almeno un ordine sono raggruppate per `palestra.zona`;
+  2. le zone si elaborano in ordine alfabetico di codice; finché una zona ha palestre non assegnate si apre un nuovo giro e vi si mettono fino a 5 palestre della zona, in ordine di codice palestra;
+  3. se il giro ha meno di 5 palestre, si completa con le palestre non ancora assegnate della zona più vicina, cioè con il minor tempo in `tempi.csv` dalla zona del giro a quella zona (a parità, codice zona minore), in ordine di codice palestra; si passa alla zona successiva per vicinanza finché il giro arriva a 5 palestre o non restano palestre;
+  4. `numero_giro` è progressivo da 1 nell'elaborazione, nell'ordine di apertura dei giri; `zone` elenca le zone delle palestre del giro, in ordine alfabetico.
+- Durata di un giro: somma dei tempi magazzino → prima palestra, tra palestre consecutive, ultima palestra → magazzino.
+- Ordine di visita: quello di durata minima, trovato provando tutte le permutazioni (al massimo 5! = 120 per giro, quindi risultato esatto); a parità di durata si sceglie la sequenza di codici palestra alfabeticamente minore.
+- `data` dell'elenco è il giorno di esecuzione del job; il nome dei file è `giri_` + data + `.json`. Se nessun ordine è valido si scrive comunque l'elenco con `giri` vuoto.
+- Scrittura atomica: ogni file di uscita è scritto con un nome temporaneo e poi rinominato, così palmare e fatturazione non leggono mai un file incompleto. Le due copie hanno lo stesso contenuto byte per byte.
+- Ritentativi di invio: nessuno (fuori ambito). Se una scrittura fallisce, l'elaborazione termina con errore e codice di uscita 1.
+- Ambiente di riferimento: Windows con Java 21; il README riporta come registrare il job nell'Utilità di pianificazione (orario giornaliero, cartella di lavoro, utente di esecuzione) e come leggerne l'esito dal codice di uscita e dal log.

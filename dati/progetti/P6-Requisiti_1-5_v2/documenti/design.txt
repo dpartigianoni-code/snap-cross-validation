@@ -1,0 +1,277 @@
+# P6 OpenMRS – Design: base dati, liste configurabili, servizi REST e partizioni
+
+Modifica evolutiva «Allergie del paziente»: UC01 Inserimento allergia.
+
+## 1. Base dati: tabelle impattate
+
+### 1.1 Tabelle scritte
+Ogni inserimento scrive una riga in `allergy` e una riga in `allergy_reaction` per ogni reazione spuntata, nella stessa transazione.
+
+**allergy**: una riga per allergia del paziente.
+| Colonna | Tipo | Obbl. | Vincolo | Contenuto in UC01 |
+|---|---|---|---|---|
+| allergy_id | INT | sì | PK, autoincremento | generato |
+| patient_id | INT | sì | FK → patient.patient_id | paziente della cartella aperta |
+| coded_allergen | INT | sì | FK → concept.concept_id | allergene scelto; per Other è il concetto 5622 «Other» |
+| non_coded_allergen | VARCHAR(255) | no | | nome scritto in Other non-coded allergen (V1) |
+| allergen_type | VARCHAR(50) | sì | | DRUG, FOOD, ENVIRONMENT oppure OTHER (R5) |
+| severity_concept_id | INT | no | FK → concept.concept_id | Mild, Moderate o Severe (concetti 1498, 1499, 1500) |
+| comments | VARCHAR(1024) | no | | testo di Comments |
+| creator | INT | sì | FK → users.user_id | utente autenticato, valorizzato in automatico |
+| date_created | DATETIME | sì | | istante di registrazione, in automatico |
+| changed_by, date_changed | INT, DATETIME | no | changed_by FK → users | vuoti in inserimento |
+| voided, voided_by, date_voided, void_reason | BOOLEAN, INT, DATETIME, VARCHAR(255) | voided sì | voided_by FK → users | annullamento logico; in inserimento voided = falso |
+| uuid | CHAR(38) | no | | generato; è l'identificativo usato dai servizi |
+| encounter_id | INT | no | FK → encounter.encounter_id | non valorizzato da UC01 |
+| form_namespace_and_path | VARCHAR(255) | no | | non valorizzato da UC01 |
+
+**allergy_reaction**: una riga per reazione di un'allergia.
+| Colonna | Tipo | Obbl. | Vincolo | Contenuto in UC01 |
+|---|---|---|---|---|
+| allergy_reaction_id | INT | sì | PK, autoincremento | generato |
+| allergy_id | INT | sì | FK → allergy.allergy_id | allergia appena creata |
+| reaction_concept_id | INT | sì | FK → concept.concept_id | reazione spuntata; per Other è il concetto 5622 |
+| reaction_non_coded | VARCHAR(255) | no | | testo di Other non-coded allergic reaction (V2) |
+| uuid | CHAR(38) | no | | generato |
+
+Indici: uno per ogni chiave esterna (`allergy_patient_id_fk`, `allergy_coded_allergen_fk`, `allergy_severity_concept_id_fk`, `allergy_creator_fk`, `allergy_changed_by_fk`, `allergy_voided_by_fk`, `allergy_encounter_id_fk`, `allergy_reaction_allergy_id_fk`, `allergy_reaction_reaction_concept_id_fk`). Nessun vincolo unico impedisce due allergie con lo stesso allergene per un paziente: R3 è garantita dal codice (`AllergyValidator`), non dal database.
+
+Gli obblighi del database sono meno stretti di quelli dei requisiti. Gravità e reazioni non sono obbligatorie nelle tabelle: l'obbligo (R1) è controllato solo dal modulo nel browser.
+
+### 1.2 Tabelle lette
+| Tabella | Colonne usate | Perché |
+|---|---|---|
+| patient | patient_id, allergy_status (VARCHAR(50), obbligatoria, predefinito «Unknown»), voided | ricerca del paziente e controllo dei duplicati (R3). Lo stato «allergy_status» si legge solo se il paziente non ha allergie; UC01 non lo aggiorna. Il paziente è anche una persona: patient_id = person.person_id |
+| allergy, allergy_reaction | tutte | allergie già registrate, solo quelle con voided = falso: per rendere non selezionabili i loro allergeni (S3) e per il controllo dei duplicati al salvataggio (R3) |
+| concept | concept_id, uuid, is_set, class_id, datatype_id, retired | liste di allergeni e reazioni, concetti di gravità e di Other (§2); decodifica dei concetti registrati |
+| concept_set | concept_id, concept_set, sort_weight | appartenenza degli allergeni ai tre gruppi e delle reazioni alla lista delle reazioni |
+| concept_name | concept_id, name, locale, locale_preferred, concept_name_type, voided | etichette degli elementi delle liste; nomi degli allergeni già registrati |
+| concept_reference_map, concept_reference_term, concept_reference_source, fhir_concept_source | codici dei vocabolari collegati (CIEL, SNOMED CT…) | costruzione di `code.coding` nella risposta di S3; trasmessi ma non usati da UC01 |
+| users | user_id, uuid, person_id | autore della registrazione; in S3 anche l'autore delle allergie già registrate (`recorder`), trasmesso ma non usato |
+| global_property | property, property_value | impostazioni delle allergie (§2.4), lette dal backend |
+
+Struttura delle tabelle del dizionario usate dalle liste:
+- **concept**: concept_id INT PK, uuid CHAR(38), is_set BOOLEAN, class_id INT, datatype_id INT, short_name, description, form_text, version, retired e audit;
+- **concept_set**: concept_set_id INT PK, concept_id INT (membro), concept_set INT (insieme), sort_weight DOUBLE, creator, date_created, uuid;
+- **concept_name**: concept_name_id INT PK, concept_id INT, name VARCHAR(255), locale VARCHAR(50), locale_preferred BOOLEAN, concept_name_type VARCHAR(50), voided e audit, uuid;
+- **global_property**: property VARCHAR(255) PK, property_value TEXT, description TEXT, datatype, privilegi di lettura e modifica, uuid.
+
+```
+patient 1 ── N allergy 1 ── N allergy_reaction
+                │                    │
+                ├─ coded_allergen ───┼─ reaction_concept_id ─→ concept ── N concept_name
+                └─ severity_concept_id ─→ concept              concept 1 ── N concept_set (membri dei gruppi)
+allergy.creator → users
+```
+
+## 2. Liste statiche modificabili senza modifiche al codice
+Il modulo costruisce le sue liste dal dizionario dei concetti. Quali concetti usare lo dice la configurazione. Una lista cambia aggiungendo o togliendo concetti dal gruppo, senza toccare il codice né la struttura del database.
+
+### 2.1 File logico «Allergeni» (dizionario dei concetti, tre gruppi)
+| Gruppo (concetto insieme) | UUID | Tipo di allergene ricavato (R5) | Membri | Elementi mostrati |
+|---|---|---|---|---|
+| Reference application common drug allergens | 162552AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA | DRUG (farmaco) | 13 | 12: Sulfonamides, Statins, Penicillins, NSAIDs, Morphine, Erythromycins, Heparins, Codeine, ARBs (angiotensin II receptor blockers), ACE inhibitors, Aspirin, Cephalosporins |
+| Reference application common food allergens | 162553AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA | FOOD (alimento) | 13 | 12: Fish, Caffeine, Milk protein, Dairy food, Chocolate, Strawberries, Soy, Peanuts, Eggs, Shellfish, Beef, Wheat |
+| Reference application common environmental allergens | 162554AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA | ENVIRONMENT (ambiente) | 8 | 7: Mold, Latex, Ragweed, Pollen, Dust, Adhesive tape, Bee stings |
+
+- Ogni gruppo contiene anche il concetto 5622 «Other». Il modulo lo toglie dai gruppi e aggiunge in fondo una sola voce Other, di tipo OTHER (R5, V1).
+- Il campo Allergen mostra i 31 allergeni in ordine alfabetico e, in fondo, la voce Other.
+- Per ogni elemento il modulo usa uuid, nome (display) e gruppo di provenienza, da cui ricava il tipo di allergene.
+- Gli allergeni già registrati per il paziente sono mostrati ma non selezionabili (R3).
+
+### 2.2 File logico «Reazioni allergiche» (dizionario dei concetti)
+| Lista (concetto insieme) | UUID | Membri |
+|---|---|---|
+| Reference application allergic reactions | 162555AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA | 22: Rash, GI upset, Other, Hypertension, Flushing, Fever, Anaphylaxis, Headache, Bronchospasm, Myalgia, Hives, Arrhythmia, Dystonia, Itching, Diarrhoea, Anaemia, Unknown, Angioedema, Musculoskeletal pain, Mental status change, Hepatotoxicity, Cough |
+
+Select the reactions mostra tutti i 22 membri come caselle, in ordine alfabetico. Tra questi c'è anche Other: quando è spuntata compare il campo del testo libero (V2). Per ogni elemento il modulo usa uuid e nome.
+
+### 2.3 Gravità: lista fissa, configurabile solo nei collegamenti
+Le tre voci di Severity of worst reaction (Mild, Moderate, Severe) sono scritte nel codice del modulo, con etichette tradotte. La configurazione stabilisce solo a quale concetto corrisponde ciascuna: 1498, 1499 e 1500.
+- Aggiungere o togliere un livello richiede una modifica al codice.
+- Le etichette si possono cambiare senza codice, con le «Translation overrides» della configurazione del frontend.
+
+### 2.4 Dove si modificano le liste
+| Strumento | Che cosa modifica | File o tabelle |
+|---|---|---|
+| Pacchetto del dizionario importato all'avvio dal modulo Initializer | contenuto dei gruppi e delle reazioni | `configuration/backend_configuration/ocl/openmrs_CIELAllergySet_v7_autoexpand-7.2025-08-11_004701.zip` nel pacchetto demo 2.1.0 (raccolta OCL «CIEL Allergy Set», 116 concetti); in alternativa file CSV dei concetti in `configuration/backend_configuration/concepts/` |
+| Amministrazione del dizionario (interfaccia di amministrazione `legacyui`) o modulo Open Concept Lab (abbonamento a una raccolta) | aggiunta o rimozione di membri e nomi, anche tradotti | tabelle concept, concept_set, concept_name |
+| Configurazione del frontend (file JSON o Implementer Tools) | quali concetti usare per i gruppi, le reazioni, la gravità e Other; etichette | `config-schema.ts` del modulo; file servito con l'interfaccia (`SPA_CONFIG_URLS` = `config-core_demo.json` nella distribuzione) o `configuration/frontend_configuration/config.json` dei pacchetti di contenuto |
+| Impostazioni globali (amministrazione «Settings», servizio `systemsetting`, file Initializer `globalproperties`) | concetto di Other usato dal backend | tabella global_property |
+
+Chiavi della configurazione del frontend di `@openmrs/esm-patient-allergies-app` (sezione `concepts`). Nessun file della distribuzione 3.8.0 le modifica, quindi valgono questi valori:
+| Chiave | Valore | Uso |
+|---|---|---|
+| drugAllergenUuid | 162552AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA | gruppo farmaci |
+| foodAllergenUuid | 162553AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA | gruppo alimenti |
+| environmentalAllergenUuid | 162554AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA | gruppo ambiente |
+| allergyReactionUuid | 162555AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA | lista delle reazioni |
+| mildReactionUuid / moderateReactionUuid / severeReactionUuid | 1498AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA / 1499AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA / 1500AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA | voci di gravità |
+| otherConceptUuid | 5622AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA | voce Other di allergeni e reazioni |
+
+Impostazioni globali delle allergie, con i valori predefiniti del core. Nessun pacchetto della distribuzione le modifica:
+| Proprietà | Valore | Uso in UC01 |
+|---|---|---|
+| allergy.concept.otherNonCoded | 5622… | core: riconosce l'allergene non codificato (Other) e confronta i duplicati sul testo libero |
+| allergy.concept.severity.mild / .moderate / .severe | 1498…, 1499…, 1500… | modulo FHIR: calcola gravità e criticità delle allergie già registrate nella risposta di S3, che UC01 non usa |
+| allergy.concept.allergen.drug / .food / .environment, allergy.concept.reactions | 162552…, 162553…, 162554…, 162555… | nessuno: classe `AllergyProperties` del core; il modulo O3 usa la configurazione del frontend |
+| allergy.concept.unknown | 1067… | nessuno |
+| allergy.allergen.ConceptClasses, allergy.reaction.ConceptClasses | Drug,MedSet; Symptom | nessuno |
+
+## 3. Servizi REST impattati
+Tutti i servizi rispondono in JSON. L'autenticazione usa la sessione del browser (cookie JSESSIONID, ottenuto da `/ws/rest/v1/session`); in alternativa vale l'autenticazione Basic. Per i concetti si usa l'UUID CIEL: il codice seguito da «A» fino a 36 caratteri (es. 512 → `512AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA`).
+
+| # | Servizio | Passi di UC01 | Privilegio |
+|---|---|---|---|
+| S1 | `GET /ws/rest/v1/concept/{uuidGruppo}?v=full`, tre chiamate per i gruppi di allergeni | 2 (apertura del pannello) | Get Concepts |
+| S2 | `GET /ws/rest/v1/concept/162555AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA?v=full` | 2 | Get Concepts |
+| S3 | `GET /ws/fhir2/R4/AllergyIntolerance?patient={uuidPaziente}` | 2 (allergeni già registrati, R3) e 10 (dopo il salvataggio) | Get Allergies |
+| S4 | `POST /ws/rest/v1/patient/{uuidPaziente}/allergy` | 7-8 | Add Allergies (o Edit Allergies) |
+
+Le risposte di S1 e S2 restano in memoria nel browser per tutta la sessione dell'interfaccia: una modifica alle liste è visibile al successivo caricamento della pagina.
+
+### S1 e S2 – Lettura di un gruppo del dizionario
+- **Input**: nel percorso, l'UUID del concetto insieme; parametro `v=full` (rappresentazione completa).
+- **Output 200**: rappresentazione completa del concetto:
+  - `uuid`, `display`, `name`, `datatype`, `conceptClass`, `set`, `version`, `retired`;
+  - `names`, `descriptions`, `mappings`, `answers`, `setMembers`;
+  - `shortName`, `attributes`, `auditInfo`, `links`.
+- Ogni elemento di `setMembers` è in rappresentazione predefinita: `uuid`, `display`, `name`, `datatype`, `conceptClass`, `set`, `version`, `retired`, `names`, `descriptions`, `mappings`, `answers`, `setMembers`, `attributes`, `links`.
+- **Dati usati dal modulo**: solo `setMembers[].uuid` e `setMembers[].display`; il gruppo chiamato dà il tipo di allergene.
+- **Durante il caricamento** di S2 il pannello mostra l'indicatore «Loading ...» al posto dei campi.
+- **Errori**: 404 se il concetto non esiste; 401/403 senza sessione o privilegio. Il modulo non mostra messaggi: con S1 non riuscita Allergen offre solo Other, con S2 non riuscita non compaiono reazioni da spuntare.
+
+Estratto della risposta usata (S1, gruppo farmaci):
+```json
+{
+  "uuid": "162552AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  "display": "Reference application common drug allergens",
+  "set": true,
+  "setMembers": [
+    { "uuid": "162297AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "display": "Penicillins", "links": [ … ] },
+    { "uuid": "5622AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "display": "Other", "links": [ … ] }
+  ]
+}
+```
+
+### S3 – Allergie già registrate per il paziente (FHIR)
+- **Input**: parametro `patient` = UUID del paziente. Il servizio accetta anche:
+  - `category`, `code`, `severity`, `manifestation`, `clinical-status`, `_id`, `_lastUpdated`;
+  - `_sort`, `_include=AllergyIntolerance:patient`.
+  - Il modulo non usa nessuno di questi parametri.
+- **Esclusioni**: le allergie annullate (voided) sono escluse.
+- **Output 200**: Bundle FHIR `searchset` con `total`, `link` ed `entry[].resource` di tipo AllergyIntolerance:
+  - `id` = uuid dell'allergia; `meta.lastUpdated`, `meta.versionId`;
+  - `code`:
+    - `coding` costruito da uuid e codici collegati del concetto;
+    - `text` = nome del concetto, oppure testo libero per Other;
+  - inoltre:
+    - `clinicalStatus`, `verificationStatus`, `type`, `category`, `criticality`;
+    - `patient`, `recorder`, `recordedDate`;
+    - `note`, `reaction`.
+- **Paginazione**: il servizio pagina i risultati, 10 per pagina come impostazione predefinita (`fhir2.paging.default`, massimo `fhir2.paging.maximum` = 100). Il modulo legge solo `entry` della prima pagina.
+- **Dati usati da UC01**: per ogni allergia, il nome dell'allergene (`code.text`, o in mancanza `code.coding[0].display`). Il modulo lo confronta con il nome di ogni elemento di Allergen e rende non selezionabili quelli già presenti (R3). La voce Other resta sempre selezionabile.
+- **Dopo il salvataggio** (passo 10) il modulo ripete S3: l'allergene appena registrato non è più selezionabile (postcondizione).
+- **Errori**: 401 a sessione scaduta, 403 senza Get Allergies, 5xx errore del server. Il modulo non mostra messaggi e nessun allergene risulta non selezionabile: il duplicato è comunque rifiutato da S4 (R3, F3).
+
+Lo stesso servizio alimenta l'elenco della sezione Allergies da cui parte UC01, che non fa parte di questo studio.
+
+Estratto della risposta, con i campi usati da UC01:
+```json
+{
+  "resourceType": "Bundle",
+  "type": "searchset",
+  "total": 1,
+  "entry": [ {
+    "resource": {
+      "resourceType": "AllergyIntolerance",
+      "id": "6f1c…",
+      "code": { "coding": [ { "code": "162297AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "display": "Penicillins" }, … ], "text": "Penicillins" },
+      …
+    }
+  } ]
+}
+```
+
+### S4 – Registrazione di un'allergia
+- **Input**: nel percorso, l'UUID del paziente. Corpo JSON:
+
+| Campo | Obbl. per il servizio | Valore inviato dal modulo |
+|---|---|---|
+| allergen.allergenType | sì | DRUG, FOOD, ENVIRONMENT o OTHER (R5) |
+| allergen.codedAllergen.uuid | sì (o il testo libero) | uuid dell'allergene, oppure 5622… per Other |
+| allergen.nonCodedAllergen | sì se Other | Other non-coded allergen (solo con Other) |
+| severity.uuid | no | uuid di Mild, Moderate o Severe |
+| comment | no | Comments |
+| reactions[].reaction.uuid | no | una voce per reazione spuntata |
+| reactions[].reactionNonCoded | no | Other non-coded allergic reaction (solo sulla voce Other) |
+
+```json
+{
+  "allergen": { "allergenType": "DRUG", "codedAllergen": { "uuid": "162297AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" } },
+  "severity": { "uuid": "1499AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" },
+  "comment": "Comparsa dopo la seconda dose",
+  "reactions": [
+    { "reaction": { "uuid": "512AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" } },
+    { "reaction": { "uuid": "5622AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" }, "reactionNonCoded": "Gonfiore delle labbra" }
+  ]
+}
+```
+- **Elaborazione nel backend**:
+  - collega le reazioni all'allergia;
+  - esegue `AllergyValidator`:
+    - paziente obbligatorio;
+    - tipo e allergene obbligatori;
+    - testo libero obbligatorio se l'allergene è Other;
+    - reazione non codificata non solo numerica (R4);
+    - nessun allergene già presente per il paziente (R3). Il confronto è sul concetto, oppure sul testo libero senza distinguere maiuscole e minuscole se l'allergene è Other;
+  - salva l'allergia e le reazioni (§1.1).
+- **Output 201**: l'allergia creata, in rappresentazione predefinita.
+
+```json
+{
+  "display": "Penicillins",
+  "uuid": "6f1c…",
+  "allergen": {
+    "allergenType": "DRUG",
+    "codedAllergen": { "uuid": "162297AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "display": "Penicillins", "links": [ … ] },
+    "nonCodedAllergen": null
+  },
+  "severity": { "uuid": "1499AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "display": "Moderate", "links": [ … ] },
+  "comment": "Comparsa dopo la seconda dose",
+  "reactions": [
+    { "reaction": { "uuid": "512AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "display": "Rash", "links": [ … ] }, "reactionNonCoded": null },
+    { "reaction": { "uuid": "5622AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "display": "Other", "links": [ … ] }, "reactionNonCoded": "Gonfiore delle labbra" }
+  ],
+  "patient": { "uuid": "9a2e…", "display": "…", "links": [ … ] },
+  "links": [ … ]
+}
+```
+- **Dati usati dal modulo**: solo l'esito. Con 201 chiude il pannello, mostra «Allergy saved – It is now visible on the Allergies page» e ripete S3.
+- **Errori** (F3), mostrati nella notifica «Error saving allergy» con il messaggio del server:
+  - 400 per dati rifiutati dalla validazione, come il duplicato «allergyapi.message.duplicateAllergen»;
+  - 401 senza sessione;
+  - 403 senza privilegio;
+  - nessun codice per un errore di rete.
+
+  Il modulo non limita la lunghezza dei testi. Le colonne accettano 255 caratteri per i testi liberi e 1024 per il commento.
+
+Operazioni esistenti ma non usate da UC01: `GET /ws/rest/v1/patient/{uuid}/allergy` (elenco), `GET` e `POST …/allergy/{uuid}` (lettura e modifica), `DELETE …/allergy/{uuid}` (annullamento), e create, update, patch e delete di AllergyIntolerance in FHIR.
+
+## 4. Partizioni individuate
+All'interno del confine dell'applicazione OpenMRS ci sono due partizioni, che si scambiano dati solo tramite i servizi del §3:
+
+| Partizione | Dove gira | Componenti di UC01 | Funzioni svolte in UC01 |
+|---|---|---|---|
+| **Frontend** | browser dell'operatore; file serviti dal contenitore frontend (nginx) | app shell `esm-core` 11.0.0, cartella del paziente e microfrontend `esm-patient-allergies-app` 13.0.1 (React, TypeScript, Carbon, react-hook-form, zod, SWR) | costruzione delle liste dai gruppi, tipo di allergene dal gruppo (R5), controlli R1-R2 durante la compilazione, esclusione degli allergeni già registrati, invio, notifiche, conferma di abbandono (F4) |
+| **Backend** | server Java (Tomcat) nel contenitore backend, con il database MariaDB nel contenitore db | openmrs-core 2.8.10 (`PatientService`, `AllergyValidator`, Hibernate), modulo REST 3.6.0, modulo FHIR 4.3.0 | lettura del dizionario, elenco FHIR delle allergie già registrate, controlli R3-R4 e degli obbligatori del servizio, registrazione, controllo dei privilegi |
+
+Il database non è una partizione a sé: è la memoria della partizione backend. Anche i moduli REST e FHIR non sono partizioni separate dal core, perché girano nella stessa applicazione web Java. Il gateway nginx inoltra solo le richieste.
+
+Dati che attraversano le partizioni in UC01 (tutte le chiamate sono sincrone):
+| Verso | Servizio | Dati trasferiti ed elaborati |
+|---|---|---|
+| backend → frontend | S1 (×3), S2 | uuid e nome di allergeni e reazioni; gruppo di provenienza, da cui il frontend ricava il tipo di allergene |
+| backend → frontend | S3 | nome degli allergeni già registrati, per renderli non selezionabili |
+| frontend → backend | S4 | uuid del paziente, tipo di allergene, uuid dell'allergene, allergene non codificato, uuid della gravità, commento, uuid delle reazioni, reazione non codificata |
+| backend → frontend | S4 (risposta), S3 | esito o messaggio d'errore; allergie aggiornate |
