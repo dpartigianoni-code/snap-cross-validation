@@ -212,6 +212,17 @@ Misure del 05/12/2026 sul Lenovo (i9-14900K, 64 GB, solo CPU), llama.cpp b12939,
 
 Scelta: 24 thread sia per la generazione sia per la lettura (`-t 24 -tb 24`), il valore che llama-server usa da solo su questa CPU e quello della prova pilota. 32 thread generano solo il 2% più in fretta (una sola misura); 8 thread leggono il 19% più in fretta, ma la lettura è circa un quarto del tempo totale e il guadagno (1–1,5 ore su circa 38) non giustifica un'impostazione diversa da quella della prova pilota.
 
+## Parametri dati come elenco (05/12/2026)
+
+Nella prima esecuzione completa con Qwen3.5-35B-A3B le celle di P1 in Proposal sono fallite con «Risposta non utilizzabile: 2.1 «elementi_ui»: ['text box', 'button'] non è un numero»: il catalogo descrive `elementi_ui` come i «tipi di elemento impattati (…), ogni tipo contato una volta» e il modello ha scritto l'elenco dei tipi invece del loro numero. Da questa data la lettura delle risposte (`leggi_risposta` in `snapcv/cf.py`) accetta un parametro di conteggio dato come elenco:
+
+- un elenco di nomi vale il numero di nomi distinti (senza distinguere maiuscole e spazi);
+- un elenco con un solo numero vale quel numero;
+- un elenco vuoto vale null, cioè non documentato (regola minima);
+- ogni conversione resta tra le anomalie della cella; gli altri casi (per esempio `[2, 3]`) restano un errore.
+
+Non riguarda `livelli_annidamento`, che è una profondità. Le 362 risposte riuscite di Fable rilette con la nuova lettura danno conteggi identici a quelli salvati. Le risposte non cambiano: cambia solo come l'app le legge, nello stesso modo per tutti i modelli.
+
 ## Dati copiati da `snap-conteggi` (21/11/2026)
 
 - **Progetti:** P1-SpeseCasa, P2-PrenotaCampo, P5-GiroPalestre, P6-OpenEMR, P6-Requisiti_1-5_v2 e P7-FMStock. Per ognuno sono stati copiati `progetto.json`, `esperto.json`, i documenti di testo e il codice. Del codice solo i file che entrano nelle richieste: senza `node_modules`, `target` e cartelle simili.

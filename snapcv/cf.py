@@ -186,6 +186,43 @@ SI = {"true", "si", "sì", "yes", "vero", "1"}
 NO = {"false", "no", "falso", "0"}
 
 
+# parametri "int" che contano qualcosa: un elenco di nomi si conta (non livelli_annidamento, che è una profondità)
+NON_CONTEGGI = {"livelli_annidamento"}
+
+
+def _elenco_come_numero(codice, chiave, v, i, anomalie):
+    """Per un parametro di conteggio dato come elenco: il numero di voci distinte (nomi) o l'unico numero; con
+    un'anomalia. Negli altri casi il valore resta com'è (e _valore decide se è valido)."""
+    if not isinstance(v, list) or PARAMETRI[codice][chiave][0] != "int" or chiave in NON_CONTEGGI:
+        return v
+    voci = [x for x in v if x is not None and str(x).strip()]
+    if not voci:
+        anomalie.append(f"{codice}, elemento {i}: «{chiave}» è un elenco vuoto, trattato come non documentato")
+        return None
+    numeri = [x for x in voci if _numerico(x)]
+    if voci and not numeri and all(isinstance(x, str) for x in voci):
+        distinti = list(dict.fromkeys(x.strip().lower() for x in voci))
+        anomalie.append(f"{codice}, elemento {i}: «{chiave}» è un elenco ({', '.join(str(x) for x in voci)}), "
+                        f"contato come {len(distinti)}")
+        return len(distinti)
+    if len(voci) == 1 and len(numeri) == 1:
+        anomalie.append(f"{codice}, elemento {i}: «{chiave}» è un elenco con un solo numero, usato {numeri[0]}")
+        return numeri[0]
+    return v
+
+
+def _numerico(x):
+    if isinstance(x, bool):
+        return False
+    if isinstance(x, (int, float)):
+        return True
+    try:
+        float(str(x).strip().replace(",", "."))
+        return True
+    except ValueError:
+        return False
+
+
 def _valore(codice, chiave, v):
     """Il valore normalizzato di un parametro; None resta None. ValueError se non è valido."""
     if v is None:
@@ -781,7 +818,10 @@ def leggi_risposta(dati):
 
     Solleva ValueError (la cella si riprova) se manca l'elenco, una sotto-categoria o un parametro ha un valore non
     valido. Una chiave di parametro mancante diventa null e stimata (regola minima), con un'anomalia; chiavi in più
-    e "presente" incoerente con gli elementi sono anomalie, senza ripetere la cella."""
+    e "presente" incoerente con gli elementi sono anomalie, senza ripetere la cella. Un parametro di conteggio dato
+    come elenco di nomi (es. "elementi_ui": ["text box", "button"]) vale il numero di voci distinte, con un'anomalia
+    (05/12/2026: il catalogo chiede i tipi di elemento «ogni tipo contato una volta»; con un solo numero nell'elenco
+    vale quel numero)."""
     if not isinstance(dati, dict) or not isinstance(dati.get("sottocategorie"), list):
         raise ValueError("nella risposta manca l'elenco \"sottocategorie\"")
     voci, anomalie = {}, []
@@ -819,7 +859,8 @@ def leggi_risposta(dati):
                     anomalie.append(f"{codice}, elemento {i}: manca «{chiave}», trattato come non documentato")
                     parametri[chiave] = None
                 else:
-                    parametri[chiave] = _valore(codice, chiave, grezzi[chiave])
+                    valore = _elenco_come_numero(codice, chiave, grezzi[chiave], i, anomalie)
+                    parametri[chiave] = _valore(codice, chiave, valore)
                 if parametri[chiave] is None and chiave not in stimati:
                     stimati.append(chiave)
             extra = [k for k in grezzi if k not in PARAMETRI[codice]]
