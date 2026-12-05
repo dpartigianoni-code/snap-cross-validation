@@ -144,6 +144,7 @@ Una voce per modello:
 - **Seed per ripetizione:** con i provider `openai` (Together, Groq, llama.cpp...) e `ollama` la ripetizione n invia `seed` = n, registrato in `esecuzione.json`; l'esecuzione lo dichiara in `config.json` con `"seed": "ripetizione"`. Ogni ripetizione resta un'estrazione diversa e chi replica usa gli stessi seed: con Ollama, a parità di digest, versione e GPU, le risposte si riottengono identiche; sui servizi cloud il seed è «best effort». Una voce con un `seed` fisso nei parametri viene rifiutata alla creazione. L'API di Anthropic non ha il seed (`"seed": null`). Le esecuzioni precedenti non inviano il seed.
 - **Verifica del 22/11/2026 su Together (serverless), con `strumenti/prova_tracce.py --seed`:** per gpt-oss-120b e Muse Glimmer 30B due richieste identiche con seed 1 hanno dato risposte e ragionamenti diversi, con lo stesso `system_fingerprint`. Non si distingue se il seed è ignorato o se prevale il non determinismo del servizio (con `--campionamento`, anche a temperatura 0 le risposte cambiano, pur concentrandosi su poche varianti): in ogni caso su Together la generazione è replicabile solo in senso statistico. Il seed resta inviato e registrato (è il comportamento documentato e serve con Ollama).
 - `strumenti/prova_tracce.py <id della voce> ...` fa una richiesta minima e stampa i campi che un servizio restituisce davvero, senza creare esecuzioni.
+- `strumenti/verifica_cache.py <id dell'esecuzione> [--log <log di llama-server>]` mostra, chiamata per chiamata, quanti token del prompt il server ha riletto rispetto al minimo possibile (prefisso comune con la chiamata precedente), le velocità di lettura e di generazione e se il modello ha ragionato. Serve per le prove pilota dei modelli ibridi (Qwen3.5), che riprendono il prompt dalla cache solo da un checkpoint.
 
 **Limiti pratici dei modelli gratuiti:**
 
@@ -161,6 +162,7 @@ Una voce per modello:
 | `snapcv/modelli.py` | `modelli.json` e chiavi API |
 | `snapcv/client/` | un client per provider (`anthropic_api.py`, `openai_api.py`, `ollama_api.py`) |
 | `strumenti/prova_tracce.py` | prova dei campi di replicabilità restituiti da un servizio |
+| `strumenti/verifica_cache.py` | riuso della cache e velocità misurate in un'esecuzione locale (llama-server o Ollama) |
 | `snapcv/catalogo.py`, `documenti.py`, `excel.py`, `manuale.py`, `util.py` | tabelle APM, lettura dei documenti, Excel, manuale, utilità |
 | `prompt/cv_conteggio_fasi.txt` | istruzioni e catalogo (quelle delle esecuzioni di Fable) |
 | `prompt/risultato_esperto.txt` | blocco del risultato finale dell'esperto, per le varianti `senza-esperto` e `con-esperto` |
@@ -170,6 +172,21 @@ Una voce per modello:
 | `dati/cf/<id>/` | esecuzioni |
 
 Prompt e manuale hanno un'impronta salvata in ogni esecuzione: se li modifichi, le esecuzioni esistenti non si possono più riprendere.
+
+## Construction ridotta (05/12/2026)
+
+Per il conteggio con i modelli in locale il codice di Construction è ridotto ai file utili al conteggio SNAP. Questi file sono fuori dal repository (`.gitignore`), quindi non entrano nel prompt di Construction di chi clona:
+
+| Progetto | File | Motivo |
+|---|---|---|
+| P1-SpeseCasa | `app/static/vendor/chart.umd.js` (205.615 byte) | libreria di terzi (Chart.js), non scritta per il progetto |
+| P1-SpeseCasa | `pytest.ini` (88 byte) | configurazione dei test, che l'app già esclude dal prompt |
+| P2-PrenotaCampo | `src/main/resources/static/` (`index.html` e `assets/`, 199.601 byte) | frontend compilato da Vite: duplica i sorgenti in `frontend/` |
+
+- Il prompt di Construction scende di circa 70.000 token per P1 e di circa 67.000 per P2 (stima con il tokenizzatore Qwen2.5); gli altri progetti non cambiano.
+- Sono fuori dal repository anche le cartelle `node_modules` e `target` e i file `package-lock.json` del codice (dipendenze e risultati della compilazione di P2 e P5). L'app non li legge mai (`CARTELLE_ESCLUSE` e `FILE_ESCLUSI` in `snapcv/documenti.py`), quindi per questi i prompt non cambiano.
+- L'app legge il codice dal disco: in una copia di lavoro che ha ancora questi file (quella da cui sono stati tolti dal repository) entrano ancora nel prompt, finché non si spostano fuori da `documenti/codice`.
+- Le esecuzioni fatte prima con il codice completo (Fable) restano documentate: i prompt sono salvati nelle celle (`prompt.txt`) e i file sono nel commit `e85935e`. In un clone senza questi file l'app segnala per quelle esecuzioni che il codice di P1 e P2 è cambiato.
 
 ## Dati copiati da `snap-conteggi` (21/11/2026)
 
