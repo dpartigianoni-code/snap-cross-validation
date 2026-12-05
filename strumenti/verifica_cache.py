@@ -17,8 +17,11 @@ dei modelli ibridi), «nessuno» se è stato riletto oltre il 90% di un prompt c
 Alla fine: riepilogo per tipo di passaggio (ripetizione dello stesso prompt, aggiunta del risultato dell'esperto,
 aggiunta dello storico, cambio di fase), velocità di lettura e di generazione, lunghezza media delle risposte e
 ragionamento (con le voci di Qwen3.5 deve essere assente).
-Con --log conta nel log di llama-server (--log-file) le righe che segnalano la rilettura completa del prompt e i
-checkpoint del contesto creati, ripristinati o scartati.
+Le celle non ancora riuscite mostrano l'errore dell'ultimo tentativo e non fanno da riferimento per la chiamata
+successiva: una chiamata dopo un riavvio del server rilegge comunque tutto (esito «nessuno» senza colpa della cache).
+Con --log riporta dal log di llama-server (--log-file) le impostazioni dei thread dell'ultimo avvio (da confrontare tra
+le prove di ottimizzazione e da citare nella tesi) e conta le righe sulla rilettura completa e sui checkpoint del
+contesto.
 Non scrive nulla.
 """
 import os
@@ -32,10 +35,10 @@ from snapcv import cf  # noqa: E402
 from snapcv.util import leggi_json  # noqa: E402
 
 MARGINE = 2000
-RIGHE_LOG = {"rilettura completa": "forcing full prompt re-processing",
-             "checkpoint creati": "created context checkpoint",
-             "checkpoint ripristinati": "restored context checkpoint",
-             "checkpoint scartati": "erased invalidated context checkpoint"}
+RIGHE_LOG = {"rilettura completa forzata": "full prompt re-processing",
+             "righe sui checkpoint": "checkpoint",
+             "richieste annullate": "cancel task"}
+THREAD_LOG = ("n_threads", "system_info")
 
 
 def _stampa(testo=""):
@@ -134,9 +137,8 @@ def main(argv):
     for n, r in enumerate(righe, 1):
         e, m, passaggio = r["esecuzione"], r["misure"], _passaggio(prec, r)
         if m is None:
-            _stampa(f"{n:>2} {r['fase']:<12} {r['variante']:<14} {r['ripetizione']:>3} {passaggio:<36} "
+            _stampa(f"{n:>2} {r['fase']:<12} {r['variante']:<14} {r['ripetizione']:>3} {'(tentativo non riuscito)':<36} "
                     f"nessuna misura: {(e.get('errore') or 'cella non conclusa')[:90]}")
-            prec = r
             continue
         riletti, in_cache, s_lett, risp, s_gen, ragiona = m
         if in_cache is not None:
@@ -199,13 +201,18 @@ def main(argv):
         if not os.path.exists(log):
             _stampa(f"Log non trovato: {log}")
         else:
-            conti = {k: 0 for k in RIGHE_LOG}
+            conti, thread = {k: 0 for k in RIGHE_LOG}, []
             with open(log, encoding="utf-8", errors="replace") as f:
                 for riga in f:
+                    if any(x in riga for x in THREAD_LOG):
+                        thread.append(riga.strip())
                     for k, testo in RIGHE_LOG.items():
                         if testo in riga:
                             conti[k] += 1
             _stampa("Log di llama-server: " + ", ".join(f"{k} {v}" for k, v in conti.items()))
+            _stampa("Thread (ultime righe del log che li riportano, cioè dell'ultimo avvio del server):")
+            for riga in thread[-3:] or ["(nessuna riga con n_threads o system_info nel log)"]:
+                _stampa("  " + riga[:220])
     return 0
 
 

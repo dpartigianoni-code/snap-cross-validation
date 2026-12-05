@@ -144,7 +144,7 @@ Una voce per modello:
 - **Seed per ripetizione:** con i provider `openai` (Together, Groq, llama.cpp...) e `ollama` la ripetizione n invia `seed` = n, registrato in `esecuzione.json`; l'esecuzione lo dichiara in `config.json` con `"seed": "ripetizione"`. Ogni ripetizione resta un'estrazione diversa e chi replica usa gli stessi seed: con Ollama, a parità di digest, versione e GPU, le risposte si riottengono identiche; sui servizi cloud il seed è «best effort». Una voce con un `seed` fisso nei parametri viene rifiutata alla creazione. L'API di Anthropic non ha il seed (`"seed": null`). Le esecuzioni precedenti non inviano il seed.
 - **Verifica del 22/11/2026 su Together (serverless), con `strumenti/prova_tracce.py --seed`:** per gpt-oss-120b e Muse Glimmer 30B due richieste identiche con seed 1 hanno dato risposte e ragionamenti diversi, con lo stesso `system_fingerprint`. Non si distingue se il seed è ignorato o se prevale il non determinismo del servizio (con `--campionamento`, anche a temperatura 0 le risposte cambiano, pur concentrandosi su poche varianti): in ogni caso su Together la generazione è replicabile solo in senso statistico. Il seed resta inviato e registrato (è il comportamento documentato e serve con Ollama).
 - `strumenti/prova_tracce.py <id della voce> ...` fa una richiesta minima e stampa i campi che un servizio restituisce davvero, senza creare esecuzioni.
-- `strumenti/verifica_cache.py <id dell'esecuzione> [--log <log di llama-server>]` mostra, chiamata per chiamata, quanti token del prompt il server ha riletto rispetto al minimo possibile (prefisso comune con la chiamata precedente), le velocità di lettura e di generazione e se il modello ha ragionato. Serve per le prove pilota dei modelli ibridi (Qwen3.5), che riprendono il prompt dalla cache solo da un checkpoint.
+- `strumenti/verifica_cache.py <id dell'esecuzione> [--log <log di llama-server>]` mostra, chiamata per chiamata, quanti token del prompt il server ha riletto rispetto al minimo possibile (prefisso comune con la chiamata precedente), le velocità di lettura e di generazione e se il modello ha ragionato. Con `--log` riporta anche i thread con cui è stato avviato llama-server. Serve per le prove pilota dei modelli ibridi (Qwen3.5), che riprendono il prompt dalla cache solo da un checkpoint.
 
 **Limiti pratici dei modelli gratuiti:**
 
@@ -187,6 +187,19 @@ Per il conteggio con i modelli in locale il codice di Construction è ridotto ai
 - Sono fuori dal repository anche le cartelle `node_modules` e `target` e i file `package-lock.json` del codice (dipendenze e risultati della compilazione di P2 e P5). L'app non li legge mai (`CARTELLE_ESCLUSE` e `FILE_ESCLUSI` in `snapcv/documenti.py`), quindi per questi i prompt non cambiano.
 - L'app legge il codice dal disco: in una copia di lavoro che ha ancora questi file (quella da cui sono stati tolti dal repository) entrano ancora nel prompt, finché non si spostano fuori da `documenti/codice`.
 - Le esecuzioni fatte prima con il codice completo (Fable) restano documentate: i prompt sono salvati nelle celle (`prompt.txt`) e i file sono nel commit `e85935e`. In un clone senza questi file l'app segnala per quelle esecuzioni che il codice di P1 e P2 è cambiato.
+
+## Thread di llama-server (05/12/2026)
+
+llama-server decide quanti thread della CPU usare per leggere il prompt (`-tb`) e per generare la risposta (`-t`); di default usa lo stesso numero per tutte e due. Su una CPU con core veloci e core efficienti (Intel i9-14900K: 8 + 16 core, 32 thread) la generazione, che dipende soprattutto dalla banda della memoria, è spesso più rapida con meno thread, mentre la lettura del prompt guadagna da più thread. La scelta si fa con `llama-bench` (nella stessa cartella di `llama-server`), a server fermo e senza altri programmi pesanti:
+
+```
+llama-bench -hf unsloth/Qwen3.5-35B-A3B-GGUF:Q4_K_M -t 8,16,24 -p 0 -n 128 -d 40000 -r 1
+llama-bench -hf unsloth/Qwen3.5-35B-A3B-GGUF:Q4_K_M -t 8,16,24 -p 4096 -n 0 -r 1
+```
+
+- Il primo comando misura la generazione (`tg128`) con 40.000 token già in contesto, cioè nelle condizioni delle celle; il secondo la lettura (`pp4096`).
+- Si avvia poi llama-server con `-t` uguale al valore più veloce in generazione e `-tb` al più veloce in lettura.
+- Il numero di thread resta lo stesso per tutta l'esecuzione completa. La riga del comando usato va nella nota della voce di `modelli.json`; `strumenti/verifica_cache.py --log` riporta dal log le impostazioni dei thread dell'ultimo avvio.
 
 ## Dati copiati da `snap-conteggi` (21/11/2026)
 
