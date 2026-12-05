@@ -201,6 +201,17 @@ llama-bench -hf unsloth/Qwen3.5-35B-A3B-GGUF:Q4_K_M -t 8,16,24 -p 4096 -n 0 -r 1
 - Si avvia poi llama-server con `-t` uguale al valore più veloce in generazione e `-tb` al più veloce in lettura.
 - Il numero di thread resta lo stesso per tutta l'esecuzione completa. La riga del comando usato va nella nota della voce di `modelli.json`; `strumenti/verifica_cache.py --log` riporta dal log le impostazioni dei thread dell'ultimo avvio.
 
+Misure del 05/12/2026 sul Lenovo (i9-14900K, 64 GB, solo CPU), llama.cpp b12939, Qwen3.5-35B-A3B Q4_K_M, `llama-bench -r 1`:
+
+| Thread | Generazione `tg128 @ d40000` (token/s) | Lettura `pp4096` (token/s) |
+|---|---|---|
+| 8 | 5,07 | 146,51 |
+| 16 | 6,52 | 105,78 |
+| 24 | 7,57 | 122,87 |
+| 32 | 7,74 | – |
+
+Scelta: 24 thread sia per la generazione sia per la lettura (`-t 24 -tb 24`), il valore che llama-server usa da solo su questa CPU e quello della prova pilota. 32 thread generano solo il 2% più in fretta (una sola misura); 8 thread leggono il 19% più in fretta, ma la lettura è circa un quarto del tempo totale e il guadagno (1–1,5 ore su circa 38) non giustifica un'impostazione diversa da quella della prova pilota.
+
 ## Dati copiati da `snap-conteggi` (21/11/2026)
 
 - **Progetti:** P1-SpeseCasa, P2-PrenotaCampo, P5-GiroPalestre, P6-OpenEMR, P6-Requisiti_1-5_v2 e P7-FMStock. Per ognuno sono stati copiati `progetto.json`, `esperto.json`, i documenti di testo e il codice. Del codice solo i file che entrano nelle richieste: senza `node_modules`, `target` e cartelle simili.
