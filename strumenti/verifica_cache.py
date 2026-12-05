@@ -72,10 +72,19 @@ def _misure(esecuzione):
     if "timings" in t:   # llama-server
         g = t["timings"]
         return (g.get("prompt_n"), g.get("cache_n"), (g.get("prompt_ms") or 0) / 1000, g.get("predicted_n"),
-                (g.get("predicted_ms") or 0) / 1000, bool(t.get("impronta_ragionamento")))
+                (g.get("predicted_ms") or 0) / 1000, t.get("caratteri_ragionamento") or (1 if t.get("impronta_ragionamento") else 0))
     if "token_prompt" in t or "secondi_prompt" in t:   # Ollama
         return (t.get("token_prompt"), None, t.get("secondi_prompt") or 0, t.get("token_risposta"),
-                t.get("secondi_generazione") or 0, bool(t.get("caratteri_ragionamento")))
+                t.get("secondi_generazione") or 0, t.get("caratteri_ragionamento") or 0)
+    return None
+
+
+def _ragionamento_atteso(config):
+    """True o False se la voce del modello attiva o disattiva il ragionamento, None se non lo dice."""
+    p = (config.get("modello_config") or {}).get("parametri") or {}
+    for v in ((p.get("chat_template_kwargs") or {}).get("enable_thinking"), p.get("think")):
+        if isinstance(v, bool):
+            return v
     return None
 
 
@@ -133,7 +142,7 @@ def main(argv):
     _stampa(f"Esecuzione {cid}: modello {config['modello']}, {len(righe)} chiamate con dati.")
     _stampa(f"{'n':>2} {'fase':<12} {'variante':<14} {'rip':>3} {'passaggio':<36} {'totale':>7} {'minimo':>7} "
             f"{'riletti':>7} {'cache':>7} {'s lett.':>7} {'tok/s':>6} {'risp.':>6} {'tok/s':>6} {'ragion.':>7}  esito")
-    prec, gruppi, lettura, generazione, risposte, ragionamento = None, {}, [0, 0.0], [0, 0.0], [], 0
+    prec, gruppi, lettura, generazione, risposte, ragionamento, car_ragionamento = None, {}, [0, 0.0], [0, 0.0], [], 0, []
     for n, r in enumerate(righe, 1):
         e, m, passaggio = r["esecuzione"], r["misure"], _passaggio(prec, r)
         if m is None:
@@ -174,6 +183,8 @@ def main(argv):
             generazione[1] += s_gen
             risposte.append(risp)
         ragionamento += bool(ragiona)
+        if ragiona and ragiona > 1:
+            car_ragionamento.append((ragiona, cpt))
         prec = r
 
     _stampa()
@@ -191,8 +202,18 @@ def main(argv):
     if generazione[1]:
         _stampa(f"Velocità di generazione: {generazione[0] / generazione[1]:.1f} token/s; "
                 f"risposte di {round(sum(risposte) / len(risposte))} token in media (da {min(risposte)} a {max(risposte)})")
-    _stampa(f"Ragionamento presente in {ragionamento} chiamate su {sum(len(v) for v in gruppi.values())}"
-            + (" (atteso 0: controlla che il ragionamento sia disattivato)" if ragionamento else ""))
+    atteso, chiamate = _ragionamento_atteso(config), sum(len(v) for v in gruppi.values())
+    avviso = ""
+    if atteso is False and ragionamento:
+        avviso = " (la voce lo disattiva: controlla il server)"
+    elif atteso is True and ragionamento < chiamate:
+        avviso = " (la voce lo attiva: alcune chiamate non hanno ragionato)"
+    _stampa(f"Ragionamento presente in {ragionamento} chiamate su {chiamate}" + avviso)
+    if car_ragionamento:
+        media_car = sum(c for c, _ in car_ragionamento) / len(car_ragionamento)
+        media_tok = sum(c / cpt for c, cpt in car_ragionamento) / len(car_ragionamento)
+        _stampa(f"Ragionamento: {media_car:,.0f} caratteri in media, circa {media_tok:,.0f} token "
+                "(con il ragionamento la colonna «risp.» conta ragionamento e risposta insieme)")
     if cpt_ollama and any(r["misure"] and r["misure"][1] is None for r in righe):
         _stampa(f"Ollama: totale dei token stimato con {cpt_ollama:.2f} caratteri per token.")
 
