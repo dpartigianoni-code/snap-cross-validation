@@ -212,6 +212,25 @@ Misure del 05/12/2026 sul Lenovo (i9-14900K, 64 GB, solo CPU), llama.cpp b12939,
 
 Scelta: 24 thread sia per la generazione sia per la lettura (`-t 24 -tb 24`), il valore che llama-server usa da solo su questa CPU e quello della prova pilota. 32 thread generano solo il 2% più in fretta (una sola misura); 8 thread leggono il 19% più in fretta, ma la lettura è circa un quarto del tempo totale e il guadagno (1–1,5 ore su circa 38) non giustifica un'impostazione diversa da quella della prova pilota.
 
+## Gemma 4 26B-A4B in locale (13/12/2026)
+
+Secondo modello a pesi aperti, di un fornitore diverso da Qwen (Google, Apache 2.0): MoE da 25,2B con 3,8B attivi, contesto nativo 256K. Voci in `modelli.json`: `llamacpp-gemma-4-26b-a4b-q4km` (senza ragionamento, da confrontare con l'esecuzione completa di Qwen3.5-35B-A3B) e `llamacpp-gemma-4-26b-a4b-q4km-ragionamento`.
+
+Avvio di llama-server sul Lenovo (stessa versione usata per Qwen3.5, b12939, o più recente):
+
+```
+llama-server -hf unsloth/gemma-4-26B-A4B-it-GGUF:UD-Q4_K_M --no-mmproj -c 262144 -np 1 --jinja -to 86400 --ctx-checkpoints 32 -t 24 -tb 24 --port 8080 --log-file gemma4.log
+```
+
+- File UD-Q4_K_M di unsloth (16,9 GB): unsloth non pubblica un Q4_K_M semplice; è la quantizzazione a 4 bit più vicina a quella di Qwen3.5.
+- Campionamento della scheda del modello (temperature 1.0, top_p 0.95, top_k 64) più min_p 0, repeat_penalty 1, presence_penalty 0; ragionamento spento con `chat_template_kwargs.enable_thinking` false. Il blocco di ragionamento vuoto che il modello può scrivere prima della risposta non disturba: la lettura prende l'oggetto JSON.
+- Attenzione a finestra scorrevole (1024 token) in gran parte degli strati: come con Qwen3.5 il prompt si riprende dalla cache solo da un checkpoint (`--ctx-checkpoints`); verificarlo con `strumenti/verifica_cache.py`.
+- Limite da dichiarare: la scheda riporta 44,1% su MRCR v2 a 8 aghi a 128K; Gemma 4 non è misurato in RULER.
+
+Prova pilota prima dell'esecuzione completa (stesse celle della prova di Qwen3.5 più la cella più lunga): P7 Requirements e Construction, varianti senza e con, 2 ripetizioni (8 celle), più P2 Construction con-esperto, ripetizione 1 (circa 115K token con il tokenizzatore di Qwen). Controllare: celle completate, nessun ragionamento registrato, riuso della cache tra le ripetizioni, velocità di lettura e generazione, lunghezza delle risposte. Se la prova va bene, l'esecuzione completa ha le stesse scelte di `cf20261205-125718-099a`: 5 progetti da stimare e nello storico, 4 fasi, varianti senza, con, senza-esperto, con-esperto, 10 ripetizioni (800 celle).
+
+Con il seed uguale alla ripetizione, una cella fallita per formato o troncamento fallisce identica a ogni nuovo tentativo (verificato con Qwen3.5 il 13/12/2026): rilanciarla non serve.
+
 ## Parametri dati come elenco (05/12/2026)
 
 Nella prima esecuzione completa con Qwen3.5-35B-A3B le celle di P1 in Proposal sono fallite con «Risposta non utilizzabile: 2.1 «elementi_ui»: ['text box', 'button'] non è un numero»: il catalogo descrive `elementi_ui` come i «tipi di elemento impattati (…), ogni tipo contato una volta» e il modello ha scritto l'elenco dei tipi invece del loro numero. Da questa data la lettura delle risposte (`leggi_risposta` in `snapcv/cf.py`) accetta un parametro di conteggio dato come elenco:
