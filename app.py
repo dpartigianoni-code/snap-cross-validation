@@ -318,7 +318,7 @@ def _lavoro_cf(cid, cella_id, generazione):
     inizio = time.time()
     _cf_aggiorna(cid, cella_id, stato="preparazione", partito=inizio)
     esecuzione = {"inizio": adesso()}
-    testo = risposta = None
+    testo = risposta = ragionamento = None
     try:
         config, ist = cf.leggi_config(cid), cf.leggi_istantanea(cid)
         voce = cf.voce_modello(config)
@@ -352,8 +352,10 @@ def _lavoro_cf(cid, cella_id, generazione):
         # il seed della ripetizione si aggiunge solo alla richiesta: la voce salvata e i controlli non cambiano
         voce_richiesta = {**voce, "parametri": {**voce["parametri"], "seed": seed}} if seed is not None else voce
         risposta, uso = client(voce).esegui(voce_richiesta, modelli.chiave(voce["chiave_env"])[0], blocchi, avanzamento)
+        tracce = uso.pop("tracce", None) or {}
+        ragionamento = tracce.pop("testo_ragionamento", None)   # in un file a parte: ragionamento.txt
         esecuzione.update({"modello": uso.pop("modello"), "stop_reason": uso.pop("stop_reason"),
-                           "tracce": uso.pop("tracce", None) or {}, "uso": uso,
+                           "tracce": tracce, "uso": uso,
                            "costo_stimato": modelli.costo(uso, voce["prezzi"])})
         _cf_aggiorna(cid, cella_id, stato="elaborazione")
         if esecuzione["stop_reason"] == "max_tokens":
@@ -371,7 +373,8 @@ def _lavoro_cf(cid, cella_id, generazione):
         if correzioni:
             esecuzione["json_riparato"] = correzioni
         cf.salva_riuscita(cid, cella_id, {"prompt.txt": testo, "risposta_grezza.txt": risposta, "risposta.json": dati,
-                                          "esecuzione.json": esecuzione, "conteggio.json": conteggio})
+                                          "esecuzione.json": esecuzione, "conteggio.json": conteggio,
+                                          **({"ragionamento.txt": ragionamento} if ragionamento else {})})
         _cf_aggiorna(cid, cella_id, stato="completato", fine=time.time())
     except Exception as e:
         noto = isinstance(e, (ErroreModello, ErroreArchivio, ValueError))
@@ -384,6 +387,8 @@ def _lavoro_cf(cid, cella_id, generazione):
             file["prompt.txt"] = testo
         if risposta is not None:
             file["risposta_grezza.txt"] = risposta
+        if ragionamento:
+            file["ragionamento.txt"] = ragionamento
         try:
             cf.salva_fallita(cid, cella_id, file)
         except Exception:

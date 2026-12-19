@@ -130,6 +130,7 @@ def _invia(voce, chiave, corpo, avanzamento):
 def _leggi_stream(r, avanzamento):
     testo, ragionamento, fine, uso, modello, tracce = [], 0, None, {}, None, {}
     impronta = hashlib.sha1()
+    pezzi_ragionamento = []
     stato = None
     for riga in r.iter_lines():
         if not riga.startswith("data:"):
@@ -163,6 +164,7 @@ def _leggi_stream(r, avanzamento):
                 pezzo_r = delta.get("reasoning") or delta.get("reasoning_content") or ""
                 ragionamento += len(pezzo_r)
                 impronta.update(pezzo_r.encode("utf-8"))
+                pezzi_ragionamento.append(pezzo_r)
                 if stato != "ragionamento":
                     stato = "ragionamento"
                     avanzamento("ragionamento")
@@ -173,9 +175,10 @@ def _leggi_stream(r, avanzamento):
             if scelta.get("finish_reason"):
                 fine = scelta["finish_reason"]
     if ragionamento:
-        # impronta del ragionamento: il testo non si conserva, ma si può verificare se due risposte hanno ragionato
-        # in modo identico (per esempio con lo stesso seed)
+        # impronta del ragionamento: si può verificare se due risposte hanno ragionato in modo identico (per esempio
+        # con lo stesso seed). Il testo lo toglie dalle tracce chi salva la cella, che lo scrive in ragionamento.txt
         tracce["impronta_ragionamento"] = impronta.hexdigest()
+        tracce["testo_ragionamento"] = "".join(pezzi_ragionamento)
     return "".join(testo), ragionamento, fine, uso, modello, tracce
 
 
