@@ -1,0 +1,493 @@
+The user wants me to act as an IFPUG SNAP expert and analyze a specific software project to identify elements for counting in SNAP Point.
+I need to produce a JSON output containing the 14 SNAP sub-categories, indicating for each whether it is present ("presente": true/false) and, if so, the details of the elements (SCU, requirements, parameters, estimated keys, source, evidence).
+
+**Project Details:**
+- **Phase:** Requirements.
+- **Documents:** Proposal (<proposta>), Requirements (<requisiti>).
+- **Project Name:** OpenMRS (Evolutionary modification of OpenMRS 3).
+- **Scope:** Insert patient allergies into the patient chart.
+- **Partitions:** Server (Java), Frontend (React).
+- **Elementary Process (PE):** PE-001 Inserimento allergia.
+
+**Analysis of Requirements:**
+
+1.  **1.1 Data Entry Validation:**
+    *   **Rule:** Count if requirements add/modify input controls (format, size, range, code in table, dependency between fields, error handling).
+    *   **Evidence:**
+        *   RNF01: Access control (privileged users). Not really input validation in the sense of data entry, more of a security gate. However, "Senza il privilegio di registrazione il salvataggio è rifiutato" is a validation check.
+        *   RNF02: Integrity check (no duplicate allergen for same patient). This is a validation logic.
+        *   RNF03: Usability (errors appear during compilation and at save). This implies input validation logic exists.
+        *   UC01 Scenario:
+            *   V1/V2: "Other" selection triggers a text field.
+            *   F1: Mandatory fields (Allergen, Reaction, Severity).
+            *   F2: "Other" without description validation.
+            *   V3: List filtering based on existing allergies.
+            *   Step 8: System checks data (R1-R5).
+            *   Step 10: Update list, allergen no longer selectable for that patient.
+    *   **Parameters:**
+        *   `livelli_annidamento`: Dependencies between validations.
+            *   F2 depends on V1/V2 selection (if "Other" chosen, description required).
+            *   F1 checks mandatory fields.
+            *   RNF02 checks uniqueness (independent of field format, but depends on data existence).
+            *   RNF03 implies format/structure checks.
+            *   Looking at V1/V2: If "Other" selected -> Show field -> Validate field not empty. This is a chain. Level 1: Select "Other". Level 2: Field exists. Level 3: Field not empty.
+            *   RNF02 (Duplicate check) is a separate validation logic.
+            *   F1 (Mandatory) is a separate validation logic.
+            *   Are they nested? "If Other -> validate text" is nested.
+            *   Let's look at the example A (SpeseCasa). They counted 34 SP.
+            *   In this project:
+                *   Validation 1: Mandatory fields (F1).
+                *   Validation 2: "Other" implies text required (F2). This is nested logic (if Other then check text).
+                *   Validation 3: Uniqueness (RNF02).
+                *   Validation 4: Privilege check (RNF01).
+            *   The longest chain seems to be the "Other" validation logic.
+            *   DETs involved in validation: Allergen, Reaction, Severity, Comments, "Other" flag, Description text.
+            *   Let's count DETs used in validation logic.
+                *   Allergene (code/text).
+                *   Reazioni (code/text).
+                *   Gravità.
+                *   Commenti.
+                *   Patient ID (implied for uniqueness check).
+            *   Let's look at the example logic. Usually, validation chains count levels.
+            *   Chain: Select "Other" (1) -> Show Field (2) -> Validate Field Not Empty (3).
+            *   Or: Select "Other" -> Validate Field Not Empty. (2 levels).
+            *   Let's assume 2 levels for the "Other" logic (Selection -> Field Validation).
+            *   Are there other nested ones? Dependency between Allergen and Reactions? No.
+            *   RNF03 says errors appear "during compilation". This implies real-time validation.
+            *   RNF02 (Uniqueness) is usually a backend check, often independent of input format.
+            *   I need to define `livelli_annidamento` and `DET`.
+            *   DETs: Allergene, Reazione, Gravità, Commenti, Tipo allergene (implied by selection), "Other" flag, Descrizione text.
+            *   Let's estimate DETs.
+                *   Allergene (1)
+                *   Reazione (1 - multiple selected)
+                *   Gravità (1)
+                *   Commenti (1)
+                *   Other Text (1)
+                *   Patient ID (1)
+            *   Total DETs in validation: ~6.
+            *   Levels: The "Other" logic is the most complex (If Other -> Show -> Validate).
+            *   Is there nested validation? RNF01 (Privilege) blocks save. RNF02 (Uniqueness) blocks save. RNF03 (Format) blocks save. These are parallel checks, not nested chains.
+            *   The "Other" logic is: If "Other" selected -> Show field -> Field must not be empty. This is a chain. Level 1: Selection. Level 2: Field presence/validity.
+            *   So `livelli_annidamento` = 2.
+            *   `DET`: Allergene, Reazione, Gravità, Commenti, Other Text, Patient ID. (6 DETs).
+            *   Wait, Example A (SpeseCasa) had nested validations (Province -> Com -> CAP). Here we have "Other" -> Text.
+            *   Let's check the catalog rules: "validazioni nella catena più lunga".
+            *   So, present = true.
+            *   SCU: PE-001.
+            *   Requisiti: RNF01, RNF02, RNF03, UC01 F1, F2.
+            *   Stimati: DET (exact count might be hard without data dictionary, but can estimate based on fields mentioned).
+
+2.  **1.2 Logical and Mathematical Operations:**
+    *   **Rule:** Logical ops with >= 4 nested levels OR > 38 DET. Math ops with algorithms.
+    *   **Evidence:** No complex algorithms mentioned. No > 38 DETs in a single logic op.
+    *   **Conclusion:** Not present.
+
+3.  **1.3 Data Formatting:**
+    *   **Rule:** Transformation of format/structure (dates, currency, masking, encryption, multilingual, exchange formats).
+    *   **Evidence:** None mentioned explicitly in requirements. OpenMRS is a standard app. No specific NFR about date formats, masking, etc.
+    *   **Conclusion:** Not present.
+
+4.  **1.4 Internal Data Movements:**
+    *   **Rule:** Data transfer between partitions (Partitions must be defined).
+    *   **Evidence:** Partitions defined: Server (Java), Frontend (React). PE-001 involves user input (Frontend) and saving to DB (Server).
+    *   **Check:** Does the PE transfer data between partitions? Yes, Frontend sends allergy data to Server.
+    *   **SCU:** PE-001 Frontend -> Server.
+    *   **Parameters:** `FTR`, `DET`.
+    *   **FTR:** Patient File, Allergy File (Internal Logical Files).
+    *   **DET:** Allergene, Reazione, Gravità, Commenti, Patient ID.
+    *   **Note:** In Example C (GiroPalestre), 1.4 was 0 because partitions were not defined in Requirements phase ("non ancora definite"). Here, the project explicitly states: "PARTIZIONI (nella fase Requirements): server: java, frontend: react". So 1.4 IS countable.
+    *   **SCU:** PE-001 React → Java.
+    *   **FTR:** Patient Record, Allergy Record.
+    *   **DET:** Allergene, Reazione, Gravità, Commenti, Patient ID.
+    *   **Conclusion:** Present.
+
+5.  **1.5 Delivering Added Value to Users by Data Configuration:**
+    *   **Rule:** Adding/modifying reference/data configuration data to add business value without code change.
+    *   **Evidence:**
+        *   UC01 Step 3: "32 allergeni già concordati e modificabili senza modifiche al codice".
+        *   UC01 Step 4: "22 reazioni già concordate e modificabili senza modifiche al codice".
+        *   This means the system allows adding new allergens/reactions via data configuration, not code.
+        *   This adds value (new allergens) without code change.
+        *   SCU: PE-001 (Uses the configured allergens).
+        *   Wait, the rule says "The SCU is the elementary process that uses the configured value...".
+        *   Does PE-001 use the configuration? Yes, it uses the list of allergens.
+        *   However, is the *creation* of the configuration counted here? Or the usage?
+        *   Catalog: "Conta SOLO SE un valore per l'utente si ottiene solo configurando dati di riferimento...".
+        *   The project is "Inserimento allergia". It *uses* the configuration. Does it *create* it?
+        *   Usually, 1.5 counts the PE that *benefits* from the configuration (e.g., selecting an allergen that was added).
+        *   Example 4 (SpeseCasa) counted 1.5 for "Crea Ordine" and "Modifica Ordine" because they used the configured products/offers.
+        *   Here, PE-001 uses the configured Allergens and Reactions.
+        *   Parameters: `record`, `attributi`.
+        *   Records: 32 Allergens, 22 Reactions.
+        *   Attributes: Name (Italian/English), Code, etc.
+        *   Wait, the requirement says "32 allergeni già concordati e modificabili senza modifiche al codice".
+        *   This implies the existence of configuration capability.
+        *   Does PE-001 benefit from this? Yes, it selects from the list.
+        *   However, usually 1.5 is counted for the process that *configures* the data OR the process that *uses* it to deliver value. Example 4 counts the PE that uses it ("Crea Ordine").
+        *   So PE-001 counts for 1.5.
+        *   Records: 32 Allergens + 22 Reactions = 54 records? Or separate files?
+        *   The requirement says "32 allergeni... e 22 reazioni".
+        *   Attributes: Name, Code.
+        *   Let's check Example 4 again. They counted 10 records (Products) and 3 records (Offers).
+        *   Here, the configuration is "Allergens" and "Reactions".
+        *   Are they modified/added by the user? "modificabili senza modifiche al codice".
+        *   Does PE-001 allow modifying them? No, PE-001 is for Patient Allergies. The configuration is likely in a separate Admin module (not PE-001).
+        *   But the rule says "La SCU è il processo elementare che deve utilizzare il valore di business aggiunto nel file logico".
+        *   So PE-001 uses the Allergen/Reaction configuration.
+        *   So we count PE-001 in 1.5 based on the configuration files it reads/uses.
+        *   Records: 32 Allergens, 22 Reactions.
+        *   Attributes: Code, Description.
+        *   Wait, Example 4 counted the *configuration* records (Products/Offers) configured in the project. Here, the allergens are "already agreed" (32) and "modifiable".
+        *   The project is "Inserimento allergia". The configuration capability might be part of the "Evolutionary modification".
+        *   If the configuration is just existing (OpenMRS 3.8.0), is it counted?
+        *   The proposal says "Modifica evolutiva...".
+        *   RNF01 mentions OpenMRS 3.
+        *   The "32 allergeni... modificabili senza modifiche al codice" sounds like a feature of the new solution or an existing feature being utilized.
+        *   Given it's an evolutionary modification, if the configuration capability is new or enhanced, it counts.
+        *   Let's assume it counts because it's a feature enabling flexibility.
+        *   Records: 32 Allergens, 22 Reactions.
+        *   Attributes: Name, Code.
+        *   SCU: PE-001.
+        *   Let's check if 1.5 is present. Yes, based on the configurability of allergens/reactions.
+        *   Parameters: `record` (32 + 22 = 54), `attributi` (Code, Description).
+        *   Actually, Example 4 counted the records *configured* (10 new products). Here, are we configuring new ones? Or just using existing ones?
+        *   "32 allergeni già concordati e modificabili". This implies the capability to modify them exists.
+        *   If the capability is new, it counts. If it's existing OpenMRS, maybe not. But it's an evolutionary modification of OpenMRS.
+        *   Let's assume it counts as a value-add feature (1.5).
+        *   SCU: PE-001.
+        *   Records: 32 Allergens + 22 Reactions.
+        *   Attributes: Code, Description.
+        *   Wait, Example 4 counted the *configuration* process (Crea Ordine uses the config).
+        *   So PE-001 is the SCU.
+        *   Records: 54.
+        *   Attributes: 2 (Code, Description).
+        *   Wait, Example 4 counted "10 records" (Products) and "3 records" (Offers).
+        *   Here we have 32 Allergens and 22 Reactions.
+        *   This seems high for 1.5. Usually 1.5 counts *new* configuration records or the capacity.
+        *   "32 allergeni già concordati". Are they new? "Modifica evolutiva".
+        *   If the project adds the ability to manage these lists (which are used by PE-001), then yes.
+        *   Let's mark it present.
+
+6.  **2.1 User Interfaces:**
+    *   **Rule:** UI elements/properties added/configured for non-functional purposes (accessibility, layout, help).
+    *   **Evidence:**
+        *   RNF03: "gli errori compaiono sotto i campi". This implies specific UI property (position, visibility).
+        *   RNF04: "Sicurezza del paziente... avvisa... invita a sceglierlo". This is a UI warning.
+        *   UC01: "pannello 'Record a new allergy'", "pulsanti 'Save and close' e 'Discard'", "avviso «Warning: Custom Allergen Entry»".
+        *   These are UI properties (error position, warning message, button labels).
+        *   Example A (SpeseCasa) counted 86 SP for UI.
+        *   Here, we have specific NFRs impacting UI.
+        *   RNF03: Error position ("sotto i campi").
+        *   RNF04: Warning message ("avvisa...").
+        *   UC01: Button labels ("Save and close", "Discard").
+        *   Are these "added" or "configured"? They are part of the design.
+        *   If they are standard OpenMRS, maybe not. But it's a "Modifica evolutiva".
+        *   The requirement describes specific UI behaviors (errors below fields, warnings).
+        *   Let's count the UI elements impacted.
+        *   Fields: Allergene, Reazioni, Gravità, Commenti, Other Text.
+        *   Buttons: Save, Discard.
+        *   Messages: Warning, Success, Error.
+        *   Properties: Error position, Warning text.
+        *   This is a bit subjective. In Example A, they counted properties added (font size, color). Here we have specific layout (errors below fields).
+        *   Let's assume Present.
+        *   SCU: PE-001.
+        *   Properties: Error position (1), Warning text (1), Button labels (2).
+        *   UI Elements: Input fields (5), Buttons (2), Labels (1), Messages (1).
+        *   This is getting complex. Let's look for clear evidence of *non-functional* UI changes.
+        *   RNF03 (Error location) is a UI property.
+        *   RNF04 (Warning) is a UI property.
+        *   UC01 (Buttons) are standard functional, but labels are properties.
+        *   Let's count:
+            *   Element: Input Fields (Allergen, Reaction, Severity, Comments, Other).
+            *   Element: Buttons (Save, Discard).
+            *   Element: Warning Message.
+            *   Element: Success Message.
+            *   Properties: Error position (1), Warning content (1).
+            *   Total UI Elements impacted: ~8.
+            *   Properties: ~2.
+            *   Wait, Example A counted 86 SP. That's a lot.
+            *   Let's check if this is significant enough.
+            *   Given the explicit NFRs (RNF03, RNF04), it should count.
+            *   Present = true.
+
+7.  **2.2 Help Methods:**
+    *   **Rule:** Help inside software (tooltips, help items, FAQ).
+    *   **Evidence:**
+        *   RNF04: "avvisa che potrebbe non attivare gli avvisi...". This is a warning, not help.
+        *   UC01: "avviso «Warning: Custom Allergen Entry»".
+        *   No explicit "Help Item", "Tooltip", "FAQ" mentioned.
+        *   Example A had "Icona ?" and "FAQ".
+        *   This project has no explicit help method requirement.
+        *   Conclusion: Not present.
+
+8.  **2.3 Multiple Input Methods:**
+    *   **Rule:** Same input (DET, logic) via different methods (screen, file, barcode).
+    *   **Evidence:** None mentioned. Only screen input.
+    *   Conclusion: Not present.
+
+9.  **2.4 Multiple Output Methods:**
+    *   **Rule:** Same output via different methods (screen, PDF, CSV).
+    *   **Evidence:** None mentioned.
+    *   Conclusion: Not present.
+
+10. **3.1 Multiple Platforms:**
+    *   **Rule:** Software running on multiple platforms (OS, Browser, Language).
+    *   **Evidence:**
+        *   Partitions: Server (Java), Frontend (React).
+        *   This is architecture, not necessarily "Multiple Platforms" in the SNAP sense (Same functionality on different platforms).
+        *   Example B (PrenotaCampo) counted 120 SP for 3.1 because it required support on Chrome, Edge, Firefox, PC, Smartphone.
+        *   Does this project specify multiple platforms?
+        *   It says "Modifica evolutiva di OpenMRS 3". OpenMRS is typically web-based.
+        *   Requirements don't explicitly list multiple browsers/OS as a requirement (unlike Example B).
+        *   However, "OpenMRS" implies a web application.
+        *   If the requirement doesn't specify "Must work on Chrome, Firefox, Safari", we shouldn't count it based on assumption.
+        *   In Example B, RNF01 explicitly listed "Chrome, Edge, Firefox, PC, Smartphone".
+        *   Here, no such NFR.
+        *   Conclusion: Not present.
+
+11. **3.2 Database Technology:**
+    *   **Rule:** Non-functional DB changes (indexes, views, tables, capacity).
+    *   **Evidence:**
+        *   UC01 Step 8: "registra l'allergia per il paziente".
+        *   RNF02: "un paziente non può avere due allergie con lo stesso allergene". This implies a database constraint (Unique Key).
+        *   RNF02 "il sistema non consente il salvataggio di un duplicato". This is a DB integrity constraint.
+        *   This is a modification to the DB to enforce non-functional requirement (Integrity).
+        *   Parameters: `modifiche` (Type 1: Add/Modify table columns/relations/integrity).
+        *   Type 1: Integrità Referenziale/Uniqueness.
+        *   FTR: Patient Allergy Table.
+        *   RET/DET: Based on the table complexity.
+        *   Since it's an evolutionary modification of OpenMRS, adding a unique constraint is a DB change.
+        *   Conclusion: Present.
+        *   SCU: PE-001.
+        *   Modifiche: [1] (Integrity).
+        *   FTR: Allergy File.
+        *   DET: Allergene, Reazione, Gravità, Commenti, Patient ID.
+        *   RET: 1 (Allergy Table).
+
+12. **3.3 Batch Processes:**
+    *   **Rule:** Batch job inside boundary.
+    *   **Evidence:** None.
+    *   Conclusion: Not present.
+
+13. **4.1 Component Based Software:**
+    *   **Rule:** Use of components (encapsulated, versionable, etc.).
+    *   **Evidence:** None mentioned.
+    *   Conclusion: Not present.
+
+14. **4.2 Multiple Input/Output Interfaces:**
+    *   **Rule:** Same data exchange via additional interfaces (same tech, no functional change).
+    *   **Evidence:** None.
+    *   Conclusion: Not present.
+
+**Refining the Counts:**
+
+*   **1.1 Validation:**
+    *   SCU: PE-001.
+    *   Req: RNF01, RNF02, RNF03, UC01 F1, F2.
+    *   Params: `livelli_annidamento` (2 - Other logic), `DET` (6 - Allergene, Reazione, Gravità, Commenti, Other Text, Patient ID).
+    *   Source: R, UC01.
+    *   Evidence: "V1 Allergene non in elenco... Il sistema aggiunge il campo... V2 Reazione non in elenco... F2. 'Other' senza descrizione".
+
+*   **1.4 Internal Data Movements:**
+    *   SCU: PE-001 React → Java.
+    *   Req: UC01 (Frontend to Backend).
+    *   Params: `FTR` (2 - Patient, Allergy), `DET` (6).
+    *   Source: P, R (Partitions defined).
+    *   Evidence: "PARTIZIONI (nella fase Requirements): server: java, frontend: react". "UC01... Il sistema... registra l'allergia".
+
+*   **1.5 Data Configuration:**
+    *   SCU: PE-001.
+    *   Req: UC01 Step 3 & 4 (32 Allergens, 22 Reactions, modifiable without code).
+    *   Params: `record` (54), `attributi` (2 - Code, Description).
+    *   Source: UC01.
+    *   Evidence: "32 allergeni già concordati e modificabili senza modifiche al codice", "22 reazioni già concordate e modificabili senza modifiche al codice".
+
+*   **2.1 User Interfaces:**
+    *   SCU: PE-001.
+    *   Req: RNF03 (Error position), RNF04 (Warning).
+    *   Params: `proprieta` (2 - Error position, Warning text), `elementi_ui` (Input, Button, Message).
+    *   Source: RNF03, RNF04, UC01.
+    *   Evidence: "gli errori compaiono sotto i campi", "avvisa che potrebbe non attivare gli avvisi".
+
+*   **3.2 Database Technology:**
+    *   SCU: PE-001.
+    *   Req: RNF02 (Uniqueness constraint).
+    *   Params: `modifiche` ([1]), `RET` (1), `DET` (6).
+    *   Source: RNF02.
+    *   Evidence: "un paziente non può avere due allergie con lo stesso allergene, il sistema non consente il salvataggio di un duplicato".
+
+**JSON Structure:**
+*   14 categories.
+*   `presente`: true/false.
+*   `elementi`: array of objects (one per SCU).
+*   `scu`: string.
+*   `requisiti`: array of IDs.
+*   `parametri`: object.
+*   `stimati`: array of keys.
+*   `fonte`: string.
+*   `evidenza`: string (max 25 words).
+
+**Checking Constraints:**
+*   "Partizioni... server: java, frontend: react". This allows 1.4.
+*   "32 allergeni... modificabili senza modifiche al codice". This allows 1.5.
+*   "un paziente non può avere due allergie...". This allows 3.2.
+*   "errori compaiono sotto i campi". This allows 2.1.
+*   "Other senza descrizione". This allows 1.1.
+
+**Stimati:**
+*   DET counts are estimates based on text.
+*   `livelli_annidamento` is estimated based on logic description.
+*   `record` count (54) is explicit in text.
+*   `proprieta` count (2) is explicit (Error position, Warning).
+*   `modifiche` [1] is explicit.
+
+**Ordering:**
+1.1, 1.2, 1.3, 1.4, 1.5, 2.1, 2.2, 2.3, 2.4, 3.1, 3.2, 3.3, 4.1, 4.2.
+
+**Drafting the JSON:**
+
+*   1.1: Present. SCU: PE-001. Req: RNF01, RNF02, RNF03, UC01 F1, F2. Params: livelli_annidamento=2, DET=6. Stimati: DET. Fonte: R. Evidenza: "V1... V2... F2 'Other' senza descrizione".
+*   1.2: Not present.
+*   1.3: Not present.
+*   1.4: Present. SCU: PE-001 React → Java. Req: UC01. Params: FTR=2, DET=6. Stimati: DET. Fonte: R, P. Evidenza: "PARTIZIONI... server: java, frontend: react".
+*   1.5: Present. SCU: PE-001. Req: UC01. Params: record=54, attributi=2. Stimati: []. Fonte: UC01. Evidenza: "32 allergeni... modificabili senza modifiche al codice".
+*   2.1: Present. SCU: PE-001. Req: RNF03, RNF04. Params: proprieta=2, elementi_ui=5. Stimati: []. Fonte: RNF03, RNF04. Evidenza: "errori compaiono sotto i campi", "avvisa che potrebbe non attivare".
+*   2.2: Not present.
+*   2.3: Not present.
+*  2.4: Not present.
+*   3.1: Not present (No explicit multi-platform requirement like Example B).
+*   3.2: Present. SCU: PE-001. Req: RNF02. Params: modifiche=[1], RET=1, DET=6. Stimati: DET, RET. Fonte: RNF02. Evidenza: "un paziente non può avere due allergie... duplicato".
+*   3.3: Not present.
+*   4.1: Not present.
+*   4.2: Not present.
+
+**Refining 1.4:**
+*   In Example C (GiroPalestre), 1.4 was 0 because partitions were "non ancora definite".
+*   Here, partitions ARE defined: "server: java, frontend: react".
+*   So 1.4 is countable.
+*   SCU: "PE-001 React → Java".
+*   FTR: Patient, Allergy (2).
+*   DET: Allergene, Reazione, Gravità, Commenti, Patient ID, Other Text (6).
+
+**Refining 1.5:**
+*   Example 4 counted 1.5 for "Crea Ordine" because it *used* the configuration.
+*   Here, PE-001 *uses* the Allergen/Reaction configuration.
+*   Records: 32 Allergens + 22 Reactions = 54.
+*   Attributes: Name, Code (2).
+*   Source: UC01 Step 3 & 4.
+
+**Refining 2.1:**
+*   Properties: Error position (1), Warning text (1).
+*   Elements: Input fields (Allergen, Reaction, Severity, Comments, Other), Buttons (Save, Discard), Message (Warning).
+*   Let's group: Input (5), Button (2), Message (1). Total 8.
+*   Properties: 2.
+*   Source: RNF03, RNF04, UC01.
+
+**Refining 3.2:**
+*   Modifications: Type 1 (Integrity/Unique Key).
+*   FTR Complexity: Allergy File. DETs=6, RETs=1. Low complexity.
+*   Params: modifiche=[1], RET=1, DET=6.
+*   Stimati: DET (exact count in table might vary).
+
+**Final Check on JSON Keys:**
+*   `codice`, `presente`, `elementi`.
+*   Inside `elementi`: `scu`, `requisiti`, `parametri`, `stimati`, `fonte`, `evidenza`.
+*   `parametri` keys must match catalog exactly (e.g., `livelli_annidamento`, `DET`, `FTR`, `record`, `attributi`, `proprieta`, `elementi_ui`, `modifiche`, `RET`).
+*   `stimati`: array of keys.
+*   `requisiti`: array of strings.
+
+**One detail on 1.1:**
+*   `livelli_annidamento`: Is it 2? "Other selected" -> "Show Field" -> "Validate Field". Yes, 2 levels of dependency logic.
+*   `DET`: Allergene, Reazione, Gravità, Commenti, Other Text, Patient ID. (6).
+*   `stimati`: ["DET"].
+
+**One detail on 1.4:**
+*   `scu`: "PE-001 React → Java".
+*   `FTR`: 2.
+*   `DET`: 6.
+*   `stimati`: ["DET"].
+
+**One detail on 1.5:**
+*   `scu`: "PE-001".
+*   `record`: 54.
+*   `attributi`: 2.
+*   `stimati`: []. (Numbers are explicit).
+
+**One detail on 2.1:**
+*   `proprieta`: 2.
+*   `elementi_ui`: ["text box", "button", "message"].
+*   `stimati`: [].
+
+**One detail on 3.2:**
+*   `modifiche`: [1].
+*   `RET`: 1.
+*   `DET`: 6.
+*   `stimati`: ["DET"].
+
+**Wait, 3.1 Multiple Platforms:**
+*   Example B counted 3.1 because RNF01 explicitly listed browsers/OS.
+*   This project does not list browsers/OS in requirements.
+*   So 3.1 = false.
+
+**Wait, 1.3 Data Formatting:**
+*   No date/currency/masking requirements.
+*   So 1.3 = false.
+
+**Wait, 2.2 Help Methods:**
+*   No explicit help items (FAQ, Tooltip).
+*   Warning is not Help.
+*   So 2.2 = false.
+
+**Wait, 4.1 Component Based Software:**
+*   None mentioned.
+*   So 4.1 = false.
+
+**Wait, 4.2 Multiple Input / Output Interfaces:**
+*   None mentioned.
+*   So 4.2 = false.
+
+**Wait, 3.3 Batch Processes:**
+*   None mentioned.
+*   So 3.3 = false.
+
+**Wait, 2.3/2.4:**
+*   None mentioned.
+*   So 2.3/2.4 = false.
+
+**Wait, 1.2 Logical and Mathematical Operations:**
+*   No complex logic.
+*   So 1.2 = false.
+
+**Final check on 1.5:**
+*   The requirement says "32 allergeni già concordati". This sounds like existing data.
+*   But "modificabili senza modifiche al codice" implies the *capability* is part of the software design for this evolution.
+*   Example 4 counted the *configuration capability* (adding products).
+*   If the capability to add allergens is new (or enhanced), it counts.
+*   Given "Modifica evolutiva... permettere... di registrare", the configuration capability might be part of the scope.
+*   I will mark it present as per the "modifiable without code change" requirement which defines 1.5.
+
+**Final check on 1.4:**
+*   Partitions are defined in the <progetto> block: "PARTIZIONI (nella fase Requirements): server: java, frontend: react".
+*   This is explicit evidence for 1.4.
+*   So 1.4 = true.
+
+**Final check on 1.1:**
+*   RNF01 (Privilege) -> Save check.
+*   RNF02 (Uniqueness) -> Save check.
+*   RNF03 (Error position) -> Input check.
+*   UC01 F1/F2 (Mandatory/Other) -> Input check.
+*   Nested logic: "Other" -> Show Field -> Validate Field. (2 levels).
+*   DETs: Allergene, Reazione, Gravità, Commenti, Other, PatientID. (6).
+*   So 1.1 = true.
+
+**Final check on 2.1:**
+*   RNF03 (Errors below fields).
+*   RNF04 (Warning message).
+*   UC01 (Buttons).
+*   So 2.1 = true.
+
+**Final check on 3.2:**
+*   RNF02 (Unique constraint).
+*   So 3.2 = true.
+
+**Constructing JSON.**

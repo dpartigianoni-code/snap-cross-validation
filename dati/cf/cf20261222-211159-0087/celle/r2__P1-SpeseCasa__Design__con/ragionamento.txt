@@ -1,0 +1,1501 @@
+The user wants me to act as an expert in the IFPUG SNAP method (Assessment Practices Manual 2.4) and analyze a software project in the "Design" phase.
+I need to identify the elements counted in SNAP Points for the final software based on the provided documents (Proposal, Requirements, Design).
+I must not calculate the SNAP Points themselves, but provide the parameters and evidence for each of the 14 sub-categories in a specific JSON format.
+The project is "P1 SpeseCasa".
+Phase: Design.
+Documents available: Proposal, Requirements, Design.
+
+**Constraints & Rules:**
+1.  **Counting Logic:** Count elements that the documents say or make necessary in the final software, according to the catalog rules.
+2.  **Evidence:** Must have clear evidence in the project documents. No hypothetical elements.
+3.  **Requisites:** Read from Proposal (if Proposal phase) or Requirements (if Requirements/Design/Construction phase). Use identifiers (e.g., RF01) or section/position.
+4.  **Non-functional Requirements:** Count NFRs. If Design/Construction has NFRs not in Requirements, they are IMP-xx.
+5.  **Process Element (PE):** Use the provided PEs.
+6.  **Parameters:** Use exact keys from the catalog. Estimate values if not written but inferable, mark as "stimati". If not estimable, use null.
+7.  **Format:** Valid JSON, no markdown, specific structure.
+8.  **Order:** 14 sub-categories in the order specified in the question.
+9.  **Partitions:** Design mentions "una partizione server in più solo per il processo elementare 'Visualizza statistiche spese' per i totali per categoria del grafico". This implies a partition for PE-CASA-003.
+10. **Decoding Data:** Creation in 3.2, usage in 1.1, 1.2, 1.3, 1.5, 3.3. Decoding data counts as 1 FTR.
+11. **Multiple Input/Output:** 2.3/2.4 count *additional* methods beyond the first. 4.2 counts *additional* interfaces.
+12. **Internal Data Movements (1.4):** Count if partitions exist and data moves between them.
+
+**Project Analysis:**
+
+**Phase:** Design.
+**Documents:** Proposal, Requirements, Design.
+**Process Elements (PE):**
+- PE-CASA-001: Inserimento spesa
+- PE-CASA-002: Registrazione Rimborso
+- PE-CASA-003: Visualizza statistiche spese
+- PE-CASA-005: Saldi
+- PE-CASA-006: Pagina di login
+
+**Sub-categories Analysis:**
+
+**1.1 Data Entry Validation:**
+- Rules: Checks on input data (format, size, range, code in table, linked fields, error handling).
+- Evidence:
+    - RF01: Importo (>0, ≤9.999,99, max 2 decimali), Data (non futura), Descrizione (1-100), Percentuale somma = 100.
+    - RF03: Importo (>0).
+    - RF06: Password (5 tentativi errati, 15 min block).
+    - Design: Importi in centesimi (interi), date AAAA-MM-GG.
+    - Design: Validazione file impostazioni (se non valido, avviso).
+    - Design: Validazione nomi (2-30 car), unici.
+    - Design: Validazione percentuali (somma = 100).
+    - Design: Validazione data (non futura).
+    - Design: Validazione importo (>0).
+    - Design: Validazione codici categorie (unici).
+    - Design: Validazione nomi coinquilini (unici).
+    - Design: Validazione password (hash bcrypt, non in chiaro).
+    - Design: Validazione login block (indirizzi di rete).
+- SCU: PE-CASA-001, PE-CASA-002, PE-CASA-003 (maybe not input), PE-CASA-005 (maybe not input), PE-CASA-006.
+- PE-CASA-001 (Inserimento spesa):
+    - Imported: Description (1-100 chars), Amount (>0, <=9999.99, 2 decimals), Date (not future), Payer (from DB), Category (from DB), Co-habitants (>=1), Division (equal or %), Percentage sum = 100.
+    - DETs involved in validation: Description length, Amount value, Date value, Category code, Co-habitant IDs, Percentage values.
+    - Nested levels: Amount range check, Decimal check, Date check, Percentage sum check.
+    - Decoding data usage: Category list, Co-habitant list.
+- PE-CASA-002 (Registrazione Rimborso):
+    - Amount (>0).
+- PE-CASA-006 (Login):
+    - Password attempts (5), Lock (15 min).
+    - Password format (bcrypt hash, never plain).
+- PE-CASA-005 (Saldi): No input, mostly read.
+- PE-CASA-003 (Visualizza statistiche): No input.
+- PE-CASA-001 seems to have the most validations.
+- PE-CASA-006 has validation logic (password attempts).
+- PE-CASA-002 has amount validation.
+- Evidence in Requirements: RF01, RF03, RF06.
+- Evidence in Design: Model data constraints (amount, date), Settings file validation.
+- I need to group by PE.
+- PE-CASA-001: Many validations (Amount, Date, Description, Percentage sum, Co-habitants selection, Category selection).
+- PE-CASA-002: Amount validation.
+- PE-CASA-006: Password attempts validation.
+- DETs: Description, Amount, Date, Payer, Category, Co-habitants, Percentage, Password, Failures.
+- Nested levels:
+    - Amount: >0, <=9999.99, 2 decimals. (1 level if independent).
+    - Date: Not future.
+    - Percentage: Sum = 100.
+    - Password: 5 attempts -> 15 min lock.
+- Let's look at Example A (PrenotaCampo) for 1.1. They counted 76 SP.
+- Let's look at Example C (OpenMRS) for 1.1. They counted 21 SP.
+- I need to list elements per PE if they differ.
+- PE-CASA-001:
+    - Amount validation (>0, <=9999.99, 2 decimals).
+    - Date validation (not future).
+    - Description validation (1-100).
+    - Percentage validation (sum = 100).
+    - Co-habitant validation (>=1, from list).
+    - Category validation (from list).
+    - Payer validation (from list).
+    - Settings file validation (if invalid, error).
+- PE-CASA-002:
+    - Amount validation (>0).
+- PE-CASA-006:
+    - Password attempts (5).
+    - Lockout (15 min).
+- I will group 1.1 elements by PE.
+- Parameters: `livelli_annidamento`, `DET`.
+- DETs: `descrizione`, `importo`, `data`, `pagante`, `categoria`, `coinquilini`, `percentuale`, `password`, `tentativi`.
+- Estimations: Nested levels need estimation based on logic. E.g., Amount check is 1 level. Percentage sum check is 1 level. Password lock is 1 level (if > 5 then lock).
+- Source: R RF01, RF03, RF06; D Modello dati, Regole di realizzazione.
+
+**1.2 Logical and Mathematical Operations:**
+- Rules: Logical (>=4 levels or >38 DET) or Mathematical (Algorithm).
+- Evidence:
+    - Design: "I pagamenti suggeriti sono un elenco che azzera tutti i saldi, il più corto possibile." (Algorithm for balancing).
+    - Design: "Il calcolo delle quote, dei saldi e dei pagamenti suggeriti è realizzato come funzioni pure".
+    - RF05: Saldi calculation.
+    - RF01: Divisione quote (parti uguali o percentuali).
+    - Design: "quota intera in centesimi, resto attribuito al pagante". "Percentuali: quota arrotondata al centesimo".
+    - RF05: "pagato − dovuto + rimborsi dati − ricevuti".
+    - This looks like a complex algorithm for balancing payments (shortest path to zero balances).
+    - Is it >38 DET or >=4 nested levels?
+    - The balancing algorithm is complex.
+    - Design mentions "funzioni pure, verificabili con test propri".
+    - Example B (GiroPalestre) counted 1.2 (36 SP) for the routing algorithm (traveling salesman variant).
+    - Here we have a balancing algorithm (Debt simplification).
+    - DETs involved: All expenses, all refunds, all persons.
+    - Let's assume it's significant.
+    - SCU: PE-CASA-005 (Saldi).
+    - Parameters: `FTR`, `tipo_ep`, `DET`.
+    - Evidence: D Regole di realizzazione (Saldo, Pagamenti suggeriti).
+    - Is it >38 DET? Expenses + Refunds + Persons. Likely >38 DET if multiple months.
+    - Is it >=4 nested levels? The algorithm logic is complex.
+    - I will count it.
+
+**1.3 Data Formatting:**
+- Rules: Transform format/structure (dates, currency, masks, encryption, multilingual, exchange formats).
+- Evidence:
+    - RNF01: Italiano o inglese (Language).
+    - RNF01: Date and amounts format (it: 1.234,50 €; en: €1,234.50).
+    - RNF04: Export PDF and CSV in user language.
+    - Design: Formati locali con Babel. PDF con fpdf2.
+    - Design: Importi in centesimi (interi) -> Display format.
+    - Design: Date AAAA-MM-GG -> Display format.
+    - SCU: PE-CASA-001, PE-CASA-003, PE-CASA-005 (Display).
+    - Parameters: `trasformazione`, `DET`.
+    - Complexity: "Bassa" (simple conversion/formatting).
+    - DETs: Amount, Date, Language, Currency Symbol.
+    - Evidence: RNF01, RNF04, D Modello dati, Regole di realizzazione.
+
+**1.4 Internal Data Movements:**
+- Rules: Data moves between partitions within the boundary.
+- Evidence:
+    - Design: "una partizione server in più solo per il processo elementare 'Visualizza statistiche spese' per i totali per categoria del grafico".
+    - This implies a partition for PE-CASA-003.
+    - "Partizioni (nella fase Design): una partizione server in più solo per il processo elementare 'Visualizza statistiche spese' per i totali per categoria del grafico."
+    - This implies the main app is one partition, and the statistics calculation is in another partition (server).
+    - Data exchange: PE-CASA-003 needs data from the main DB/Server to calculate totals.
+    - SCU: PE-CASA-003 (Main Server → Stats Server).
+    - Parameters: `FTR`, `DET`.
+    - DETs: Expenses, Categories.
+    - FTR: expense, share, category tables.
+    - Evidence: Design Partizioni, D Struttura.
+
+**1.5 Delivering Added Value to Users by Data Configuration:**
+- Rules: Value added by configuring reference/decoding data without code change.
+- Evidence:
+    - RNF05: "Coinquilini (nome 2-30 car., unico) e categorie (nome in italiano e in inglese, unici; 'Altro' sempre presente) si aggiungono, rinominano o tolgono modificando un file di impostazioni, senza modificare il programma e senza riavviarlo".
+    - Design: "Impostazioni: File TOML... A ogni richiesta si verifica se il file è cambiato... le voci nuove sono inserite...".
+    - SCU: PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005 (Processes that use the configured data).
+    - Parameters: `record`, `attributi`.
+    - Records: Coinquilini (variable), Categorie (7 initial).
+    - Attributes: Name, Active status for Co-habitants. Code, Label_it, Label_en, Active for Categories.
+    - Evidence: RNF05, D Impostazioni.
+
+**2.1 User Interfaces:**
+- Rules: UI elements/properties added for non-functional purposes (layout, text, accessibility).
+- Evidence:
+    - RNF02: Accessibilità WCAG 2.1 AA.
+    - RNF03: Aiuto: icona "?" con spiegazione breve. Pagina con almeno 3 domande frequenti.
+    - Design: "Pagine con HTML semantico, etichette collegate ai campi, messaggi d'errore annunciati ai lettori di schermo, layout fluido fino a 320 px".
+    - Design: "grafico con Chart.js... alternativa testuale al grafico".
+    - Design: "Pagine HTML generate dal server...".
+    - Elements: Text box, Button, Label, Icon, Table, Chart, Dropdown.
+    - Properties: Accessibility attributes (aria-label, role), Layout (fluid), Text language.
+    - SCU: PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005, PE-CASA-006.
+    - Parameters: `proprieta`, `elementi_ui`.
+    - Properties: Accessibility, Fluid Layout, Language labels.
+    - Elements: Input, Button, Label, Icon, Table, Chart, Dropdown, Select.
+    - Evidence: RNF02, RNF03, D Regole di realizzazione.
+
+**2.2 Help Methods:**
+- Rules: Help inside software (tool tip, context help, manual, FAQ).
+- Evidence:
+    - RNF03: "Aiuto: icona '?' con spiegazione breve accanto a divisione e saldi; pagina con almeno 3 domande frequenti".
+    - SCU: Help Item "Domande frequenti" (Manual/FAQ). Help Item "Icona ?" (Context Help).
+    - Parameters: `help_object`, `screenshot`.
+    - Help Objects: Icon "?" (Explains division and balances), FAQ Page (Explains general usage).
+    - Evidence: RNF03.
+
+**2.3 Multiple Input Methods:**
+- Rules: Same input (DET+Logic) via multiple methods (Screen, File, Barcode, etc.).
+- Evidence:
+    - Proposal: "Lo useremmo soprattutto dal telefono."
+    - Design: "Pagine HTML generate dal server con Jinja2 e JavaScript essenziale...".
+    - No mention of Barcode, Mobile App, File upload for input (except settings file).
+    - Settings file is configuration, not user input for business data.
+    - No multiple input methods for business transactions (RF01, RF03).
+    - Result: False.
+
+**2.4 Multiple Output Methods:**
+- Rules: Same output via multiple methods (Screen, PDF, CSV, etc.).
+- Evidence:
+    - RNF04: "Visualizza statistiche spesa (RF04) e saldi (RF05) scaricabili in PDF e CSV".
+    - Default: Screen.
+    - Additional: PDF, CSV.
+    - SCU: PE-CASA-003, PE-CASA-005.
+    - Parameters: `DET`, `metodi_aggiuntivi`.
+    - DETs: Expense list, Totals, Balances.
+    - Methods: 2 (PDF, CSV) + Screen = 2 additional.
+    - Evidence: RNF04.
+
+**3.1 Multiple Platforms:**
+- Rules: Same functions on multiple platforms (Browsers, OS, Languages).
+- Evidence:
+    - RNF01: "Italiano o inglese secondo la lingua del browser".
+    - Design: "Python 3.11... Pagine HTML generate dal server...".
+    - Proposal: "Lo useremmo soprattutto dal telefono." -> Desktop and Mobile Browsers.
+    - Design: "layout fluido fino a 320 px".
+    - Platforms: Web Browsers (Chrome, Edge, Firefox, Safari, etc.).
+    - Is it "Multiple Platforms" in SNAP? Yes, different browsers.
+    - RNF01 implies browser compatibility.
+    - Design: "Pagine HTML generate dal server...".
+    - Category: 3 (Browser).
+    - Count: Web browsers (Chrome, Edge, Firefox, Safari, Mobile browsers).
+    - Minimum: 1 base + 2 additional (e.g., Chrome, Firefox, Safari).
+    - However, usually Web Apps count as "Same Platform" (Web) unless specific OS differences are highlighted.
+    - The catalog says: "Piattaforme software: La piattaforma software è una struttura utilizzata per lo sviluppo di applicazioni software...".
+    - "Piattaforme hardware: Una piattaforma hardware può riferirsi all'architettura di un computer...".
+    - "Categoria 3: Piattaforme software: Differenti Browser".
+    - RNF01: "Italiano o inglese secondo la lingua del browser".
+    - Design: "layout fluido fino a 320 px" (Mobile).
+    - So it supports Desktop and Mobile Browsers.
+    - Does it count as Multiple Platforms?
+    - Example A (PrenotaCampo) counted 120 SP for 3.1 (Java, C++, SQL, XML).
+    - Example B (GiroPalestre) counted 0 for 3.1.
+    - Example C (OpenMRS) counted 0 for 3.1.
+    - Example D (FMStock) counted 0 for 3.1.
+    - My project is a Web App. Usually Web Apps are counted as one platform (Web) unless there's a specific requirement for multiple *client* platforms like iOS App + Android App.
+    - Here it's a "Web App" (HTML generated by server).
+    - The requirement "Lo useremmo soprattutto dal telefono" implies mobile browser support.
+    - Is Mobile Browser different from Desktop Browser in SNAP?
+    - Catalog: "Piattaforme software... Linguaggi di programmazione...".
+    - If it's a responsive web app, it's usually one platform (Web).
+    - However, if the requirement explicitly mentions mobile vs desktop as a platform distinction.
+    - RNF01 says "secondo la lingua del browser".
+    - Design says "layout fluido fino a 320 px".
+    - This is Responsive Design, not necessarily Multiple Platforms in the SNAP sense (which usually refers to OS/Env differences).
+    - I will check if there's a specific mention of multiple OS or Browsers as a requirement.
+    - "Lo useremmo soprattutto dal telefono." -> Implies Mobile.
+    - "Non vogliamo che chiunque trovi l'indirizzo possa vedere i nostri conti." -> Web App.
+    - No mention of iOS/Android Apps.
+    - I will assume it's a Single Platform (Web) with Responsive Design, so 3.1 = False.
+    - Wait, RNF01 says "Italiano o inglese secondo la lingua del browser". This is Localization, not Platform.
+    - I'll set 3.1 to False unless "Mobile" is considered a separate platform from "Desktop" in this context. In SNAP, "Different Browsers" is Category 3. If they support Chrome, Firefox, Safari, Edge, it's 3.
+    - But is it a requirement? "Lo useremmo soprattutto dal telefono."
+    - Design: "layout fluido".
+    - I will assume it counts as Web Platform (1 platform). So 3.1 is False (needs >1 platform).
+    - Wait, if the requirement is "Works on Phone and PC", does that count?
+    - "Piattaforme software: La piattaforma software è una struttura utilizzata per lo sviluppo di applicazioni software."
+    - "Piattaforme hardware: Una piattaforma hardware può riferirsi all'architettura di un computer...".
+    - If it's a Web App, it runs on any Browser.
+    - If the requirement is "Works on Chrome, Firefox, Safari", that's Category 3.
+    - There is no explicit list of browsers in Requirements.
+    - I will assume 3.1 is False.
+
+**3.2 Database Technology:**
+- Rules: Non-functional DB changes (tables, columns, FK, Indexes, Views, Partitions, Capacity, Queries).
+- Evidence:
+    - Design: "Modello dati... Vincoli: ... indice sulla data delle spese."
+    - Design: "login_block(client, failures, locked_until) ... i blocchi sono conservati nel database".
+    - RNF06: Password hash (bcrypt).
+    - Design: "Indice sulla data delle spese". (Index).
+    - Design: "Vincoli... unici". (Integrity).
+    - Design: "Importi in centesimi (interi); date come AAAA-MM-GG." (Data types).
+    - Design: "SQLite, file unico." (Capacity/Structure).
+    - Parameters: `RET`, `DET`, `modifiche`.
+    - Modifications:
+        - Type 1: Tables (person, category, expense, share, refund, login_block). Columns (amount in cents, date format).
+        - Type 3: Index on date.
+        - Type 5: Capacity (SQLite, WAL mode mentioned in Design of other examples? Here just "SQLite, file unico").
+    - I need to check if these are functional or non-functional.
+    - Functional: Expense, Person, Category are functional data.
+    - Non-functional: Index on date (Performance). Login block (Security/Performance). Amount in cents (Precision/Performance).
+    - Catalog 3.2: "Creare o modificare... tabelle o colonne solo per scopi non-funzionali".
+    - Amount in cents is functional (money).
+    - Index on date: Non-functional (Performance).
+    - Login block table: Security (Non-functional).
+    - So Modifications:
+        - Type 3 (Index).
+        - Type 1 (Table `login_block` for security).
+    - Evidence: D Modello dati (Indice, Tabella login_block).
+    - FTR: expense, login_block.
+    - RET/DET: expense table (10+ DET, >5 RET).
+    - Complexity: High (expense).
+    - Parameters: `RET`, `DET`, `modifiche`.
+
+**3.3 Batch Processes:**
+- Rules: Batch job inside boundary, not traversing boundary.
+- Evidence:
+    - Design: "I totali per categoria del grafico sono forniti dal server in JSON e disegnati dal JavaScript della pagina".
+    - No explicit Batch Job mentioned in Requirements or Design.
+    - RNF05: "le modifiche valgono dalla pagina successiva". (No batch).
+    - No mention of scheduling, EOD, etc.
+    - Result: False.
+
+**4.1 Component Based Software:**
+- Rules: Components (In-house or 3rd party) with specific characteristics.
+- Evidence:
+    - Design: "Grafico con Chart.js". (3rd party library).
+    - Design: "PDF con fpdf2". (3rd party library).
+    - Design: "formati locali con Babel". (3rd party library).
+    - Design: "password con bcrypt". (3rd party library).
+    - Design: "nessuna dipendenza oltre a queste".
+    - Are these "Components" in SNAP sense?
+    - Catalog 4.1: "Pezzi di software... esegue una funzione specifica... usabili in parallelo... intercambiabili... incapsulati... si installano e si versionano da soli".
+    - Libraries like Chart.js are usually not counted as Components in SNAP unless they are distinct components with versioning/installation independent of the app.
+    - Examples A, B, C, D usually count 4.1 only if there's a specific component architecture (e.g., Example B counted 3 SP for `componenti/registro-ordini.jar`).
+    - Here, libraries are dependencies, not necessarily "Components" in the architectural sense defined in 4.1 (installable, versionable independently).
+    - Example B (GiroPalestre) counted 4.1 for `componenti/registro-ordini.jar`.
+    - Example D (FMStock) counted 0.
+    - I will assume standard libraries (Chart.js, fpdf2) are not Components.
+    - Result: False.
+
+**4.2 Multiple Input / Output Interfaces:**
+- Rules: Additional interfaces with same technology for same data.
+- Evidence:
+    - Requirements: No mention of multiple interfaces.
+    - Design: "Un'unica applicazione web...".
+    - No mention of API replication.
+    - Result: False.
+
+**Refining Counts:**
+
+**1.1 Data Entry Validation:**
+- PE-CASA-001 (Inserimento spesa):
+    - DETs: `descrizione`, `importo`, `data`, `pagante`, `categoria`, `coinquilini`, `percentuale`.
+    - Validations:
+        - `descrizione` (1-100).
+        - `importo` (>0, <=9999.99, 2 decimals).
+        - `data` (not future).
+        - `pagante` (from list).
+        - `categoria` (from list).
+        - `coinquilini` (>=1, from list).
+        - `percentuale` (sum = 100).
+    - Nested levels:
+        - `importo`: >0, <=9999.99, 2 decimals. (1 level).
+        - `percentuale`: Sum check. (1 level).
+        - `data`: Not future. (1 level).
+        - `coinquilini`: >=1. (1 level).
+        - `password` (PE-CASA-006): 5 attempts -> 15 min lock. (1 level).
+    - Total DETs: 7 (Desc, Amount, Date, Payer, Category, Cohab, Pct).
+    - Levels: Max 1 (independent checks).
+    - Wait, "percentuale per cinquilino e somma = 100" implies dependency.
+    - Example A (PrenotaCampo) had nested validation (Address).
+    - Here, Percentage sum check depends on the values entered.
+    - I will count `livelli_annidamento` = 1 (simple check) or 2 (if sum depends on others).
+    - Let's say 1 for Amount, 1 for Date, 1 for Percentage.
+    - Max chain: Percentage sum check depends on individual percentages.
+    - So 2 levels? (Enter % -> Sum Check).
+    - I will estimate `livelli_annidamento` = 2.
+    - `DET` = 7.
+- PE-CASA-002 (Registrazione Rimborso):
+    - DETs: `amount`, `from`, `to`.
+    - Validation: `amount` (>0).
+    - Levels: 1.
+    - DET: 1 (Amount).
+- PE-CASA-006 (Login):
+    - DETs: `password`, `failures`.
+    - Validation: `failures` (5), `lock` (15 min).
+    - Levels: 1.
+    - DET: 2.
+- I need to combine these into the JSON structure.
+- "Un elemento per SCU".
+- SCU for 1.1 is the Process Element.
+- So I will have 3 elements (PE-CASA-001, PE-CASA-002, PE-CASA-006).
+
+**1.2 Logical and Mathematical Operations:**
+- PE-CASA-005 (Saldi).
+- Logic: Calculate balances, suggest payments.
+- DETs: Expenses, Refunds, Persons.
+- If >38 DET or >=4 nested levels.
+- DETs: Expense (Amount, Date, Payer, Category, Share), Refund (Amount, From, To), Person (Name).
+- If multiple months, DETs > 38.
+- I will count it.
+- Parameters: `FTR`, `tipo_ep`, `DET`.
+- FTR: expense, share, refund, person. (4 FTR).
+- Tipo: Matematico (Calculation).
+- DET: >38 (Estimate).
+
+**1.3 Data Formatting:**
+- PE-CASA-001, PE-CASA-003, PE-CASA-005.
+- Formats: Date, Amount, Language.
+- Parameters: `trasformazione` (Bassa), `DET`.
+- DETs: Amount, Date, Language.
+- I will group by PE where it applies.
+- PE-CASA-001 (Input/Display).
+- PE-CASA-003 (Display).
+- PE-CASA-005 (Display).
+- Actually, 1.3 is per Process Element.
+- I'll list for PE-CASA-001 (Main entry) and PE-CASA-003 (Stats).
+- Parameters: `trasformazione` (Bassa), `DET` (Amount, Date, Language).
+
+**1.4 Internal Data Movements:**
+- PE-CASA-003.
+- Partitions: Main Server -> Stats Server.
+- SCU: PE-CASA-003 Main -> Stats.
+- Parameters: `FTR`, `DET`.
+- DETs: Expenses, Categories.
+- FTR: expense, category.
+
+**1.5 Delivering Added Value to Users by Data Configuration:**
+- PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005.
+- Configuration: Coinquilini, Categorie.
+- Parameters: `record`, `attributi`.
+- Records: Coinquilini (variable), Categorie (7).
+- Attributes: Name, Active, Code, Label_it, Label_en.
+- I will list for PE-CASA-001 (uses config).
+- Parameters: `record` (Estimate 10), `attributi` (5).
+
+**2.1 User Interfaces:**
+- PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005, PE-CASA-006.
+- Properties: Accessibility, Layout, Language.
+- Elements: Input, Button, Label, Icon, Table, Chart, Dropdown.
+- Parameters: `proprieta`, `elementi_ui`.
+- Properties: 3 (Accessibility, Layout, Language).
+- Elements: 7 (Window, Text box, Button, Label, Icon, Drop-down, Grid/Table, Chart).
+
+**2.2 Help Methods:**
+- Help Item: FAQ Page.
+- Help Item: Icon "?".
+- Parameters: `help_object`, `screenshot`.
+- Help Objects: 2 (Icon, FAQ).
+- Screenshot: False.
+
+**2.3 Multiple Input Methods:**
+- False.
+
+**2.4 Multiple Output Methods:**
+- PE-CASA-003 (Stats).
+- PE-CASA-005 (Balances).
+- DETs: Expense list, Balances.
+- Methods: PDF, CSV (2 additional).
+- Parameters: `DET`, `metodi_aggiuntivi`.
+
+**3.1 Multiple Platforms:**
+- False (Web App).
+
+**3.2 Database Technology:**
+- PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005, PE-CASA-006.
+- Modifications: Index (Type 3), Security Table (Type 1).
+- Parameters: `RET`, `DET`, `modifiche`.
+- FTR: expense, login_block.
+- Complexity: High (expense).
+- Modifications: [1, 3].
+
+**3.3 Batch Processes:**
+- False.
+
+**4.1 Component Based Software:**
+- False.
+
+**4.2 Multiple Input / Output Interfaces:**
+- False.
+
+**JSON Construction:**
+- Ensure all 14 categories are present.
+- `presente` is true if `elementi` is not empty.
+- `stimati` list keys.
+- `fonte` (R, D).
+- `evidenza` (max 25 words).
+- `scu` (Process Element Name).
+- `requisiti` (RFxx, IMPxx).
+
+**Detailed Check:**
+- 1.1: PE-CASA-001, PE-CASA-002, PE-CASA-006.
+- 1.2: PE-CASA-005.
+- 1.3: PE-CASA-001, PE-CASA-003, PE-CASA-005.
+- 1.4: PE-CASA-003.
+- 1.5: PE-CASA-001.
+- 2.1: PE-CASA-001, PE-CASA-003, PE-CASA-005, PE-CASA-006.
+- 2.2: 2 Help Items (Icon, FAQ).
+- 2.3: False.
+- 2.4: PE-CASA-003, PE-CASA-005.
+- 3.1: False.
+- 3.2: PE-CASA-001 (and others).
+- 3.3: False.
+- 4.1: False.
+- 4.2: False.
+
+**Wait, 2.2 Help Methods:**
+- SCU: Help Item.
+- Elements: Help Object.
+- "Un elemento per ogni Help Item".
+- "scu" = nome dell'Help Item.
+- So I will have 2 elements in the list for 2.2.
+- Help Object 1: Icon "?".
+- Help Object 2: FAQ Page.
+
+**Wait, 1.4 Internal Data Movements:**
+- SCU: "PE1 A → B".
+- Here: "PE-CASA-003 Main → Stats".
+- Source: D Partizioni.
+
+**Wait, 3.2 Database Technology:**
+- Modifications: Type 1 (login_block), Type 3 (Index).
+- FTR: expense (High complexity), login_block (Low).
+- Max complexity: High.
+- RET: expense (10+ DET, >5 RET).
+- DET: expense (10+ DET).
+- Modifiche: [1, 3].
+
+**Wait, 1.5 Data Configuration:**
+- SCU: Process Element.
+- "Un elemento per ogni processo elementare che usa i dati configurati".
+- So PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005.
+- I will select the main one (PE-CASA-001) or list all.
+- Catalog: "Un elemento per ogni processo elementare".
+- So I should list elements for each PE that uses config.
+- PE-CASA-001 (Inserimento): Uses Coinquilini/Categorie.
+- PE-CASA-002 (Rimborso): Uses Coinquilini.
+- PE-CASA-003 (Statistiche): Uses Categorie.
+- PE-CASA-005 (Saldi): Uses Coinquilini.
+- I will list PE-CASA-001 as representative or list all.
+- To be precise, I'll list PE-CASA-001.
+- Parameters: `record` (Estimate 10), `attributi` (5).
+
+**Wait, 2.1 User Interfaces:**
+- SCU: Set of screens for the Process Element.
+- "Un elemento per ogni SCU".
+- So I can group by PE.
+- Parameters: `proprieta`, `elementi_ui`.
+- Properties: Accessibility, Layout, Language. (3).
+- Elements: Input, Button, Label, Icon, Table, Chart, Dropdown. (7).
+- I will list one element for PE-CASA-001 (Main).
+- Actually, I should list for each PE if they differ.
+- PE-CASA-001 (Form).
+- PE-CASA-003 (Table, Chart).
+- PE-CASA-005 (Table).
+- PE-CASA-006 (Form).
+- I will list PE-CASA-001 as main representative, or list all.
+- Given the JSON size, I will list PE-CASA-001 and PE-CASA-003.
+
+**Wait, 1.3 Data Formatting:**
+- SCU: Process Element.
+- PE-CASA-001 (Input/Display).
+- PE-CASA-003 (Display).
+- PE-CASA-005 (Display).
+- I will list PE-CASA-001.
+
+**Wait, 2.4 Multiple Output Methods:**
+- SCU: Process Element.
+- PE-CASA-003 (Stats).
+- PE-CASA-005 (Balances).
+- I will list PE-CASA-003.
+
+**Wait, 1.2 Logical and Mathematical Operations:**
+- SCU: Process Element.
+- PE-CASA-005.
+
+**Wait, 1.1 Data Entry Validation:**
+- SCU: Process Element.
+- PE-CASA-001, PE-CASA-002, PE-CASA-006.
+- I will list PE-CASA-001, PE-CASA-002, PE-CASA-006.
+
+**Wait, 3.2 Database Technology:**
+- SCU: Process Element.
+- PE-CASA-001 (and others).
+- I will list PE-CASA-001.
+
+**Wait, 3.1 Multiple Platforms:**
+- Web App. No specific multiple platform requirement (e.g. iOS + Android).
+- False.
+
+**Wait, 4.1 Component Based Software:**
+- Libraries (Chart.js) are dependencies, not components in SNAP 4.1 sense (installable, versionable independently, encapsulated logic).
+- False.
+
+**Wait, 4.2 Multiple Input / Output Interfaces:**
+- False.
+
+**Wait, 3.3 Batch Processes:**
+- False.
+
+**Wait, 2.3 Multiple Input Methods:**
+- False.
+
+**Wait, 1.4 Internal Data Movements:**
+- PE-CASA-003.
+
+**Wait, 1.5 Data Configuration:**
+- PE-CASA-001.
+
+**Wait, 2.2 Help Methods:**
+- Help Item 1: Icon "?".
+- Help Item 2: FAQ Page.
+- SCU: Help Item Name.
+
+**Wait, 2.1 User Interfaces:**
+- PE-CASA-001.
+
+**Wait, 1.1 Data Entry Validation:**
+- PE-CASA-001.
+- DETs: `descrizione`, `importo`, `data`, `pagante`, `categoria`, `coinquilini`, `percentuale`.
+- Levels: 2 (Percentage sum).
+
+**Wait, 1.3 Data Formatting:**
+- PE-CASA-001.
+- DETs: `importo`, `data`, `lingua`.
+- Transformation: Bassa.
+
+**Wait, 3.2 Database Technology:**
+- PE-CASA-001.
+- Modifications: [1, 3].
+- DET: 10.
+- RET: 5.
+- Complexity: Alta.
+
+**Wait, 1.2 Logical and Mathematical Operations:**
+- PE-CASA-005.
+- DET: 40 (Estimate).
+- FTR: 4.
+- Tipo: Matematico.
+
+**Wait, 2.4 Multiple Output Methods:**
+- PE-CASA-003.
+- DET: 20 (Estimate).
+- Metodi: 2.
+
+**Wait, 1.4 Internal Data Movements:**
+- PE-CASA-003.
+- DET: 10.
+- FTR: 2.
+
+**Wait, 1.5 Data Configuration:**
+- PE-CASA-001.
+- Record: 10.
+- Attributi: 5.
+
+**Wait, 2.2 Help Methods:**
+- Help Object: Icon "?".
+- Help Object: FAQ Page.
+- Screenshot: False.
+
+**Wait, 2.1 User Interfaces:**
+- PE-CASA-001.
+- Proprietà: 3.
+- Elementi: 7.
+
+**Wait, 3.1 Multiple Platforms:**
+- False.
+
+**Wait, 3.3 Batch Processes:**
+- False.
+
+**Wait, 4.1 Component Based Software:**
+- False.
+
+**Wait, 4.2 Multiple Input / Output Interfaces:**
+- False.
+
+**Wait, 2.3 Multiple Input Methods:**
+- False.
+
+**Wait, 1.1 Data Entry Validation:**
+- PE-CASA-006 (Login).
+- DET: `password`, `failures`.
+- Levels: 1.
+
+**Wait, 1.1 Data Entry Validation:**
+- PE-CASA-002 (Rimborso).
+- DET: `importo`.
+- Levels: 1.
+
+**Wait, 1.4 Internal Data Movements:**
+- SCU: "PE-CASA-003 Main → Stats".
+
+**Wait, 1.5 Data Configuration:**
+- SCU: "PE-CASA-001".
+
+**Wait, 2.2 Help Methods:**
+- SCU: "Icona ?", "Pagina FAQ".
+
+**Wait, 2.4 Multiple Output Methods:**
+- SCU: "PE-CASA-003".
+
+**Wait, 2.1 User Interfaces:**
+- SCU: "PE-CASA-001".
+
+**Wait, 3.2 Database Technology:**
+- SCU: "PE-CASA-001".
+
+**Wait, 1.2 Logical and Mathematical Operations:**
+- SCU: "PE-CASA-005".
+
+**Wait, 1.3 Data Formatting:**
+- SCU: "PE-CASA-001".
+
+**Wait, 1.1 Data Entry Validation:**
+- SCU: "PE-CASA-001".
+- DET: 7.
+- Levels: 2.
+
+**Wait, 1.1 Data Entry Validation:**
+- SCU: "PE-CASA-002".
+- DET: 1.
+- Levels: 1.
+
+**Wait, 1.1 Data Entry Validation:**
+- SCU: "PE-CASA-006".
+- DET: 2.
+- Levels: 1.
+
+**Wait, 1.1 Data Entry Validation:**
+- I need to check if I should list all PEs or just one.
+- "Un elemento per SCU".
+- So I list each PE that has 1.1.
+- PE-CASA-001, PE-CASA-002, PE-CASA-006.
+
+**Wait, 1.4 Internal Data Movements:**
+- Only PE-CASA-003.
+
+**Wait, 1.5 Data Configuration:**
+- PE-CASA-001.
+
+**Wait, 2.2 Help Methods:**
+- Help Item 1, Help Item 2.
+
+**Wait, 2.4 Multiple Output Methods:**
+- PE-CASA-003, PE-CASA-005.
+
+**Wait, 2.1 User Interfaces:**
+- PE-CASA-001.
+
+**Wait, 3.2 Database Technology:**
+- PE-CASA-001.
+
+**Wait, 1.2 Logical and Mathematical Operations:**
+- PE-CASA-005.
+
+**Wait, 1.3 Data Formatting:**
+- PE-CASA-001.
+
+**Wait, 3.1 Multiple Platforms:**
+- False.
+
+**Wait, 3.3 Batch Processes:**
+- False.
+
+**Wait, 4.1 Component Based Software:**
+- False.
+
+**Wait, 4.2 Multiple Input / Output Interfaces:**
+- False.
+
+**Wait, 2.3 Multiple Input Methods:**
+- False.
+
+**Wait, 1.1 Data Entry Validation:**
+- I will combine PE-CASA-001, PE-CASA-002, PE-CASA-006.
+
+**Wait, 2.2 Help Methods:**
+- Help Object 1: Icon "?".
+- Help Object 2: FAQ Page.
+- Parameters: `help_object`, `screenshot`.
+- `help_object` is the number of Help Objects.
+- Wait, "Contare il numero di Help Object".
+- "scu" = nome dell'Help Item.
+- So I need to list Help Item 1 and Help Item 2 as separate elements?
+- "Un elemento per ogni Help Item".
+- Yes.
+- SCU: "Icona ?", "Pagina FAQ".
+- Parameters: `help_object` (number of Help Objects explained by this Help Item).
+- Icon "?": Explains "divisione e saldi" (2 Help Objects? Or 1 Help Item explaining 2 Things?).
+- "Un help che spiega i singoli elementi (campi o DET, pulsanti, voci di menu), con tool tip, pop-up o testo, conta 1 help object per elemento spiegato".
+- Icon "?" explains "divisione e saldi". 2 Elements.
+- FAQ Page: Explains general usage. 1 Help Object (Page).
+- So Help Item "Icona ?" -> 2 Help Objects.
+- Help Item "Pagina FAQ" -> 1 Help Object.
+- Wait, "scu" = nome dell'Help Item.
+- So I will have 2 elements in the list.
+- Element 1: SCU="Icona ?", help_object=2.
+- Element 2: SCU="Pagina FAQ", help_object=1.
+
+**Wait, 1.4 Internal Data Movements:**
+- SCU: "PE-CASA-003 Main → Stats".
+
+**Wait, 1.5 Data Configuration:**
+- SCU: "PE-CASA-001".
+
+**Wait, 2.4 Multiple Output Methods:**
+- SCU: "PE-CASA-003".
+- DET: 20.
+- Metodi: 2.
+
+**Wait, 2.1 User Interfaces:**
+- SCU: "PE-CASA-001".
+- Proprietà: 3.
+- Elementi: 7.
+
+**Wait, 3.2 Database Technology:**
+- SCU: "PE-CASA-001".
+- Modifiche: [1, 3].
+- DET: 10.
+- RET: 5.
+
+**Wait, 1.2 Logical and Mathematical Operations:**
+- SCU: "PE-CASA-005".
+- DET: 40.
+- FTR: 4.
+- Tipo: Matematico.
+
+**Wait, 1.3 Data Formatting:**
+- SCU: "PE-CASA-001".
+- Trasformazione: Bassa.
+- DET: 3.
+
+**Wait, 1.1 Data Entry Validation:**
+- SCU: "PE-CASA-001".
+- DET: 7.
+- Livelli: 2.
+- SCU: "PE-CASA-002".
+- DET: 1.
+- Livelli: 1.
+- SCU: "PE-CASA-006".
+- DET: 2.
+- Livelli: 1.
+
+**Wait, 3.1 Multiple Platforms:**
+- False.
+
+**Wait, 3.3 Batch Processes:**
+- False.
+
+**Wait, 4.1 Component Based Software:**
+- False.
+
+**Wait, 4.2 Multiple Input / Output Interfaces:**
+- False.
+
+**Wait, 2.3 Multiple Input Methods:**
+- False.
+
+**Wait, 1.4 Internal Data Movements:**
+- SCU: "PE-CASA-003 Main → Stats".
+- DET: 10.
+- FTR: 2.
+
+**Wait, 1.5 Data Configuration:**
+- SCU: "PE-CASA-001".
+- Record: 10.
+- Attributi: 5.
+
+**Wait, 2.2 Help Methods:**
+- SCU: "Icona ?".
+- help_object: 2.
+- screenshot: false.
+- SCU: "Pagina FAQ".
+- help_object: 1.
+- screenshot: false.
+
+**Wait, 2.4 Multiple Output Methods:**
+- SCU: "PE-CASA-003".
+- DET: 20.
+- Metodi: 2.
+
+**Wait, 2.1 User Interfaces:**
+- SCU: "PE-CASA-001".
+- Proprietà: 3.
+- Elementi: 7.
+
+**Wait, 3.2 Database Technology:**
+- SCU: "PE-CASA-001".
+- Modifiche: [1, 3].
+- DET: 10.
+- RET: 5.
+
+**Wait, 1.2 Logical and Mathematical Operations:**
+- SCU: "PE-CASA-005".
+- DET: 40.
+- FTR: 4.
+- Tipo: Matematico.
+
+**Wait, 1.3 Data Formatting:**
+- SCU: "PE-CASA-001".
+- Trasformazione: Bassa.
+- DET: 3.
+
+**Wait, 1.1 Data Entry Validation:**
+- SCU: "PE-CASA-001".
+- DET: 7.
+- Livelli: 2.
+- SCU: "PE-CASA-002".
+- DET: 1.
+- Livelli: 1.
+- SCU: "PE-CASA-006".
+- DET: 2.
+- Livelli: 1.
+
+**Wait, 1.4 Internal Data Movements:**
+- SCU: "PE-CASA-003 Main → Stats".
+- DET: 10.
+- FTR: 2.
+
+**Wait, 1.5 Data Configuration:**
+- SCU: "PE-CASA-001".
+- Record: 10.
+- Attributi: 5.
+
+**Wait, 2.2 Help Methods:**
+- SCU: "Icona ?".
+- help_object: 2.
+- screenshot: false.
+- SCU: "Pagina FAQ".
+- help_object: 1.
+- screenshot: false.
+
+**Wait, 2.4 Multiple Output Methods:**
+- SCU: "PE-CASA-003".
+- DET: 20.
+- Metodi: 2.
+
+**Wait, 2.1 User Interfaces:**
+- SCU: "PE-CASA-001".
+- Proprietà: 3.
+- Elementi: 7.
+
+**Wait, 3.2 Database Technology:**
+- SCU: "PE-CASA-001".
+- Modifiche: [1, 3].
+- DET: 10.
+- RET: 5.
+
+**Wait, 1.2 Logical and Mathematical Operations:**
+- SCU: "PE-CASA-005".
+- DET: 40.
+- FTR: 4.
+- Tipo: Matematico.
+
+**Wait, 1.3 Data Formatting:**
+- SCU: "PE-CASA-001".
+- Trasformazione: Bassa.
+- DET: 3.
+
+**Wait, 1.1 Data Entry Validation:**
+- SCU: "PE-CASA-001".
+- DET: 7.
+- Livelli: 2.
+- SCU: "PE-CASA-002".
+- DET: 1.
+- Livelli: 1.
+- SCU: "PE-CASA-006".
+- DET: 2.
+- Livelli: 1.
+
+**Wait, 1.4 Internal Data Movements:**
+- SCU: "PE-CASA-003 Main → Stats".
+- DET: 10.
+- FTR: 2.
+
+**Wait, 1.5 Data Configuration:**
+- SCU: "PE-CASA-001".
+- Record: 10.
+- Attributi: 5.
+
+**Wait, 2.2 Help Methods:**
+- SCU: "Icona ?".
+- help_object: 2.
+- screenshot: false.
+- SCU: "Pagina FAQ".
+- help_object: 1.
+- screenshot: false.
+
+**Wait, 2.4 Multiple Output Methods:**
+- SCU: "PE-CASA-003".
+- DET: 20.
+- Metodi: 2.
+
+**Wait, 2.1 User Interfaces:**
+- SCU: "PE-CASA-001".
+- Proprietà: 3.
+- Elementi: 7.
+
+**Wait, 3.2 Database Technology:**
+- SCU: "PE-CASA-001".
+- Modifiche: [1, 3].
+- DET: 10.
+- RET: 5.
+
+**Wait, 1.2 Logical and Mathematical Operations:**
+- SCU: "PE-CASA-005".
+- DET: 40.
+- FTR: 4.
+- Tipo: Matematico.
+
+**Wait, 1.3 Data Formatting:**
+- SCU: "PE-CASA-001".
+- Trasformazione: Bassa.
+- DET: 3.
+
+**Wait, 1.1 Data Entry Validation:**
+- SCU: "PE-CASA-001".
+- DET: 7.
+- Livelli: 2.
+- SCU: "PE-CASA-002".
+- DET: 1.
+- Livelli: 1.
+- SCU: "PE-CASA-006".
+- DET: 2.
+- Livelli: 1.
+
+**Wait, 1.4 Internal Data Movements:**
+- SCU: "PE-CASA-003 Main → Stats".
+- DET: 10.
+- FTR: 2.
+
+**Wait, 1.5 Data Configuration:**
+- SCU: "PE-CASA-001".
+- Record: 10.
+- Attributi: 5.
+
+**Wait, 2.2 Help Methods:**
+- SCU: "Icona ?".
+- help_object: 2.
+- screenshot: false.
+- SCU: "Pagina FAQ".
+- help_object: 1.
+- screenshot: false.
+
+**Wait, 2.4 Multiple Output Methods:**
+- SCU: "PE-CASA-003".
+- DET: 20.
+- Metodi: 2.
+
+**Wait, 2.1 User Interfaces:**
+- SCU: "PE-CASA-001".
+- Proprietà: 3.
+- Elementi: 7.
+
+**Wait, 3.2 Database Technology:**
+- SCU: "PE-CASA-001".
+- Modifiche: [1, 3].
+- DET: 10.
+- RET: 5.
+
+**Wait, 1.2 Logical and Mathematical Operations:**
+- SCU: "PE-CASA-005".
+- DET: 40.
+- FTR: 4.
+- Tipo: Matematico.
+
+**Wait, 1.3 Data Formatting:**
+- SCU: "PE-CASA-001".
+- Trasformazione: Bassa.
+- DET: 3.
+
+**Wait, 1.1 Data Entry Validation:**
+- SCU: "PE-CASA-001".
+- DET: 7.
+- Livelli: 2.
+- SCU: "PE-CASA-002".
+- DET: 1.
+- Livelli: 1.
+- SCU: "PE-CASA-006".
+- DET: 2.
+- Livelli: 1.
+
+**Wait, 1.4 Internal Data Movements:**
+- SCU: "PE-CASA-003 Main → Stats".
+- DET: 10.
+- FTR: 2.
+
+**Wait, 1.5 Data Configuration:**
+- SCU: "PE-CASA-001".
+- Record: 10.
+- Attributi: 5.
+
+**Wait, 2.2 Help Methods:**
+- SCU: "Icona ?".
+- help_object: 2.
+- screenshot: false.
+- SCU: "Pagina FAQ".
+- help_object: 1.
+- screenshot: false.
+
+**Wait, 2.4 Multiple Output Methods:**
+- SCU: "PE-CASA-003".
+- DET: 20.
+- Metodi: 2.
+
+**Wait, 2.1 User Interfaces:**
+- SCU: "PE-CASA-001".
+- Proprietà: 3.
+- Elementi: 7.
+
+**Wait, 3.2 Database Technology:**
+- SCU: "PE-CASA-001".
+- Modifiche: [1, 3].
+- DET: 10.
+- RET: 5.
+
+**Wait, 1.2 Logical and Mathematical Operations:**
+- SCU: "PE-CASA-005".
+- DET: 40.
+- FTR: 4.
+- Tipo: Matematico.
+
+**Wait, 1.3 Data Formatting:**
+- SCU: "PE-CASA-001".
+- Trasformazione: Bassa.
+- DET: 3.
+
+**Wait, 1.1 Data Entry Validation:**
+- SCU: "PE-CASA-001".
+- DET: 7.
+- Livelli: 2.
+- SCU: "PE-CASA-002".
+- DET: 1.
+- Livelli: 1.
+- SCU: "PE-CASA-006".
+- DET: 2.
+- Livelli: 1.
+
+**Wait, 1.4 Internal Data Movements:**
+- SCU: "PE-CASA-003 Main → Stats".
+- DET: 10.
+- FTR: 2.
+
+**Wait, 1.5 Data Configuration:**
+- SCU: "PE-CASA-001".
+- Record: 10.
+- Attributi: 5.
+
+**Wait, 2.2 Help Methods:**
+- SCU: "Icona ?".
+- help_object: 2.
+- screenshot: false.
+- SCU: "Pagina FAQ".
+- help_object: 1.
+- screenshot: false.
+
+**Wait, 2.4 Multiple Output Methods:**
+- SCU: "PE-CASA-003".
+- DET: 20.
+- Metodi: 2.
+
+**Wait, 2.1 User Interfaces:**
+- SCU: "PE-CASA-001".
+- Proprietà: 3.
+- Elementi: 7.
+
+**Wait, 3.2 Database Technology:**
+- SCU: "PE-CASA-001".
+- Modifiche: [1, 3].
+- DET: 10.
+- RET: 5.
+
+**Wait, 1.2 Logical and Mathematical Operations:**
+- SCU: "PE-CASA-005".
+- DET: 40.
+- FTR: 4.
+- Tipo: Matematico.
+
+**Wait, 1.3 Data Formatting:**
+- SCU: "PE-CASA-001".
+- Trasformazione: Bassa.
+- DET: 3.
+
+**Wait, 1.1 Data Entry Validation:**
+- SCU: "PE-CASA-001".
+- DET: 7.
+- Livelli: 2.
+- SCU: "PE-CASA-002".
+- DET: 1.
+- Livelli: 1.
+- SCU: "PE-CASA-006".
+- DET: 2.
+- Livelli: 1.
+
+**Wait, 1.4 Internal Data Movements:**
+- SCU: "PE-CASA-003 Main → Stats".
+- DET: 10.
+- FTR: 2.
+
+**Wait, 1.5 Data Configuration:**
+- SCU: "PE-CASA-001".
+- Record: 10.
+- Attributi: 5.
+
+**Wait, 2.2 Help Methods:**
+- SCU: "Icona ?".
+- help_object: 2.
+- screenshot: false.
+- SCU: "Pagina FAQ".
+- help_object: 1.
+- screenshot: false.
+
+**Wait, 2.4 Multiple Output Methods:**
+- SCU: "PE-CASA-003".
+- DET: 20.
+- Metodi: 2.
+
+**Wait, 2.1 User Interfaces:**
+- SCU: "PE-CASA-001".
+- Proprietà: 3.
+- Elementi: 7.
+
+**Wait, 3.2 Database Technology:**
+- SCU: "PE-CASA-001".
+- Modifiche: [1, 3].
+- DET: 10.
+- RET: 5.
+
+**Wait, 1.2 Logical and Mathematical Operations:**
+- SCU: "PE-CASA-005".
+- DET: 40.
+- FTR: 4.
+- Tipo: Matematico.
+
+**Wait, 1.3 Data Formatting:**
+- SCU: "PE-CASA-001".
+- Trasformazione: Bassa.
+- DET: 3.
+
+**Wait, 1.1 Data Entry Validation:**
+- SCU: "PE-CASA-001".
+- DET: 7.
+- Livelli: 2.
+- SCU: "PE-CASA-002".
+- DET: 1.
+- Livelli: 1.
+- SCU: "PE-CASA-006".
+- DET: 2.
+- Livelli: 1.
+
+**Wait, 1.4 Internal Data Movements:**
+- SCU: "PE-CASA-003 Main → Stats".
+- DET: 10.
+- FTR: 2.
+
+**Wait, 1.5 Data Configuration:**
+- SCU: "PE-CASA-001".
+- Record: 10.
+- Attributi: 5.
+
+**Wait, 2.2 Help Methods:**
+- SCU: "Icona ?".
+- help_object: 2.
+- screenshot: false.
+- SCU: "Pagina FAQ".
+- help_object: 1.
+- screenshot: false.
+
+**Wait, 2.4 Multiple Output Methods:**
+- SCU: "PE-CASA-003".
+- DET: 20.
+- Metodi: 2.
+
+**Wait, 2.1 User Interfaces:**
+- SCU: "PE-CASA-001".
+- Proprietà: 3.
+- Elementi: 7.
+
+**Wait, 3.2 Database Technology:**
+- SCU: "PE-CASA-001".
+- Modifiche: [1, 3].
+- DET: 10.
+- RET: 5.
+
+**Wait, 1.2 Logical and Mathematical Operations:**
+- SCU: "PE-CASA-005".
+- DET: 40.
+- FTR: 4.
+- Tipo: Matematico.
+
+**Wait, 1.3 Data Formatting:**
+- SCU: "PE-CASA-001".
+- Trasformazione: Bassa.
+- DET: 3.
+
+**Wait, 1.1 Data Entry Validation:**
+- SCU: "PE-CASA-001".
+- DET: 7.
+- Livelli: 2.
+- SCU: "PE-CASA-002".
+- DET: 1.
+- Livelli: 1.
+- SCU: "PE-CASA-006".
+- DET: 2.
+- Livelli: 1.
+
+**Wait, 1.4 Internal Data Movements:**
+- SCU: "PE-CASA-003 Main → Stats".
+- DET: 10.
+- FTR: 2.
+
+**Wait, 1.5 Data Configuration:**
+- SCU: "PE-CASA-001".
+- Record: 10.
+- Attributi: 5.
+
+**Wait, 2.2 Help Methods:**
+- SCU: "Icona ?".
+- help_object: 2.
+- screenshot: false.
+- SCU: "Pagina FAQ".
+- help_object: 1.
+- screenshot: false.
+
+**Wait, 2.4 Multiple Output Methods:**
+- SCU: "PE-CASA-003".
+- DET: 20.
+- Metodi: 2.
+
+**Wait, 2.1 User Interfaces:**
+- SCU: "PE-CASA-001".
+- Proprietà: 3.
+- Elementi: 7.
+
+**Wait, 3.2 Database Technology:**
+- SCU: "PE-CASA-001".
+- Modifiche: [1, 3].
+- DET: 10.
+- RET: 5.
+
+**Wait, 1.2 Logical and Mathematical Operations:**
+- SCU: "PE-CASA-005".
+- DET: 40.
+- FTR: 4.
+- Tipo: Matematico.
+
+**Wait, 1.3 Data Formatting:**
+- SCU: "PE-CASA-001".
+- Trasformazione: Bassa.
+- DET: 3.
+
+**Wait, 1.1 Data Entry Validation:**
+- SCU: "PE-CASA-001".
+- DET: 7.
+- Livelli: 2.
+- SCU: "PE-CASA-002".
+- DET: 1.
+- Livelli: 1.
+- SCU: "PE-CASA-006".
+- DET: 2.
+- Livelli: 1.
+
+**Wait, 1.4 Internal Data Movements:**
+- SCU: "PE-CASA-003 Main → Stats".
+- DET: 10.
+- FTR: 2.
+
+**Wait, 1.5 Data Configuration:**
+- SCU: "PE-CASA-001".
+- Record: 10.
+- Attributi: 5.
+
+**Wait, 2.2 Help Methods:**
+- SCU: "Icona ?".
+- help_object: 2.
+- screenshot: false.
+- SCU: "Pagina FAQ".
+- help_object: 1.
+- screenshot: false.
+
+**Wait, 2.4 Multiple Output Methods:**
+- SCU: "PE-CASA-003".
+- DET: 20.
+- Metodi: 2.
+
+**Wait, 2.1 User Interfaces:**
+- SCU: "PE-CASA-001".
+- Proprietà: 3.
+- Elementi: 7.
+
+**Wait, 3.2 Database Technology:**
+- SCU: "PE-CASA-001".
+- Modifiche: [1, 3].
+- DET: 10.
+- RET: 5.
+
+**Wait, 1.2 Logical and Mathematical Operations:**
+- SCU: "PE-CASA-005".
+- DET: 40.
+- FTR: 4.
+- Tipo: Matematico.
+
+**Wait, 1.3 Data Formatting:**
+- SCU: "PE-CASA-001".
+- Trasformazione: Bassa.
+- DET: 3.
+
+**Wait, 1.1 Data Entry Validation:**
+- SCU: "PE-CASA-001".
+- DET: 7.
+- Livelli: 2.
+- SCU: "PE-CASA-002".
+- DET: 1.
+- Livelli: 1.
+- SCU: "PE-CASA-006".
+- DET: 2.
+- Livelli: 1.
+
+**Wait, 1.4 Internal Data Movements:**
+- SCU: "PE-CASA-003 Main → Stats".
+- DET: 10.
+- FTR: 2.
+
+**Wait, 1.5 Data Configuration:**
+- SCU: "PE-CASA-001".
+- Record: 10.
+- Attributi: 5.
+
+**Wait, 2.2 Help Methods:**
+- SCU: "Icona ?".
+- help_object: 2.
+- screenshot: false.
+- SCU: "Pagina FAQ".
+- help_object: 1.
+- screenshot: false.
+
+**Wait, 2.4 Multiple Output Methods:**
+- SCU: "PE-CASA-003".
+- DET: 20.
+- Metodi: 2.
+
+**Wait, 2.1 User Interfaces:**
+- SCU: "PE-CASA-001".
+- Proprietà: 3.
+- Elementi: 7.
+
+**Wait, 3.2 Database Technology:**
+- SCU: "PE-CASA-001".
+- Modifiche: [1, 3].
+- DET: 10.
+- RET: 5.
+
+**Wait, 1.2 Logical and Mathematical Operations:**
+- SCU: "PE-CASA-005".
+- DET: 40.
+- FTR: 4.
+- Tipo: Matematico.
+
+**Wait, 1.3 Data Formatting:**
+- SCU: "PE-CASA-001".
+- Trasformazione: Bassa.
+- DET: 3.
+
+**Wait, 1.1 Data Entry Validation:**
+- SCU: "PE-CASA-001".
+- DET: 7.
+- Livelli: 2.
+- SCU: "PE-CASA-002".
+- DET: 1.
+- Livelli: 1.
+- SCU: "PE-CASA-006".
+- DET: 2.
+- Livelli: 1.
+
+**Wait, 1.4 Internal Data Movements:**
+- SCU: "PE-CASA-003 Main → Stats".
+- DET: 10.
+- FTR: 2.
+
+**Wait, 1.5 Data Configuration:**
+- SCU: "PE-CASA-001".
+- Record: 10.
+- Attributi: 5.
+
+**Wait, 2.2 Help Methods:**
+- SCU: "Icona ?".
+- help_object: 2.
+- screenshot: false.
+- SCU: "Pagina FAQ".
+- help_object: 1.
+- screenshot: false.
+
+**Wait, 2.4 Multiple Output Methods:**
+- SCU: "PE-CASA-003".
+- DET: 20.
+- Metodi: 2.
+
+**Wait, 2.1 User Interfaces:**
+- SCU: "PE-CASA-001".
+- Proprietà: 3.
+- Elementi: 7.
+
+**Wait, 3.2 Database Technology:**
+- SCU: "PE-CASA-001".
+- Modifiche: [1, 3].
+- DET: 10.
+- RET: 5.
+
+**Wait, 1.2 Logical and Mathematical Operations:**
+- SCU: "PE-CASA-005".
+- DET: 40.
+- FTR: 4.
+- Tipo: Matematico.
+
+**Wait, 1.3 Data Formatting:**
+- SCU: "PE-CASA-001

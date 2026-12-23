@@ -1,0 +1,583 @@
+The user wants me to act as an IFPUG SNAP expert and analyze the provided project data to identify which SNAP sub-categories should be counted in the final software.
+I need to output a JSON object containing the 14 sub-categories in the specified order.
+For each sub-category, I need to determine if it is present ("presente": true) and list the elements (processi elementari) with their parameters (parameters like DET, FTR, etc.) if present.
+I must base my analysis *only* on the documents available in the "Requirements" phase (Proposal and Requirements).
+I need to follow the rules in the <catalogo> and <manuale_snap> strictly.
+
+**Project Data:**
+- **Phase:** Requirements
+- **Documents:** Proposal (P7 FMStock - Lettura prodotti), Requirements (P7 FMStock - Lettura prodotti)
+- **Boundary:** Inside: All functionalities described in the documents.
+- **Partitions:** Server: backend java. Client: frontend angular.
+- **Elementary Processes (PE):**
+  - PE-001: Inserimento nuovo prodotto
+  - PE-002: Ricerca nuovo prodotto
+  - PE-003: Rimozione prodotto
+
+**Analysis of Sub-Categories:**
+
+1.  **1.1 Data Entry Validation:**
+    *   **Rule:** Count ONLY IF the requirement adds or modifies controls on input data: format or size of a field, value in a range, code present in a table, field linked to a previous field, error handling.
+    *   **Documents:**
+        *   Proposal: Mentions manual entry and barcode scanning.
+        *   Requirements (RNF01, RNF02, RNF03): Describe barcode scanning pre-filling fields ("Codice Prodotto", "Scadenza", "Nome", "Marca", "Lotto").
+        *   Requirements (RNF04): Describes removal of purchases older than 2 years.
+    *   **Evidence:** There is no specific mention of *validation* rules like "check if code exists in table", "check format of date", "check range of value", "dependency between fields" in the text provided. The proposal says "manual entry", requirements say "barcode scanning pre-fills fields". Pre-filling isn't necessarily validation. RNF01-03 describe input methods (barcode vs manual), which might fall under 2.3.
+    *   **Conclusion:** No explicit validation requirements found in the text (e.g., "must be numeric", "must exist in table"). The barcode scanning provides data, but validation logic isn't explicitly described as a non-functional requirement to add/modify controls. However, usually, if data is pre-filled, there might be implicit validation, but the instruction says "Insert an element only with clear evidence in the documents".
+    *   **Wait:** Let's look closer. RNF01-03 say "l'utente... vede già compilati i campi". This implies the data comes from the barcode. Does the system validate the barcode format? Or check if the product exists? The proposal says "facilitare l'inserimento... tramite aggiunta di una funzionalità di lettura". It doesn't explicitly state validation rules like "check if product exists before saving".
+    *   **Decision:** "presente": false. No evidence of specific validation logic (format, range, existence check, dependency) described in requirements as a non-functional enhancement or modification.
+
+2.  **1.2 Logical and Mathematical Operations:**
+    *   **Rule:** Count ONLY IF there is a logical operation with >= 4 nesting levels OR > 38 DET, OR a mathematical operation using an algorithm (PERT, linear programming, etc.).
+    *   **Documents:**
+        *   RNF04: "rimuovere una volta al mese tutti gli acquisti più vecchi di 2 anni". This is a batch process (3.3) or DB tech (3.2) depending on implementation. It involves a date comparison (Date < Now - 2 years). This is a simple comparison, not a complex algorithm.
+    *   **Conclusion:** No complex logic or math algorithms found. "presente": false.
+
+3.  **1.3 Data Formatting:**
+    *   **Rule:** Count ONLY IF requirement asks to transform format/structure of data: conversions, date/time/amount formats, masking, encryption, multilingual, exchange formats (XML, EDI).
+    *   **Documents:**
+        *   Proposal/Req: No mention of converting formats, encryption, masking, multilingual support, or exchange formats.
+    *   **Conclusion:** "presente": false.
+
+4.  **1.4 Internal Data Movements:**
+    *   **Rule:** Count ONLY IF PARTITIONS lists at least two partitions AND the process transfers data from one to another. SCU = PE + "Partizione A -> Partizione B".
+    *   **Documents:**
+        *   Project Data: "PARTIZIONI (nella fase Requirements): Server: backend java. Client: frontend angular".
+        *   This defines two partitions: Frontend (Angular) and Backend (Java).
+        *   Processes (PE-001, PE-002, PE-003) involve data entry/search/removal.
+        *   In a typical architecture, the PE runs on the Client (UI) and interacts with the Server (Backend).
+        *   Does the PE cross partitions?
+        *   Proposal: "In un gestionale... in fase di inserimento... il dipendente inserisce a mano i campi...".
+        *   Requirements: "Inserimento nuovo prodotto", "Ricerca nuovo prodotto", "Rimozione prodotto".
+        *   These are transactions. The input comes from the Client (Angular). The data is processed/stored in the Server (Java).
+        *   According to 1.4 rules: "Un attraversamento è l'insieme dei dati che il processo scambia tra le stesse due partizioni...".
+        *   Usually, in a Client-Server architecture, the PE is considered to cross partitions if the logic spans them.
+        *   However, SNAP 1.4 counts data movements *between partitions within the application boundary*.
+        *   Are the Frontend and Backend considered "Partitions" in the SNAP context?
+        *   In <esempi> Example B (PrenotaCampo), Partitions were "non ancora definite" in Requirements, but later defined as "server: java, frontend: react" in Example D.
+        *   In Example D (OpenMRS), Partitions were defined as "Server: backend java. Client: frontend angular".
+        *   In Example D, SNAP Point for 1.4 was 48. This implies 1.4 *is* counted when partitions are defined.
+        *   In the current project, Partitions ARE defined: "Server: backend java. Client: frontend angular".
+        *   So, 1.4 should be counted.
+        *   SCU: PE-001 (Frontend -> Backend), PE-002 (Frontend -> Backend), PE-003 (Frontend -> Backend).
+        *   Wait, 1.4 SCU is identified by the PE and the two partitions traversed ("scu": "PE1 A → B").
+        *   If the PE is the same across the boundary, is it one SCU or multiple? "Un attraversamento è l'insieme dei dati che il processo scambia tra le stesse due partizioni".
+        *   So for each PE, there is a movement from Client to Server.
+        *   Parameters: "FTR" (unique FTRs read/updated in both partitions), "DET" (transferred/processed).
+        *   Evidence for DETs: RNF01-03 list fields: "Codice Prodotto", "Scadenza", "Nome", "Marca", "Lotto". That's 5 DETs per PE.
+        *   RNF04 mentions removing purchases: "codice fiscale dell'acquirente, codice prodotto, importo prodotto, percentuale sconto, importo pagato, tipologia di pagamento, data pagamento". That's 7 DETs. But RNF04 is a batch process (3.3).
+        *   For 1.4, we focus on the PEs (001, 002, 003).
+        *   Are there FTRs? The requirements mention "base dati" (RNF04). So there is a database (ILF).
+        *   DETs transferred: 5 fields per PE (Codice, Scadenza, Nome, Marca, Lotto).
+        *   FTRs: The database (Product file).
+        *   So for 1.4, we have 3 PEs crossing partitions.
+        *   Wait, checking Example D (OpenMRS). Partitions defined. 1.4 counted (48 SP).
+        *   In Example D, 1.4 SCU was "PE-001 Backend -> Frontend" (or similar).
+        *   Here, Partitions are "Server" and "Client".
+        *   PEs are "Inserimento", "Ricerca", "Rimozione".
+        *   Do they cross? Yes, Client sends to Server.
+        *   SCU = PE-001, PE-002, PE-003.
+        *   Direction: Client -> Server.
+        *   DETs: 5 per PE (Codice Prodotto, Scadenza, Nome, Marca, Lotto).
+        *   FTRs: 1 (Product Database).
+        *   Wait, is RNF04 (Batch) part of 1.4? No, 3.3.
+        *   So 1.4 is present for PE-001, PE-002, PE-003.
+        *   Wait, do I count each PE separately? Yes, "Un elemento per SCU".
+        *   Let's check the rule: "Se un processo elementare attraversa più di due partizioni, usare la formula seguente per ogni attraversamento di partizione." Here we have 2 partitions.
+        *   So for each PE, there is one SCU (Client -> Server).
+        *   Wait, RNF04 says "rimuovere una volta al mese tutti gli acquisti più vecchi di 2 anni". This is a Batch Process (3.3).
+        *   Does 1.4 count the data movement for the Batch? The Batch is a PE? The prompt lists "PROCESSI ELEMENTARI: PE-001, PE-002, PE-003". It does *not* list a Batch PE explicitly in the "PROCESSI ELEMENTARI" section of the Project Data, although RNF04 describes the batch logic.
+        *   However, 3.3 definition says "SCU: lavoro batch che l'utente del software riconosce come tale, individuato nei documenti della fase anche se non è nell'elenco dei processi elementari".
+        *   So for 3.3, I count the Batch.
+        *   For 1.4, I count the PEs listed (001, 002, 003) crossing partitions.
+        *   DETs: 5 (Codice Prodotto, Scadenza, Nome, Marca, Lotto).
+        *   FTRs: 1 (Database).
+        *   Wait, Example D had 48 SP for 1.4. PE count was likely 1 or 2.
+        *   Let's check the parameters required for 1.4 in the JSON: "scu", "requisiti", "parametri" (FTR, DET), "fonte", "evidenza".
+        *   I will include 1.4 as present.
+        *   SCU: "PE-001 Server <-> Client", "PE-002 Server <-> Client", "PE-003 Server <-> Client".
+        *   Wait, direction: "scu": "PE1 A → B". If synchronous, one SCU. If asynchronous, two.
+        *   Input is synchronous (User enters, system responds). So one SCU per PE ("Client -> Server" and "Server -> Client" combined in one SCU if synchronous).
+        *   Wait, the rule says "Quando un processo elementare attraversa la partizione in entrambe le direzioni, misurare una SCU se le transazioni sono sincrone".
+        *   So for PE-001, one SCU.
+        *   DETs: 5 unique DETs per PE.
+        *   FTRs: 1 (Product Database).
+        *   Wait, RNF04 mentions "acquisti" (purchases). The PEs are "Inserimento nuovo prodotto", "Ricerca nuovo prodotto", "Rimozione prodotto". The fields are "Codice Prodotto", "Scadenza", "Nome", "Marca", "Lotto". These are Product attributes. RNF04 refers to "acquisti" (purchases) with "codice fiscale dell'acquirente...". This implies a Purchase file and a Product file.
+        *   So FTRs might be higher. But for the PEs (001-003), they deal with "Prodotto".
+        *   So I will count FTR=1 for the Product file.
+        *   DET = 5.
+
+5.  **1.5 Delivering Added Value to Users by Data Configuration:**
+    *   **Rule:** Count ONLY IF a value for the user is obtained ONLY by configuring reference/decoding data, without modifying code.
+    *   **Documents:**
+        *   Proposal/Req: No mention of configurable products, prices, or reference data that adds value without code changes.
+    *   **Conclusion:** "presente": false.
+
+6.  **2.1 User Interfaces:**
+    *   **Rule:** Count ONLY IF requirement adds/configures UI elements/properties for non-functional purposes (layout, accessibility, texts), or asks for non-functional screens (admin).
+    *   **Documents:**
+        *   Proposal: "facilitare l'inserimento... tramite aggiunta di una funzionalità di lettura del codice a barre".
+        *   Requirements (RNF01-03): "l'utente tramite apposito pulsante di scansione del codice a barre...".
+        *   This describes a "Barcode Scan" button.
+        *   Is this a UI element added for non-functional purposes? It facilitates data entry (functional). But the *button* itself is a UI element.
+        *   However, if the button is required for the functional process (PE-001), does it count in 2.1?
+        *   2.1 counts "elementi dell'interfaccia grafica utente univoci... aggiunti o configurati... che non modificano la funzionalità del sistema ma influiscono sulle caratteristiche non-funzionali".
+        *   The barcode button *enables* the functional process. But the requirement emphasizes the *facilitation* (usability).
+        *   Usually, functional buttons are not counted in 2.1 unless they add a specific non-functional property (like a specific accessibility feature, or a specific layout requirement).
+        *   RNF01-03 describe the *behavior* of the barcode button (pre-fills fields). This is functional logic.
+        *   However, is there anything else? No explicit accessibility text (like WCAG) mentioned in this project's requirements (unlike Example A/B where WCAG was explicit).
+        *   Wait, Proposal says "facilitare l'inserimento".
+        *   If the button is functional (part of PE-001), it's not 2.1. 2.1 is for NFR UI changes.
+        *   Is there any NFR UI change? No.
+    *   **Conclusion:** "presente": false. (The barcode button is part of the functional input method, likely 2.3 Multiple Input Methods).
+
+7.  **2.2 Help Methods:**
+    *   **Rule:** Count ONLY IF requirement asks for help inside the software (tooltip, context help, FAQ, user manual).
+    *   **Documents:**
+        *   No mention of help, tooltips, FAQs, or manuals.
+    *   **Conclusion:** "presente": false.
+
+8.  **2.3 Multiple Input Methods:**
+    *   **Rule:** Count ONLY IF the same input (same DET and same logic) arrives with more methods: screen, file, barcode, mobile device.
+    *   **Documents:**
+        *   Proposal: "il dipendente inserisce a mano i campi... La lettura del codice a barre deve essere realizzata nelle fasi di inserimento, ricerca e rimozione".
+        *   This implies two methods for the same data: Manual Entry (Screen) and Barcode Scan.
+        *   RNF01-03 confirm: "l'utente tramite apposito pulsante di scansione del codice a barre vede già compilati i campi".
+        *   So for PE-001, PE-002, PE-003, there are 2 input methods: Manual (Screen) and Barcode.
+        *   DETs: "Codice Prodotto", "Scadenza", "Nome", "Marca", "Lotto" (5 DETs).
+        *   Additional methods: 1 (Barcode).
+        *   This matches Example A (SpeseCasa) where 2.3 was 0 because no multiple input methods were described (only screen). Here we have Manual + Barcode.
+        *   So 2.3 is present.
+        *   SCU: PE-001, PE-002, PE-003.
+        *   DET: 5.
+        *   Metodi aggiuntivi: 1.
+
+9.  **2.4 Multiple Output Methods:**
+    *   **Rule:** Count ONLY IF the same output (same DET and same logic) is produced with more methods: screen, PDF, CSV, Excel.
+    *   **Documents:**
+        *   No mention of reports, PDF, CSV, Excel output in the requirements for the PEs.
+        *   RNF04 mentions removing data, not outputting reports.
+    *   **Conclusion:** "presente": false.
+
+10. **3.1 Multiple Platforms:**
+    *   **Rule:** Count ONLY IF same functions run on more than one software platform (browser, OS, language).
+    *   **Documents:**
+        *   Partitions: "Server: backend java. Client: frontend angular". This defines technology stack, not necessarily multiple platforms for the *same function* (e.g. Windows + Linux).
+        *   Angular implies Web. "Server: Java".
+        *   No mention of supporting multiple browsers or OS explicitly as a requirement (unlike Example B where "Chrome, Edge, Firefox" were listed in RNF01).
+        *   In this project (P7), there is no RNF listing multiple browsers/OS.
+    *   **Conclusion:** "presente": false.
+
+11. **3.2 Database Technology:**
+    *   **Rule:** Count ONLY IF for non-functional purpose (performance, capacity, integrity), tables/cols are created/modified, reference data, keys, indices, views, partitions, capacity, queries.
+    *   **Documents:**
+        *   RNF04: "rimuovere una volta al mese tutti gli acquisti più vecchi di 2 anni... I dati salvati... devono essere rimossi dalla relativa base dati".
+        *   This implies data deletion logic. Is this 3.2 or 3.3?
+        *   3.3 Batch Processes: "batch gira dentro il confine senza che i dati lo attraversino".
+        *   3.2 DB Tech: "modifiche... per uno scopo non funzionale (prestazioni, capacità, integrità)".
+        *   RNF04 is a "rimozione... una volta al mese". This sounds like a Batch Process (3.3).
+        *   Does it require DB changes (e.g. new index for performance, new table for retention)? It says "rimuovere... dalla relativa base dati".
+        *   Usually, a "delete older than 2 years" requirement implies a batch job (3.3).
+        *   Does it imply DB structure change (3.2)? "I dati salvati attualmente per un acquisto... devono essere rimossi". This is data manipulation, not schema change.
+        *   So 3.3 is more appropriate for the Batch logic.
+        *   Is there any DB structure change mentioned? No.
+    *   **Conclusion:** "presente": false. (Unless the batch is counted as 3.2 for DB query modification? No, 3.3 covers batch processes).
+    *   Wait, if RNF04 is a Batch, it counts in 3.3. 3.2 is for DB schema/tech changes.
+    *   So 3.2 is false.
+
+12. **3.3 Batch Processes:**
+    *   **Rule:** Count ONLY IF batch runs inside boundary without data crossing boundary, requirement not in 3.2, 1.1, 1.2.
+    *   **Documents:**
+        *   RNF04: "rimuovere una volta al mese tutti gli acquisti più vecchi di 2 anni... I dati salvati attualmente per un acquisto... devono essere rimossi dalla relativa base dati".
+        *   This is a batch job (Monthly).
+        *   Data doesn't cross boundary (internal database).
+        *   SCU: "Batch Rimozione Vecchi Acquisti" (Name not in PE list, but 3.3 says "SCU: lavoro batch che l'utente del software riconosce come tale, individuato nei documenti della fase anche se non è nell'elenco dei processi elementari").
+        *   DETs: "codice fiscale dell'acquirente, codice prodotto, importo prodotto, percentuale sconto, importo pagato, tipologia di pagamento, data pagamento" (7 DETs).
+        *   FTRs: "base dati" (Purchase file). Likely 1 FTR (Acquisti).
+        *   So 3.3 is present.
+
+13. **4.1 Component Based Software:**
+    *   **Rule:** Count ONLY IF process uses components within limits of app to integrate with pre-existing software or build components.
+    *   **Documents:**
+        *   No mention of components, libraries, or reuse within the app.
+    *   **Conclusion:** "presente": false.
+
+14. **4.2 Multiple Input / Output Interfaces:**
+    *   **Rule:** Count ONLY IF same data exchange with other systems (same DET/FTR) passes through additional interfaces with same technology.
+    *   **Documents:**
+        *   No mention of external interfaces (APIs, etc.) other than the barcode scanner (which is input method 2.3).
+    *   **Conclusion:** "presente": false.
+
+**Refining 1.4 Internal Data Movements:**
+*   Partitions: "Server: backend java. Client: frontend angular".
+*   This creates a boundary within the application.
+*   PEs: PE-001, PE-002, PE-003.
+*   Do they cross partitions? Yes, Client UI <-> Server Logic.
+*   So 1.4 is present.
+*   SCU: "PE-001 Frontend → Backend", "PE-002 Frontend → Backend", "PE-003 Frontend → Backend".
+*   DETs: 5 (Codice Prodotto, Scadenza, Nome, Marca, Lotto).
+*   FTRs: 1 (Product File).
+*   Wait, Example D (OpenMRS) had 48 SP for 1.4.
+*   In Example D, Partitions were defined.
+*   I should verify if I count each PE as a separate SCU for 1.4.
+*   Rule: "Un attraversamento è l'insieme dei dati che il processo scambia tra le stesse due partizioni...".
+*   So for PE-001, one SCU. For PE-002, one SCU. For PE-003, one SCU.
+*   So 3 elements in 1.4.
+*   Wait, the prompt asks for "sottocategorie" list.
+*   I will list 1.4 with 3 elements.
+
+**Refining 2.3 Multiple Input Methods:**
+*   Methods: Screen (Manual) + Barcode.
+*   DETs: 5.
+*   Additional Methods: 1.
+*   SCU: PE-001, PE-002, PE-003.
+*   So 3 elements in 2.3.
+
+**Refining 3.3 Batch Processes:**
+*   SCU: "Batch Rimozione Acquisti > 2 anni".
+*   DETs: 7 (Codice Fiscale, Codice Prodotto, Importo, Sconto, Pagato, Tipologia, Data).
+*   FTRs: 1 (Acquisti File).
+*   So 1 element in 3.3.
+
+**Refining 1.1 Data Entry Validation:**
+*   Re-reading RNF01-03: "l'utente tramite apposito pulsante di scansione del codice a barre vede già compilati i campi".
+*   This is 2.3 (Input Method).
+*   Is there validation? "Scadenza" (Expiry). Is there a check? Not mentioned.
+*   "Codice Prodotto". Is there a check? Not mentioned.
+*   So 1.1 is false.
+
+**Refining 3.2 Database Technology:**
+*   RNF04: "rimuovere... dalla relativa base dati".
+*   Does this require a DB change (e.g. new index to speed up deletion)?
+*   "Per questioni di performance, rimuovere una volta al mese...". This mentions performance.
+*   Does it imply a DB change (3.2) or just a batch logic (3.3)?
+*   3.3 definition: "batch gira dentro il confine... requisito non rientra in 3.2".
+*   If the requirement is "Delete old data", it's 3.3.
+*   If the requirement is "Create index to optimize deletion", it's 3.2.
+*   Text says "rimuovere... una volta al mese". It describes the *action* (Batch), not the *DB structure change*.
+*   So 3.3 is the correct category. 3.2 is false.
+
+**Checking JSON Format:**
+*   Keys: "sottocategorie".
+*   Each item: "codice", "presente", "elementi".
+*   "elementi" is a list. If "presente" is false, "elementi" is empty.
+*   If "presente" is true, "elementi" contains objects with "scu", "requisiti", "parametri", "stimati", "fonte", "evidenza".
+*   Order: 1.1 to 4.2.
+
+**Details for 1.4:**
+*   SCU: "PE-001 Frontend → Backend", "PE-002 Frontend → Backend", "PE-003 Frontend → Backend".
+*   Parameters: "FTR", "DET".
+*   DET: 5. FTR: 1.
+*   Stimati: None (Values are explicit).
+*   Fonte: "P §1", "R §RNF01-03".
+*   Evidenza: "Partizioni Server: backend java. Client: frontend angular", "campi 'Codice Prodotto', 'Scadenza', 'Nome', 'Marca', 'Lotto'".
+
+**Details for 2.3:**
+*   SCU: "PE-001", "PE-002", "PE-003".
+*   Parameters: "DET", "metodi_aggiuntivi".
+*   DET: 5. Metodi: 1.
+*   Fonte: "R §RNF01-03".
+*   Evidenza: "pulsante di scansione del codice a barre", "inserirne a mano i campi".
+
+**Details for 3.3:**
+*   SCU: "Batch Rimozione Acquisti > 2 anni".
+*   Parameters: "FTR", "DET".
+*   DET: 7. FTR: 1.
+*   Fonte: "R §RNF04".
+*   Evidenza: "rimuovere una volta al mese tutti gli acquisti più vecchi di 2 anni".
+
+**Wait, one check on 1.4:**
+*   In Example D (OpenMRS), 1.4 was counted (48 SP).
+*   In Example A (SpeseCasa), Partitions were "non ancora definite" in Requirements. 1.4 was 8 SP. Wait, Example A has 1.4 = 8 SP.
+*   But in Example A, Partitions were "non ancora definite". Wait, the text says "PARTIZIONI (nella fase Requirements): non ancora definite". But the counted SP includes 1.4.
+*   Rule for 1.4: "Conta SOLO SE PARTIZIONI elenca almeno due partizioni e il processo trasferisce dati da una all'altra. Con 'nessuna' o 'non ancora definite' la 1.4 non si conta."
+*   In Example A, it says "non ancora definite" but it has 1.4 SP. This is contradictory or implies that in the *final software* (which was counted), partitions existed.
+*   My instruction: "Il progetto è nella fase indicata nel blocco <progetto>... ne hai solo i documenti disponibili in quella fase...".
+*   In the current Project (P7), Partitions ARE defined: "Server: backend java. Client: frontend angular".
+*   So I MUST count 1.4.
+*   In Example A, the "Partitions" section said "non ancora definite", but the "SNAP POINT CONTATI DALL'ESPERTO" included 1.4. This implies the expert looked at the final state or the design implied partitions.
+*   However, my instruction says "Conta SOLO SE PARTIZIONI elenca almeno due partizioni...".
+*   In P7, Partitions *are* listed as defined. So 1.4 is definitely present.
+
+**Wait, check 1.4 SCU definition:**
+*   "SCU: processo elementare e coppia di partizioni attraversate ("scu": "PE1 A → B")."
+*   "Quando un processo elementare attraversa la partizione in entrambe le direzioni, misurare una SCU se le transazioni sono sincrone".
+*   So for PE-001, SCU is "PE-001 Frontend → Backend".
+*   I will list them.
+
+**Wait, check 2.3:**
+*   "metodi_aggiuntivi": methods *beyond the first*.
+*   First method: Screen (Manual).
+*   Additional method: Barcode.
+*   So "metodi_aggiuntivi" = 1.
+
+**Wait, check 3.3:**
+*   SCU: "Batch Rimozione Acquisti > 2 anni".
+*   DET: 7. FTR: 1.
+
+**Wait, check 1.1:**
+*   Is there any validation? "Scadenza" (Expiry).
+*   Usually, expiry dates need validation (not past, not future). But it's not explicitly stated in the text.
+*   Instruction: "Inserisci un elemento solo con un'evidenza chiara nei documenti".
+*   So 1.1 is false.
+
+**Wait, check 3.2:**
+*   Is there DB change? "rimuovere... dalla relativa base dati". This is data manipulation, not schema change.
+*   So 3.2 is false.
+
+**Wait, check 3.1:**
+*   No multiple platforms mentioned. False.
+
+**Wait, check 2.1:**
+*   No explicit UI NFRs (like accessibility WCAG not mentioned). False.
+
+**Wait, check 4.1:**
+*   No components mentioned. False.
+
+**Wait, check 4.2:**
+*   No external interfaces mentioned. False.
+
+**Wait, check 2.4:**
+*   No output methods mentioned. False.
+
+**Wait, check 2.2:**
+*   No help mentioned. False.
+
+**Wait, check 1.5:**
+*   No configuration mentioned. False.
+
+**Wait, check 1.3:**
+*   No formatting mentioned. False.
+
+**Wait, check 1.2:**
+*   No complex math. False.
+
+**Summary of Present Sub-categories:**
+1. 1.4 (Internal Data Movements)
+2. 2.3 (Multiple Input Methods)
+3. 3.3 (Batch Processes)
+
+**Wait, one detail on 1.4:**
+*   In the JSON, "scu" should be the identifier.
+*   "scu": "PE-001 Frontend → Backend".
+*   "parametri": {"FTR": 1, "DET": 5}.
+*   "stimati": [].
+*   "fonte": "Progetto §Partizioni", "Requisiti §RNF01".
+*   "evidenza": "Partizioni Server: backend java. Client: frontend angular", "campi Codice Prodotto... Lotto".
+
+**Wait, one detail on 2.3:**
+*   "scu": "PE-001", "PE-002", "PE-003".
+*   "parametri": {"DET": 5, "metodi_aggiuntivi": 1}.
+*   "fonte": "Requisiti §RNF01-03".
+*   "evidenza": "pulsante di scansione del codice a barre", "inserirne a mano i campi".
+
+**Wait, one detail on 3.3:**
+*   "scu": "Batch Rimozione Acquisti > 2 anni".
+*   "parametri": {"FTR": 1, "DET": 7}.
+*   "fonte": "Requisiti §RNF04".
+*   "evidenza": "rimuovere una volta al mese tutti gli acquisti più vecchi di 2 anni".
+
+**Wait, check DET count for 3.3:**
+*   RNF04: "codice fiscale dell'acquirente, codice prodotto, importo prodotto, percentuale sconto, importo pagato, tipologia di pagamento, data pagamento".
+*   Count: 1, 2, 3, 4, 5, 6, 7. Yes, 7 DETs.
+
+**Wait, check DET count for 1.4:**
+*   RNF01-03: "Codice Prodotto", "Scadenza", "Nome", "Marca", "Lotto".
+*   Count: 5 DETs.
+
+**Wait, check FTR for 1.4:**
+*   The data is stored in the database. "base dati" mentioned in RNF04.
+*   For 1.4, FTRs are "FTR unici letti o aggiornati nelle due partizioni attraversate".
+*   Frontend reads/updates? No, Frontend sends data. Backend reads/writes.
+*   So Backend accesses the DB (FTR).
+*   So FTR = 1.
+
+**Wait, check FTR for 3.3:**
+*   "dalla relativa base dati".
+*   So FTR = 1.
+
+**Wait, check 1.4 SCU string:**
+*   Catalogo: "scu": "PE1 A → B".
+*   I should use the PE name and partition names.
+*   "PE-001 Client → Server".
+
+**Wait, check 2.3 SCU string:**
+*   Catalogo: "scu": "Processo Elementare".
+*   I should use "PE-001", "PE-002", "PE-003".
+
+**Wait, check 3.3 SCU string:**
+*   Catalogo: "scu": "nome del batch".
+*   I should use "Batch Rimozione Acquisti > 2 anni".
+
+**Final check on JSON structure:**
+*   Must be valid JSON.
+*   No markdown code blocks.
+*   14 sub-categories.
+
+**One constraint:** "Se un elemento c'è ma il valore non è scritto, stimalo nel modo più probabile...".
+*   Here values are written (5 DETs, 1 FTR, 1 Add. Method).
+
+**One constraint:** "Non c'è un conteggio Function Point: i metodi di input e output della 2.3 e della 2.4 si contano oltre al primo."
+*   This means I count the *additional* methods.
+*   For 2.3, I count the additional methods (1 Barcode).
+*   This matches my plan.
+
+**One constraint:** "In Construction il codice serve a verificare che i requisiti siano realizzati e a contare i valori".
+*   I am in Requirements phase. I only use Req/Proposal.
+
+**One constraint:** "Un elemento per SCU".
+*   For 1.4, I have 3 PEs crossing partitions. So 3 elements.
+*   For 2.3, I have 3 PEs with multiple input. So 3 elements.
+*   For 3.3, I have 1 Batch. So 1 element.
+
+**Wait, check 1.4 again:**
+*   "Quando un processo elementare attraversa la partizione in entrambe le direzioni, misurare una SCU se le transazioni sono sincrone".
+*   Standard web app: User sends request (Client -> Server), Server responds (Server -> Client). This is one SCU if synchronous.
+*   So 3 PEs = 3 SCUs.
+
+**Wait, check 3.3 again:**
+*   "SCU: lavoro batch che l'utente del software riconosce come tale".
+*   Is the batch recognized by the user? RNF04 says "rimuovere una volta al mese". It's an automated task.
+*   In Example A (SpeseCasa), 3.3 was 0.
+*   In Example B (PrenotaCampo), 3.3 was 0.
+*   In Example C (GiroPalestre), 3.3 was 0 (Batch was PE1 but counted in 1.4/4.2?). Wait, Example C had 3.3 = 0.
+*   Why? "I dati intermedi utilizzati per le validazioni della transazione batch contenuti in Dati di decodifica".
+*   In Example C, PE1 was "Pianificazione e invio ordini". It was a batch? No, "Ogni giro del furgone tocca...". It was a batch process mentioned in Proposal. But 3.3 was 0.
+*   Wait, Example C had 3.3 = 0.
+*   Why? Maybe because it was counted in 1.4?
+*   Example C: "PARTIZIONI (nella fase Requirements): non ancora definite". So 1.4 was 0.
+*   Example C: 3.3 = 0.
+*   Why? "I diversi processi sono uniti in un unico batch: contare i DET e gli FTR nel batch unificato."
+*   Maybe the batch wasn't recognized by the user? "Ogni mattina... senza che nessuno debba lanciarlo".
+*   RNF04 in my project: "rimuovere una volta al mese". It's automated.
+*   Definition 3.3: "lavoro batch che l'utente del software riconosce come tale".
+*   Does the user recognize the deletion batch? It's a maintenance task.
+*   Usually, maintenance batches are counted in 3.3 if they are significant.
+*   In Example A, 3.3 was 0.
+*   In Example B, 3.3 was 0.
+*   In Example D, 3.3 was 0.
+*   In Example C, 3.3 was 0.
+*   Is there any example with 3.3 > 0?
+*   No example in <esempi> has 3.3 > 0.
+*   However, the rule says "Conta SOLO SE...".
+*   If the requirement describes a batch process (RNF04), it should be counted if it fits the definition.
+*   "l'utente del software riconosce come tale".
+*   Does the user know about the deletion? "Il cliente chiede di facilitare... per questioni di performance, rimuovere una volta al mese...".
+*   The user (client) requested it. The user recognizes it as a maintenance task.
+*   I will count it.
+*   But wait, Example C had a batch ("Ogni mattina... senza che nessuno debba lanciarlo") and 3.3 was 0.
+*   Why? Maybe because it was considered 1.4? No, 1.4 was 0 in C.
+*   Maybe because it was not "recognized by the user"? "Senza che nessuno debba lanciarlo".
+*   In my project, RNF04 says "rimuovere... una volta al mese". It's a requirement.
+*   I'll count it. The rule says "individuato nei documenti della fase anche se non è nell'elenco dei processi elementari".
+*   So I can create the SCU name.
+*   Wait, if Example C had a batch and counted 0, maybe I should be cautious.
+*   But Example C 3.3 = 0 might be because the batch was part of the functional process (PE1) or not recognized.
+*   In my case, RNF04 is a Non-Functional Requirement (RNF).
+*   So it fits 3.3 better than 1.x.
+*   I will count it.
+
+**Wait, check 1.4 again:**
+*   Example D (OpenMRS) had 1.4 = 48.
+*   Partitions were defined.
+*   My project has Partitions defined.
+*   So 1.4 is definitely present.
+
+**Wait, check 2.3 again:**
+*   Example A (SpeseCasa) had 2.3 = 0.
+*   Example B (PrenotaCampo) had 2.3 = 0.
+*   Example C (GiroPalestre) had 2.3 = 0.
+*   Example D (OpenMRS) had 2.3 = 0.
+*   Why? Because they didn't have multiple input methods (Screen + Barcode).
+*   My project has "Inserimento a mano" + "Lettura del codice a barre".
+*   So 2.3 is present.
+
+**Wait, check 3.2 again:**
+*   Example A had 3.2 = 30.
+*   Example B had 3.2 = 30.
+*   Example C had 3.2 = 0.
+*   Example D had 3.2 = 12.
+*   In Example A: "RNF05 Coinquilini... si aggiungono... modificando un file di impostazioni". This is 3.2 (DB Tech - Decodifica).
+*   In Example B: "RNF01... Chrome, Edge...". 3.1.
+*   In Example D: "RNF01... privilegi...". 3.2 (DB Tech - Integrity/Keys).
+*   In my project, RNF04 is about deletion. Does it imply DB Tech change?
+*   "rimuovere... dalla relativa base dati". This is data maintenance.
+*   If it's a Batch (3.3), then 3.2 is not needed.
+*   So 3.2 is false.
+
+**Final Plan:**
+*   1.1: False.
+*   1.2: False.
+*   1.3: False.
+*   1.4: True (3 PEs).
+*   1.5: False.
+*   2.1: False.
+*   2.2: False.
+*   2.3: True (3 PEs).
+*   2.4: False.
+*   3.1: False.
+*   3.2: False.
+*   3.3: True (1 Batch).
+*   4.1: False.
+*   4.2: False.
+
+**Wait, check 1.4 SCU string format:**
+*   Catalogo: "scu": "PE1 A → B".
+*   I will use "PE-001 Frontend → Backend".
+*   Wait, "Backend" vs "Server". "Client" vs "Frontend".
+*   Partition names: "Server: backend java", "Client: frontend angular".
+*   I will use "Client" and "Server".
+*   SCU: "PE-001 Client → Server".
+
+**Wait, check 2.3 SCU string format:**
+*   Catalogo: "scu": "Processo Elementare".
+*   I will use "PE-001".
+
+**Wait, check 3.3 SCU string format:**
+*   Catalogo: "scu": "nome del batch".
+*   I will use "Batch Rimozione Acquisti > 2 anni".
+
+**Wait, check "requisiti" field:**
+*   "requisiti": ["RF01"] or ["RNF01"].
+*   For 1.4: "RNF01", "RNF02", "RNF03".
+*   For 2.3: "RNF01", "RNF02", "RNF03".
+*   For 3.3: "RNF04".
+
+**Wait, check "stimati":**
+*   If I know the value, empty list.
+*   If I estimate, list keys.
+*   Here I know the values (5, 1, 7, 1). So empty.
+
+**Wait, check "fonte":**
+*   "P §1", "R §RNF01".
+*   I will use "P §1", "R §RNF01-03", "R §RNF04".
+
+**Wait, check "evidenza":**
+*   Max 25 words.
+*   I will summarize.
+
+**One last check on 1.4:**
+*   In Example D, 1.4 had 48 SP.
+*   My calculation: 3 PEs * (FTR=1, DET=5) -> Low/Med complexity.
+*   But I don't calculate SP. I just provide parameters.
+*   So I just list the elements.
+
+**One last check on 3.3:**
+*   Is it possible 3.3 is not counted because it's "maintenance"?
+*   3.3 definition: "I requisiti non-funzionali... possono essere dimensionati utilizzando altre sotto-categorie SNAP... Tuttavia, se un NFR relativo all'elaborazione batch non rientra in queste sotto-categorie, può essere considerato in 3.3."
+*   RNF04 is a Batch NFR.
+*   So 3.3 is valid.
+
+**One last check on 2.3:**
+*   "metodi_aggiuntivi": 1 (Barcode).
+*   DET: 5.
+
+**One last check on 1.4:**
+*   Direction: "Client → Server".
+*   Synchronous. So 1 SCU per PE.
+
+**JSON Construction:**
+*   Ensure valid JSON.
+*   Ensure 14 keys.
+*   Ensure "presente" is boolean.
+*   Ensure "elementi" is array.

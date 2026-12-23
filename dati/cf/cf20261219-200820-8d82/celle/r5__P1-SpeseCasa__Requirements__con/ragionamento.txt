@@ -1,0 +1,649 @@
+The user wants me to act as an IFPUG SNAP expert and analyze a software project in the "Requirements" phase to identify the elements that should be counted for each of the 14 SNAP sub-categories.
+I need to output a JSON object with a specific structure.
+I must not calculate the SNAP Points themselves, but provide the parameters that an application would use to calculate them.
+I need to base my analysis strictly on the provided documents: <proposta> and <requisiti>.
+The project is in the "Requirements" phase.
+There are no partitions defined ("non ancora definite").
+There are specific Process Elements (PE) listed.
+
+Let's analyze the documents to find evidence for each sub-category.
+
+**1.1 Data Entry Validation**
+- Rule: Count if the requirement adds/modifies controls on input data: format, size, range, code in table, linked fields, error handling.
+- Parameters: `livelli_annidamento`, `DET`.
+- Evidence in <requisiti>:
+    - RF01: `importo (>0, ≤9.999,99, max 2 decimali)`. Format/Range validation.
+    - RF01: `data (non futura)`. Date validation.
+    - RF01: `coinquilini coinvolti (≥1)`. Range validation.
+    - RF01: `divisione in parti uguali o in percentuali (percentuale per cinquilino e somma = 100)`. Logic validation (sum = 100). This implies a check on the sum of percentages.
+    - RF06: `password condivisa della casa; dopo 5 tentativi errati dallo stesso dispositivo, accesso bloccato per 15 min`. Login validation.
+    - RNF05: `Se il file non è valido, compare un avviso che indica l'errore e si continua con le ultime impostazioni valide`. Input validation for settings file.
+- Analysis:
+    - RF01 Importo: Range validation (0 to 9999.99, 2 decimals).
+    - RF01 Data: Future date check.
+    - RF01 Percentuali: Sum must be 100. This is a dependency between fields (if percentages are used, sum must be 100). This looks like nested validation or at least inter-field validation.
+    - RF06 Login: 5 attempts check.
+    - RNF05 Settings file: Validity check.
+    - Looking at Example A (Requirements phase, similar complexity): 1.1 had 76 SP.
+    - Let's look for nested validations.
+    - RF01 Percentuali: "percentuale per coinquilino e somma = 100". This implies checking the sum. Is it nested? If I select "percentuali", then check sum. If "parti uguali", no check. This depends on a field value.
+    - RF06: 5 attempts.
+    - DETs involved in validation:
+        - Importo
+        - Data
+        - Percentuali (sum check)
+        - Coinquilini (count >= 1)
+        - Password (attempts)
+        - Settings file (validity)
+    - Let's identify the Process Elements.
+    - PE-CASA-001 (Inserimento spesa): RF01 applies here.
+        - Importo validation.
+        - Data validation.
+        - Coinquilini count validation.
+        - Divisione logic validation (sum = 100).
+    - PE-CASA-006 (Login): RF06 applies here.
+        - Password attempt validation.
+    - PE-CASA-005 (Saldi): No input validation mentioned.
+    - PE-CASA-002 (Registrazione Rimborso): RF03 applies. `importo (>0)`.
+    - PE-CASA-003 (Visualizza statistiche): Read-only mostly.
+    - RNF05: Settings update (Coinquilini/Categorie). This is likely PE-CASA-001 or a separate settings PE not listed? The PE list is fixed: PE-CASA-001, 002, 003, 005, 006. RNF05 mentions "modificando un file di impostazioni". This implies a configuration process. Is there a PE for settings? The PE list doesn't explicitly name "Aggiungi Coinquilini". However, RF01, RF02, RF03, RF04, RF05, RF06 cover the functional requirements. RNF05 describes non-functional requirements for settings management. Usually, settings management is part of the system. If not explicitly in PE list, I should check if it maps to an existing PE. The prompt says "SCU: processo elementare". I must use the provided PE list. If RNF05 implies a process not in the list, I might need to infer or check if it's covered by existing PEs. However, RNF05 says "basta che uno di noi possa aggiornarli". This implies a function exists. Given the PE list, maybe it's part of "Inserimento spesa" context or a hidden config PE. But the instruction says "SCU: processo elementare fornito". I should stick to the provided PE list. However, RNF05 is a requirement for the system. If it's not in a PE, I cannot count it under 1.5 or others unless it falls under a PE. Let's assume the settings update is part of a configuration PE or covered by PE-CASA-001 context (though PE-CASA-001 is "Inserimento spesa"). Wait, the PE list is: PE-CASA-001 Inserimento spesa, PE-CASA-002 Registrazione Rimborso, PE-CASA-003 Visualizza statistiche spesa, PE-CASA-005 Saldi, PE-CASA-006 Pagina di login. There is no "Settings" PE. But RNF05 is a requirement. If I can't map it to a PE, I can't count it as a SNAP point for that PE. However, in Example A, 1.5 was 0. In Example C, 1.5 was 52. Example C had "32 allergeni già concordati e modificabili senza modifiche al codice". Here RNF05 says "Coinquilini e categorie ... modificando un file di impostazioni". This is a configuration capability. If there is no PE for it, can I count it? The instruction says "SCU: processo elementare fornito". If no PE exists for settings, I can't count 1.5 or 3.2 related to it unless it falls under an existing PE (e.g. maybe settings are managed within "Inserimento spesa" as a context? Unlikely). Let's look at RNF05 again. "basta che uno di noi possa aggiornarli". This implies a function. If it's not in the PE list, I might have to assume it's not counted or mapped to a PE. But usually, in these tasks, if a requirement exists, there's a PE. Maybe I should consider the "Settings" logic as part of the system's data configuration which might not be a PE if it's just file updates. However, Example C counted 1.5. Example C had "32 allergeni già concordati e modificabili senza modifiche al codice". The PE was "Inserimento allergia". But 1.5 counts "processo elementare che usa i dati configurati...". Wait, 1.5 SCU is "Il processo elementare che deve utilizzare il valore di business aggiunto nel file logico...". It counts the *usage* of the configuration by the PE. So if PE-CASA-001 uses the categories/coinquilini defined in settings, and those are configurable without code, does PE-CASA-001 count for 1.5?
+    - Example C: 1.5 counted 52. SCU: "Crea Ordine" and "Modifica Ordine". Wait, Example C PE was "Inserimento allergia". 1.5 counted for "Inserimento allergia"? The example text says "SCU: 'Crea Ordine'". Wait, Example C PE list in the prompt says "PE-001 Inserimento allergia". But the SNAP Counted section says "SCU: 'Crea Ordine'". This is a discrepancy in the provided Example C text vs the prompt's Example C section. Let's look closely at Example C in the prompt.
+    - Example C Prompt: "PROCESSI ELEMENTARI: PE-001 Inserimento allergia".
+    - Example C SNAP Counted: "1.5 Delivering Added Value to Users by Data Configuration: 52".
+    - In Example C text, it says "32 allergeni già concordati e modificabili senza modifiche al codice".
+    - Rule 1.5: "Conta SOLO SE un valore per l'utente si ottiene solo configurando dati di riferimento o di decodifica, senza modificare il codice."
+    - If the PE uses the categories/coinquilini which are configurable (RNF05), then PE-CASA-001 (and others using them) might count for 1.5.
+    - RNF05: "Coinquilini e categorie ... si aggiungono, rinominano o tolgono modificando un file di impostazioni". This creates/updates configuration.
+    - If the PE uses these, it delivers added value.
+    - However, I need to check if the PE list includes a PE for "Settings". It does not. It includes "Inserimento spesa", "Rimborso", "Statistiche", "Saldi", "Login".
+    - PE-CASA-001 uses categories and coinquilini.
+    - PE-CASA-002 uses coinquilini.
+    - PE-CASA-003 uses categories.
+    - PE-CASA-005 uses coinquilini.
+    - If the system allows configuring these without code, 1.5 counts the PE that *uses* them.
+    - Parameters for 1.5: `record`, `attributi`.
+    - RNF05: "Coinquilini (nome 2-30 car., unico) e categorie (nome in italiano e in inglese, unici; "Altro" sempre presente)".
+    - Attributes: Nome (it), Nome (en), Unique, etc.
+    - Records: Coinquilini (4), Categorie (7).
+    - Since there's no specific "Settings" PE, I count the functional PEs that use these configurable data.
+    - PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005 use coinquilini/categorie.
+    - Wait, 1.5 rule: "La SCU è il processo elementare che deve utilizzare il valore di business aggiunto nel file logico...".
+    - So I need to count for each PE that uses the configurable data.
+    - PE-CASA-001 (Inserimento spesa): Uses Coinquilini (coinquilini coinvolti), Categorie.
+    - PE-CASA-002 (Registrazione Rimborso): Uses Coinquilini (da, a).
+    - PE-CASA-003 (Visualizza statistiche): Uses Categorie (filtrabile per categoria).
+    - PE-CASA-005 (Saldi): Uses Coinquilini (per ciascuno).
+    - Are these configurable? Yes, RNF05.
+    - So 1.5 is likely present.
+    - But wait, in Example A (Requirements phase), 1.5 was 0. Example A had "Nessun estraneo deve poter entrare nella parte riservata a noi". No config data mentioned.
+    - Example C (Requirements phase), 1.5 was 52. Example C had "32 allergeni già concordati e modificabili senza modifiche al codice".
+    - So for this project, RNF05 explicitly mentions configuration without code. So 1.5 should be counted.
+    - Parameters: `record`, `attributi`.
+    - RNF05: Coinquilini (nome). Categorie (nome it, nome en).
+    - Attributes: Nome (it), Nome (en) for categories. Nome for coinquilini.
+    - Records: Coinquilini (4), Categorie (7).
+    - Which PE counts? The PE that *uses* the value.
+    - PE-CASA-001 uses Coinquilini and Categorie.
+    - PE-CASA-002 uses Coinquilini.
+    - PE-CASA-003 uses Categorie.
+    - PE-CASA-005 uses Coinquilini.
+    - I will count 1.5 for PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005.
+    - Wait, 1.5 SCU is "processo elementare".
+    - Is there a "Settings" PE? No.
+    - I will focus on the functional PEs.
+    - 1.5 Parameters: `record`, `attributi`.
+    - RNF05 says "Coinquilini ... categorie ... si aggiungono, rinominano o tolgono modificando un file di impostazioni".
+    - This implies the data is configured.
+    - Attributes for Coinquilini: Nome.
+    - Attributes for Categorie: Nome (it), Nome (en).
+    - Records: 4 Coinquilini, 7 Categorie.
+    - Complexity: Low (1-10 records).
+    - I need to specify `record` and `attributi` for each PE.
+    - PE-CASA-001: Uses Coinquilini (1 attr: Nome), Categorie (2 attrs: Nome it, Nome en). Total records: 4 + 7 = 11. Total attrs: 1 + 2 = 3.
+    - PE-CASA-002: Uses Coinquilini (1 attr). Records: 4. Attrs: 1.
+    - PE-CASA-003: Uses Categorie (2 attrs). Records: 7. Attrs: 2.
+    - PE-CASA-005: Uses Coinquilini (1 attr). Records: 4. Attrs: 1.
+    - Wait, RNF05 says "Coinquilini e categorie ... si aggiungono, rinominano o tolgono". This is the creation/update. 1.5 counts the *value delivered to users* by using this data.
+    - So the PEs that *use* the data count.
+    - Let's refine 1.5 later.
+
+**1.2 Logical and Mathematical Operations**
+- Rule: Count if logical op with >= 4 levels nested OR > 38 DET, OR mathematical op with algorithm (e.g. taxes, PERT).
+- Evidence:
+    - RF01: `divisione in parti uguali o in percentuali`. If percentages, `somma = 100`. This is a check, not a complex algorithm.
+    - RF05: `Saldi: per ciascuno pagato − dovuto + rimborsi dati − ricevuti; elenco breve di pagamenti "X dà a Y importo" che azzera i saldi`. This is a calculation algorithm to balance debts. "elenco breve di pagamenti ... che azzera i saldi". This sounds like a matching algorithm (min flow).
+    - RF05 implies an algorithm to determine who pays whom to zero out balances. This is a "Logical and Mathematical Operations" candidate.
+    - Parameters: `FTR`, `tipo_ep`, `DET`.
+    - Is it complex? "elenco breve di pagamenti ... che azzera i saldi". This is likely a greedy algorithm or flow algorithm.
+    - DETs involved in calculation: Pagato, Dovuto, Rimborsi Dati, Rimborsi Ricevuti, Importo, Pagante, etc.
+    - FTRs: Expenses, Reimbursements, Coinquilini.
+    - If it's just sums, it's not 1.2. But "azzera i saldi" implies a matching logic (e.g. if A owes B 10, B owes C 5, A pays C 5, A pays B 5). This is a specific algorithm.
+    - I will count 1.2 for PE-CASA-005 (Saldi).
+    - Parameters: `FTR` (Expenses, Reimbursements, Coinquilini), `tipo_ep` ("Matematico" or "Logico"? Calculation is Mathematical), `DET` (Count unique DETs in the calculation).
+    - DETs in Saldi calculation: `pagato`, `dovuto`, `rimborsi dati`, `rimborsi ricevuti`, `importo`, `pagante`.
+    - Let's estimate DET count.
+    - Is it > 38 DET? Unlikely.
+    - Is it >= 4 levels of nesting? Unlikely.
+    - Is it a mathematical algorithm? "azzera i saldi" implies an algorithm.
+    - So 1.2 is likely present for PE-CASA-005.
+
+**1.3 Data Formatting**
+- Rule: Count if requirement asks to transform format/structure (encoding, dates, currency, multilingual, exchange formats).
+- Evidence:
+    - RNF01: `Italiano o inglese secondo la lingua del browser; testi, date e importi nel formato della lingua (it: 1.234,50 € – 31/12/2025; en: €1,234.50 – 12/31/2025)`. This is multilingual and date/currency formatting.
+    - RNF04: `Visualizza statistiche spesa (RF04) e saldi (RF05) scaricabili in PDF e CSV`. Output formatting.
+    - RNF02: `Accessibilità WCAG 2.1 AA`. (This is usually 2.1).
+    - Evidence for 1.3:
+        - RNF01: Date/Currency formatting based on locale.
+        - RNF04: PDF/CSV export (Exchange formats).
+    - Parameters: `trasformazione` (Bassa/Media/Alta), `DET`.
+    - RNF01: Date/Currency. Low complexity (formatting).
+    - RNF04: PDF/CSV. Medium/High? Example A had 1.3: 76 (Data Formatting). Example A had "Email di conferma con codice di prenotazione, ricevuta PDF e file da aggiungere al calendario del telefono". This was 1.3.
+    - RNF01 applies to all PEs (UI).
+    - RNF04 applies to PE-CASA-003 (Statistiche) and PE-CASA-005 (Saldi).
+    - Parameters: `trasformazione`. RNF01 is "Bassa" (locale formatting). RNF04 (PDF/CSV) is "Media" (exchange format) or "Alta" (local encryption? No). Example A had "Ricevuta PDF" counted as 1.3.
+    - DETs: `data`, `importo`, `testi`, `PDF`, `CSV`.
+
+**1.4 Internal Data Movements**
+- Rule: Count if process transfers data between partitions.
+- Evidence:
+    - Partitions: "non ancora definite" in <progetto>.
+    - Rule: "Conta SOLO SE PARTIZIONI elenca almeno due partizioni e il processo trasferisce dati da una all'altra. Con 'nessuna' o 'non ancora definite' la 1.4 non si conta."
+    - Since partitions are "non ancora definite", 1.4 is NOT counted.
+    - Result: 1.4 presente: false.
+
+**1.5 Delivering Added Value to Users by Data Configuration**
+- Rule: Count if value is obtained only by configuring reference/decoding data without code change.
+- Evidence:
+    - RNF05: "Coinquilini ... e categorie ... si aggiungono, rinominano o tolgono modificando un file di impostazioni, senza modificare il programma".
+    - This fits 1.5 perfectly.
+    - SCU: Process Element that *uses* the configured data.
+    - PEs using Coinquilini/Categorie: PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005.
+    - Parameters: `record`, `attributi`.
+    - Records: Coinquilini (4), Categorie (7).
+    - Attributes: Coinquilini (Nome), Categorie (Nome it, Nome en).
+    - I need to define `record` and `attributi` for each PE.
+    - PE-CASA-001: Uses Coinquilini (4 records, 1 attr), Categorie (7 records, 2 attrs). Total 11 records, 3 attributes (unique across the set? Or per PE?). Rule: "attributi = attributi unici aggiunti, modificati o cancellati". 1.5 counts the attributes involved in the PE.
+    - PE-CASA-001: Uses Coinquilini (Nome), Categorie (Nome it, Nome en).
+    - PE-CASA-002: Uses Coinquilini (Nome).
+    - PE-CASA-003: Uses Categorie (Nome it, Nome en).
+    - PE-CASA-005: Uses Coinquilini (Nome).
+    - I will count 1.5 for these PEs.
+    - Wait, 1.5 SCU is "processo elementare".
+    - I will create an element for each PE that uses the configuration.
+
+**2.1 User Interfaces**
+- Rule: Count if requirement adds/configures UI elements for non-functional purposes (layout, text, accessibility).
+- Evidence:
+    - RNF02: `Accessibilità WCAG 2.1 AA e Usabilità`.
+    - RNF03: `Aiuto: icona "?" con spiegazione breve accanto a divisione e saldi; pagina con almeno 3 domande frequenti; tutto in italiano e inglese`. (Help is 2.2, UI elements for help is 2.1).
+    - RNF01: `testi, date e importi nel formato della lingua`. (Formatting).
+    - RNF04: `scaricabili in PDF e CSV`. (Output).
+    - Specific UI elements:
+        - `icona "?"` (Icon).
+        - `pagina con almeno 3 domande frequenti` (Page/Static page).
+        - `Accessibilità WCAG`: `testi con contrasto sufficiente`, `ogni campo con etichetta`.
+        - Example A: 2.1 User Interfaces: 108. (Accessibilità).
+        - Example C: 2.1 User Interfaces: 12. (Accessibilità + Usabilità).
+        - Here: RNF02 says "Accessibilità WCAG 2.1 AA e Usabilità".
+        - UI Elements impacted: Texts, Labels, Buttons, Icons ("?"), Pages (FAQ).
+        - Parameters: `proprieta`, `elementi_ui`.
+        - Properties: Contrast, Labels, Focus visibility, etc.
+        - UI Elements: Window, Button, Label, Icon, Page.
+        - I need to estimate `elementi_ui` and `proprieta`.
+        - RNF03 mentions `icona "?"`, `pagina`.
+        - RNF02 mentions `ogni campo con etichetta`, `contrasto`.
+        - This is non-functional UI configuration.
+        - I will count 2.1 for the PEs.
+        - PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005, PE-CASA-006.
+        - Example C counted 2.1 for "Inserimento allergia".
+        - I will count 2.1 for all PEs that have UI impacted by RNF02/RNF03.
+
+**2.2 Help Methods**
+- Rule: Count if requirement asks for help inside software (tool tip, FAQ, manual).
+- Evidence:
+    - RNF03: `Aiuto: icona "?" con spiegazione breve accanto a divisione e saldi; pagina con almeno 3 domande frequenti; tutto in italiano e inglese.`
+    - `icona "?"` with explanation = Tool tip / Help Object.
+    - `pagina con almeno 3 domande frequenti` = Help Item (FAQ).
+    - Parameters: `help_object`, `screenshot`.
+    - Help Objects: `divisione`, `saldi` (fields/areas), `FAQ page` (1 object).
+    - RNF03: "spiegazione breve accanto a divisione e saldi". This implies Help Objects for "Divisione" and "Saldi".
+    - Parameters: `help_object` (count), `screenshot` (false unless specified).
+    - I will count 2.2 for the PEs where this help applies.
+    - PE-CASA-001 (Inserimento spesa): Has "divisione".
+    - PE-CASA-005 (Saldi): Has "saldi".
+    - PE-CASA-006 (Login): RNF03 says "vicino a divisione e saldi". Maybe not Login.
+    - FAQ Page: Counts as 1 Help Item (Manual/FAQ).
+    - I will count 2.2.
+
+**2.3 Multiple Input Methods**
+- Rule: Count if same input (DET, logic) arrives via more methods (screen, file, barcode, mobile).
+- Evidence:
+    - <proposta>: "Lo useremmo soprattutto dal telefono."
+    - <requisiti>: No mention of multiple input methods (e.g. barcode, file import).
+    - RF01: `Inserimento spesa`. Manual entry.
+    - RNF01: `lingua del browser`.
+    - No mention of alternative input methods like barcode (unlike Example D).
+    - So 2.3 is likely false.
+
+**2.4 Multiple Output Methods**
+- Rule: Count if same output (DET, logic) produced via more methods (screen, PDF, CSV, Excel).
+- Evidence:
+    - RNF04: `Visualizza statistiche spesa (RF04) e saldi (RF05) scaricabili in PDF e CSV`.
+    - Screen output is standard.
+    - PDF and CSV are additional methods.
+    - Parameters: `DET`, `metodi_aggiuntivi`.
+    - DETs: `statistiche`, `saldi` data.
+    - Methods: Screen, PDF, CSV. (2 additional).
+    - I will count 2.4 for PE-CASA-003 and PE-CASA-005.
+
+**3.1 Multiple Platforms**
+- Rule: Count if same functions run on multiple platforms (OS, Browser, Language).
+- Evidence:
+    - <proposta>: "Lo useremmo soprattutto dal telefono."
+    - <requisiti>: RNF01 `Italiano o inglese secondo la lingua del browser`.
+    - RNF01 implies Browser support.
+    - Example A: 3.1 Multiple Platforms: 120. (Chrome, Edge, Firefox on PC and Smartphone).
+    - Here: "Lo useremmo soprattutto dal telefono." (Mobile). "Secondo la lingua del browser".
+    - Does it run on multiple platforms? "Telefono" + "PC"? RNF01 says "lingua del browser". It implies web app.
+    - Example A explicitly listed Chrome, Edge, Firefox on PC and Smartphone.
+    - This project: "Lo useremmo soprattutto dal telefono." (Mobile). "Uno di noi è inglese, un altro vede poco".
+    - Does it support multiple browsers? "lingua del browser".
+    - Does it support multiple OS? "Telefono" (iOS/Android?).
+    - RNF01: "Italiano o inglese secondo la lingua del browser".
+    - No explicit list of platforms like Example A.
+    - However, "web application" usually implies browser support.
+    - If no explicit requirement for multiple platforms, I should not count it.
+    - Example A had explicit "Funziona con le ultime due versioni di Chrome, Edge e Firefox, su PC e smartphone."
+    - This project: "Lo useremmo soprattutto dal telefono." "Secondo la lingua del browser".
+    - It doesn't explicitly state multiple browser support requirements like Example A.
+    - But it's a web app.
+    - Rule: "Conta SOLO SE le stesse funzioni devono girare su più di una piattaforma software: più browser, più sistemi operativi o più linguaggi."
+    - "più linguaggi" -> "Italiano o inglese secondo la lingua del browser". This is localization, not platform.
+    - "più browser" -> Not explicitly stated.
+    - "più sistemi operativi" -> "Telefono".
+    - Without explicit requirement, I should assume 0.
+    - However, RNF01 "lingua del browser" implies browser dependency.
+    - Let's look at Example B (Requirements): 3.1 was 0.
+    - Example C (Requirements): 3.1 was 0.
+    - Example D (Requirements): 3.1 was 0.
+    - Example A (Requirements): 3.1 was 120. (Explicit list).
+    - So I should only count if explicit.
+    - Here: "Lo useremmo soprattutto dal telefono." "Secondo la lingua del browser".
+    - No explicit list of browsers/OS.
+    - So 3.1 is likely false.
+
+**3.2 Database Technology**
+- Rule: Count if requirement adds/modifies tables, columns, keys, indices, views, partitions, capacity, queries for non-functional purposes.
+- Evidence:
+    - RNF05: "Coinquilini e categorie ... si aggiungono, rinominano o tolgono modificando un file di impostazioni, senza modificare il programma".
+    - This is data configuration (1.5).
+    - RNF06: `password non è mai mostrata né conservata in chiaro`. This implies encryption/hashing. (1.3 or 3.2).
+    - RNF06: `password ... non è mai mostrata né conservata in chiaro`. This is security (1.3 Data Formatting? 3.2 DB Tech?).
+    - Example A: 3.2: 30. (Backup table, indices).
+    - Example B: 3.2: 0.
+    - Example C: 3.2: 12. (View, Index).
+    - Example D: 3.2: 0.
+    - Here: RNF05 implies settings in a file ("file di impostazioni"). This might not be DB.
+    - RNF06: Password security.
+    - RF01: `data (non futura)`.
+    - RF06: `accesso bloccato per 15 min`. This is a logic/cache.
+    - Is there DB modification for NFR?
+    - RNF05 says "modificando un file di impostazioni". This is external file, not DB.
+    - RNF06: "password non è mai mostrata né conservata in chiaro". This implies DB hashing (3.2).
+    - Example C counted 3.2 for "Integrità" (RNF02). "un paziente non può avere due allergie con lo stesso allergene". This is a unique constraint (3.2).
+    - Here RNF02: `Accessibilità`.
+    - RNF06: Security.
+    - RNF05: File config.
+    - Is there a specific DB change?
+    - RNF05: "Coinquilini e categorie ... restano nelle spese già registrate". This implies data integrity logic.
+    - I'll check if there's a DB requirement.
+    - RNF06: `password ... conservata in chiaro`. Implies hashing.
+    - Is hashing a DB modification? It's a processing requirement.
+    - Example C 3.2: 12. (Integrità referenziale, Index).
+    - Here: RNF06 implies security.
+    - RNF05 implies config file.
+    - I might count 3.2 for the DB security (hashing) if it requires DB changes (e.g. salt, hash length).
+    - But usually, 3.2 counts DB specific NFRs like indices, views, capacity.
+    - RNF05 "file di impostazioni" suggests non-DB config.
+    - I will mark 3.2 as false unless I see DB NFRs.
+    - Wait, RNF06 `password non è mai mostrata né conservata in chiaro`. This is a security requirement.
+    - Does it require DB changes? Yes, to store hash instead of clear text.
+    - So 3.2 is likely present for PE-CASA-006 (Login).
+    - Parameters: `RET`, `DET`, `modifiche`.
+    - Modifiche: Type 1 (Tables/Columns for NFR - Security).
+    - I will count 3.2.
+
+**3.3 Batch Processes**
+- Rule: Count if batch runs inside boundary without data crossing boundary.
+- Evidence:
+    - <proposta>: "ogni mese litighiamo sui conti".
+    - <requisiti>: No mention of batch processing.
+    - RNF04: `scaricabili in PDF e CSV`. (On demand).
+    - No batch mentioned.
+    - So 3.3 is false.
+
+**4.1 Component Based Software**
+- Rule: Count if process uses components (In-house or Third Party) within limits.
+- Evidence:
+    - <proposta>: "Vorremmo un modo semplice per segnare le spese comuni".
+    - <requisiti>: No mention of components.
+    - Example B used a "Registro ordini" component (4.1: 3).
+    - This project: No external components mentioned.
+    - So 4.1 is false.
+
+**4.2 Multiple Input / Output Interfaces**
+- Rule: Count if same data exchange with other systems via additional interfaces (same tech).
+- Evidence:
+    - <proposta>: "chiunque trovi l'indirizzo".
+    - <requisiti>: No mention of external system interfaces (like Example B).
+    - So 4.2 is false.
+
+**Summary of Counts:**
+1.1: PE-CASA-001, PE-CASA-002, PE-CASA-006. (Validation).
+1.2: PE-CASA-005. (Saldi calculation algorithm).
+1.3: PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005, PE-CASA-006. (Formatting, PDF/CSV).
+1.4: False (Partitions not defined).
+1.5: PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005. (Configurable data).
+2.1: PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005, PE-CASA-006. (Accessibility, UI properties).
+2.2: PE-CASA-001, PE-CASA-005. (Help icons, FAQ).
+2.3: False.
+2.4: PE-CASA-003, PE-CASA-005. (PDF, CSV).
+3.1: False (No explicit platforms).
+3.2: PE-CASA-006. (Password hashing/Security).
+3.3: False.
+4.1: False.
+4.2: False.
+
+**Refining Parameters:**
+1.1: `livelli_annidamento`, `DET`.
+    - PE-CASA-001: Importo, Data, Coinquilini, Percentuali.
+    - Nested: Percentuali sum check depends on selection.
+    - DETs: `importo`, `data`, `coinquilini`, `percentuali`.
+    - PE-CASA-002: Importo.
+    - PE-CASA-006: Password attempts.
+1.2: `FTR`, `tipo_ep`, `DET`.
+    - PE-CASA-005: `FTR` (Spese, Rimborsi, Coinquilini), `tipo_ep` ("Matematico"), `DET` (Pagato, Dovuto, etc.).
+1.3: `trasformazione`, `DET`.
+    - RNF01: Locale (Low).
+    - RNF04: PDF/CSV (Medium).
+    - DETs: `data`, `importo`, `testi`, `PDF`, `CSV`.
+1.5: `record`, `attributi`.
+    - RNF05: Coinquilini (4, 1 attr), Categorie (7, 2 attrs).
+    - PEs: 001, 002, 003, 005.
+2.1: `proprieta`, `elementi_ui`.
+    - RNF02: Accessibilità (Contrast, Labels, Focus).
+    - RNF03: Help icon, FAQ page.
+    - Elements: Window, Button, Label, Icon, Page.
+    - Properties: Contrast, Label, Focus, Text.
+2.2: `help_object`, `screenshot`.
+    - RNF03: Icon "?" (Help Object), FAQ Page (Help Item).
+    - Help Objects: `divisione`, `saldi`, `FAQ`.
+2.4: `DET`, `metodi_aggiuntivi`.
+    - RNF04: PDF, CSV (2 additional).
+    - DETs: `statistiche`, `saldi`.
+3.2: `RET`, `DET`, `modifiche`.
+    - RNF06: Password hashing.
+    - Modifiche: Type 1 (Security/Columns).
+    - DETs: `password`.
+
+**JSON Construction:**
+- I need to ensure I follow the exact format.
+- One entry per sub-category.
+- `presente`: true if `elementi` is not empty.
+- `elementi`: Array of objects. Each object represents a SCU (Process Element).
+- `scu`: Process Element Name.
+- `requisiti`: Array of Requirement IDs.
+- `parametri`: Object with keys from catalog.
+- `stimati`: Array of keys that were estimated.
+- `fonte`: Reference (e.g., "R §RF01").
+- `evidenza`: Quote from document.
+
+**Constraints:**
+- 1.4: `presente`: false (Partitions not defined).
+- 3.1: `presente`: false (No explicit platforms).
+- 2.3: `presente`: false (No multiple input methods).
+- 4.1: `presente`: false (No components).
+- 4.2: `presente`: false (No interfaces).
+- 3.3: `presente`: false (No batch).
+
+**Detailed Analysis for 1.5:**
+- RNF05 says "Coinquilini e categorie ... si aggiungono, rinominano o tolgono modificando un file di impostazioni".
+- This implies the data is configurable.
+- 1.5 counts the PE that *uses* the data.
+- PEs: 001, 002, 003, 005.
+- Parameters: `record`, `attributi`.
+- RNF05: "Coinquilini (nome 2-30 car., unico) e categorie (nome in italiano e in inglese, unici; "Altro" sempre presente)".
+- Attributes: Nome (it), Nome (en) for categories. Nome for coinquilini.
+- Records: 4 Coinquilini, 7 Categorie.
+- For PE-CASA-001: Uses Coinquilini (1 attr) and Categorie (2 attrs).
+- For PE-CASA-002: Uses Coinquilini (1 attr).
+- For PE-CASA-003: Uses Categorie (2 attrs).
+- For PE-CASA-005: Uses Coinquilini (1 attr).
+- I will list these in 1.5.
+
+**Detailed Analysis for 1.2:**
+- PE-CASA-005 (Saldi).
+- RNF05? No, RF05.
+- RF05: "Saldi: per ciascuno pagato − dovuto + rimborsi dati − ricevuti; elenco breve di pagamenti "X dà a Y importo" che azzera i saldi".
+- This is a calculation algorithm.
+- Parameters: `FTR`, `tipo_ep`, `DET`.
+- `tipo_ep`: "Matematico".
+- `DET`: Count unique DETs in calculation. `pagato`, `dovuto`, `rimborsi dati`, `rimborsi ricevuti`, `importo`, `pagante`.
+- `FTR`: Expenses, Reimbursements, Coinquilini.
+
+**Detailed Analysis for 1.1:**
+- PE-CASA-001: RF01. `importo (>0, ≤9.999,99, max 2 decimali)`, `data (non futura)`, `coinquilini coinvolti (≥1)`, `percentuale ... somma = 100`.
+- Nested: Percent check depends on "percentuali" selection.
+- DETs: `importo`, `data`, `coinquilini`, `percentuali`.
+- PE-CASA-002: RF03. `importo (>0)`.
+- PE-CASA-006: RF06. `password`, `5 tentativi`.
+- Nested: 5 attempts check.
+- DETs: `password`, `tentativi`.
+
+**Detailed Analysis for 1.3:**
+- RNF01: Locale (Italiano/Inglese). Date/Amount format.
+- RNF04: PDF/CSV.
+- PEs: 001, 002, 003, 005, 006.
+- All PEs have UI/Output.
+- RNF01 applies to all.
+- RNF04 applies to 003, 005.
+- I will count 1.3 for all PEs.
+- Parameters: `trasformazione` (Bassa/Media).
+- RNF01: Low (Locale).
+- RNF04: Medium (PDF/CSV).
+- DETs: `data`, `importo`, `testi`, `PDF`, `CSV`.
+
+**Detailed Analysis for 2.1:**
+- RNF02: Accessibilità.
+- RNF03: Help icon, FAQ.
+- PEs: 001, 002, 003, 005, 006.
+- Parameters: `proprieta`, `elementi_ui`.
+- Properties: `contrasto`, `etichetta`, `focus`.
+- Elements: `finestra`, `pulsante`, `etichetta`, `icona`, `griglia`.
+
+**Detailed Analysis for 2.2:**
+- RNF03: `icona "?"`, `pagina con almeno 3 domande frequenti`.
+- Help Objects: `divisione`, `saldi`, `FAQ`.
+- PEs: 001 (divisione), 005 (saldi).
+- Parameters: `help_object`, `screenshot`.
+- `screenshot`: false (not mentioned).
+
+**Detailed Analysis for 2.4:**
+- RNF04: `scaricabili in PDF e CSV`.
+- PEs: 003, 005.
+- Parameters: `DET`, `metodi_aggiuntivi`.
+- Methods: PDF, CSV (2 additional).
+- DETs: `statistiche`, `saldi`.
+
+**Detailed Analysis for 3.2:**
+- RNF06: `password ... conservata in chiaro`.
+- PE: 006.
+- Parameters: `RET`, `DET`, `modifiche`.
+- Modifiche: Type 1 (Security).
+- DETs: `password`.
+- RET: 1 (Password table).
+
+**Detailed Analysis for 1.4:**
+- Partitions: "non ancora definite".
+- Result: `presente`: false.
+
+**Detailed Analysis for 3.1:**
+- No explicit platforms.
+- Result: `presente`: false.
+
+**Detailed Analysis for 4.1:**
+- No components.
+- Result: `presente`: false.
+
+**Detailed Analysis for 4.2:**
+- No interfaces.
+- Result: `presente`: false.
+
+**Detailed Analysis for 3.3:**
+- No batch.
+- Result: `presente`: false.
+
+**Detailed Analysis for 2.3:**
+- No multiple input methods.
+- Result: `presente`: false.
+
+**Double Check 1.5:**
+- Rule: "SCU: processo elementare che usa i dati configurati".
+- PEs: 001, 002, 003, 005.
+- Parameters: `record`, `attributi`.
+- RNF05: "Coinquilini ... categorie ... modificando un file di impostazioni".
+- This is a configuration capability.
+- I will count 1.5 for these PEs.
+- I need to be careful with `record` and `attributi`.
+- RNF05: "Coinquilini ... categorie ... si aggiungono, rinominano o tolgono".
+- Attributes: Nome (it), Nome (en) for categories. Nome for coinquilini.
+- Records: 4 Coinquilini, 7 Categorie.
+- I will use these values.
+
+**Double Check 1.2:**
+- Algorithm: "azzera i saldi".
+- Is it complex enough?
+- Example A (Requirements): 1.2 was 0.
+- Example B (Requirements): 1.2 was 36. (Algorithm for path).
+- Example C (Requirements): 1.2 was 0.
+- Example D (Requirements): 1.2 was 0.
+- The "Saldi" calculation ("azzera i saldi") is a specific algorithm.
+- It's likely 1.2.
+- I will include it.
+
+**Double Check 3.2:**
+- RNF06: Password hashing.
+- Is it DB tech?
+- Example C: 3.2 was 12. (Integrità referenziale, Index).
+- Password hashing is security.
+- Is it DB modification?
+- Yes, to store hash.
+- I will include it.
+
+**Double Check 1.3:**
+- RNF01: Locale formatting.
+- RNF04: PDF/CSV.
+- Example A: 1.3 was 76. (Email, PDF, Calendar).
+- So 1.3 is present.
+
+**Double Check 2.1:**
+- RNF02: Accessibilità.
+- Example A: 2.1 was 108. (Accessibilità).
+- So 2.1 is present.
+
+**Double Check 2.2:**
+- RNF03: Help icon, FAQ.
+- Example A: 2.2 was 0.125. (Help icon).
+- So 2.2 is present.
+
+**Double Check 1.1:**
+- RF01, RF06.
+- Example A: 1.1 was 76.
+- So 1.1 is present.
+
+**Final Plan:**
+- Construct the JSON.
+- Ensure all 14 sub-categories are present.
+- Ensure `presente` is true only if `elementi` is not empty.
+- Use exact keys from catalog.
+- Use "stimati" for estimated values.
+- Provide `fonte` and `evidenza`.
+
+**One detail on 1.5:**
+- RNF05 says "modificando un file di impostazioni".
+- Is this a PE?
+- 1.5 counts the PE that *uses* the data.
+- The PEs 001, 002, 003, 005 use the data.
+- So I will count 1.5 for them.
+- `record`: 11 (4+7). `attributi`: 3 (Nome, Nome it, Nome en).
+- Wait, `attributi` is "attributi unici aggiunti, modificati o cancellati".
+- RNF05 says "Coinquilini e categorie ... si aggiungono, rinominano o tolgono".
+- So the attributes are modified/added.
+- I will use the attributes defined in RNF05.
+
+**One detail on 1.2:**
+- `tipo_ep`: "Matematico" or "Logico".
+- Calculation is "Matematico".
+- `FTR`: `Spese`, `Rimborsi`, `Coinquilini`.
+- `DET`: `pagato`, `dovuto`, `rimborsi dati`, `rimborsi ricevuti`, `importo`, `pagante`. (6 DETs).
+
+**One detail on 1.3:**
+- `trasformazione`: "Bassa" for Locale, "Media" for PDF/CSV.
+- I will list them per PE.
+- PE 003, 005 get "Media" (PDF/CSV).
+- Others "Bassa" (Locale).
+- Or I can list one element per PE with the highest complexity.
+- Rule: "Un elemento per SCU".
+- So one element per PE.
+- I will use the highest `trasformazione` for the PE.
+- PE 003, 005: "Media".
+- Others: "Bassa".
+- `DET`: `data`, `importo`, `testi`.
+
+**One detail on 2.1:**
+- `elementi_ui`: `finestra`, `pulsante`, `etichetta`, `icona`, `griglia`.
+- `proprieta`: `contrasto`, `etichetta`, `focus`, `testo`.
+
+**One detail on 2.2:**
+- `help_object`: `divisione`, `saldi`, `FAQ`.
+- `screenshot`: false.
+
+**One detail on 2.4:**
+- `metodi_aggiuntivi`: 2 (PDF, CSV).
+- `DET`: `statistiche`, `saldi`.
+
+**One detail on 3.2:**
+- `modifiche`: [1] (Type 1).
+- `DET`: `password`.
+- `RET`: 1.
+
+**One detail on 1.1:**
+- `livelli_annidamento`:
+    - PE 001: Percentuali sum check depends on selection. (2 levels?).
+    - PE 006: 5 attempts. (1 level?).
+    - I will estimate.
+- `DET`: `importo`, `data`, `coinquilini`, `percentuali`.
+
+**One detail on 1.4:**
+- `presente`: false.
+
+**One detail on 3.1:**
+- `presente`: false.
+
+**One detail on 4.1:**
+- `presente`: false.
+
+**One detail on 4.2:**
+- `presente`: false.
+
+**One detail on 3.3:**
+- `presente`: false.
+
+**One detail on 2.3:**
+- `presente`: false.
+
+**Formatting:**
+- JSON only.
+- No markdown code blocks.
+- Keys must match the example.

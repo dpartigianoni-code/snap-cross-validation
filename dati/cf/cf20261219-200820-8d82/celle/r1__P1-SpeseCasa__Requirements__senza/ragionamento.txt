@@ -1,0 +1,561 @@
+The user wants a JSON output representing the SNAP counting analysis for a software project in the "Requirements" phase.
+I need to identify elements for each of the 14 sub-categories based on the provided documents (Proposal and Requirements).
+I must follow the SNAP Assessment Practices Manual 2.4 rules for counting.
+I need to output a valid JSON object with specific keys: `sottocategorie`, where each item has `codice`, `presente`, `elementi`.
+If `presente` is true, `elementi` should contain objects with `scu`, `requisiti`, `parametri`, `stimati`, `fonte`, `evidenza`.
+If `presente` is false, `elementi` should be empty.
+I need to map requirements to the sub-categories based on the rules.
+
+**Project Details:**
+- Phase: Requirements
+- Documents: Proposal (<proposta>), Requirements (<requisiti>)
+- Boundary: Application web inside. Coinquilini and screen reader outside.
+- Partitions: Not yet defined (important for 1.4).
+- Elementary Processes (EP):
+    - PE-CASA-001 Inserimento spesa
+    - PE-CASA-002 Registrazione Rimborso
+    - PE-CASA-003 Visualizza statistiche spesa
+    - PE-CASA-005 Saldi
+    - PE-CASA-006 Pagina di login
+
+**Analysis of Sub-categories:**
+
+1.  **1.1 Data Entry Validation**:
+    - Rules: Input data controls (format, size, range, code in table, linked fields, error handling).
+    - Evidence in Requirements:
+        - RF01: Description (1-100), Amount (>0, ≤9.999,99, max 2 decimals), Date (not future), Participants (≥1), Division (percentages sum to 100).
+        - RF03: Amount (>0).
+        - RNF05: Coinquilini names (2-30 chars, unique), Categories (unique, "Altro" always present).
+    - SCU: Process Element (EP).
+    - Parameters: `livelli_annidamento`, `DET`.
+    - RF01 has dependencies (division percentages sum to 100). This implies validation logic.
+    - RF06 (Login): 5 attempts, 15 min block. This is validation logic.
+    - RNF05: Unique names, max length.
+    - Let's check "livelli_annidamento". RF01 has "percentuale per cinquilino e somma = 100". This implies a check where the sum is validated against 100. This is one level of logic (sum check). The description length is a simple check. Amount range is simple. Date not future is simple. The percentage sum check might be considered 1 level if it's a single check, or if it depends on the number of participants. Usually, simple range checks are 1 level. If percentages depend on each other to sum to 100, that might be 1 level of annidamento (validation of the set).
+    - RF06: 5 attempts -> block. This is a counter validation.
+    - DETs: Description, Amount, Date, Pagante, Category, Coinquilini (participants), Division (percentages).
+    - RNF05: Coinquilini names (2-30), Categories (unique).
+    - Let's group by SCU.
+    - SCU 1: PE-CASA-001 (Inserimento spesa). RF01.
+    - SCU 2: PE-CASA-002 (Registrazione Rimborso). RF03.
+    - SCU 3: PE-CASA-006 (Login). RF06.
+    - DETs for PE-CASA-001: Description, Amount, Date, Pagante, Category, Coinquilini (list), Percentages (list).
+    - DETs for PE-CASA-002: From, To, Amount.
+    - DETs for PE-CASA-006: Password, Device/Session.
+    - Levels of nesting:
+        - RF01: Amount range (1 level). Date not future (1 level). Percentages sum to 100 (1 level). Are they nested? "percentuale per cinquilino e somma = 100". If I enter 50% for A, I must enter remaining for B. This dependency creates nesting. Let's assume 2 levels for the percentage sum logic (check individual validity, then sum). Or 1 level if it's just a validation rule. Manual says "validazione dipende dal valore di un'altra". If I enter 100% for A, I cannot enter for B. That's dependency. Let's estimate 2 levels for PE-CASA-001.
+        - RF06: 5 attempts -> block. Counter logic. 1 level.
+    - DETs count:
+        - PE-CASA-001: Description, Amount, Date, Pagante, Category, Coinquilini (participants), Percentages (per participant). If there are multiple participants, multiple percentage fields. Let's count unique DET types. Description, Amount, Date, Pagante, Category, Coinquilini (input list), Percentages (input list). Total ~7 unique types.
+        - PE-CASA-002: From, To, Amount. 3 DETs.
+        - PE-CASA-006: Password. 1 DET.
+    - Wait, RNF05 mentions "Coinquilini e categorie... si aggiungono, rinominano o tolgono modificando un file di impostazioni". This implies a configuration process. Is there an EP for this? The requirements list "Coinquilini e categorie... si aggiungono...". It doesn't explicitly name an EP for this in the list, but RF01 uses "Coinquilini coinvolti". RNF05 says "modificando un file di impostazioni". This sounds like a maintenance process. Usually, if it's a separate transaction, it counts. If it's part of the app settings, it might be an EP. The list has PE-CASA-001 to 006. There is no explicit "Configura Coinquilini" EP listed in the "PROCESSI ELEMENTARI" section provided in the prompt. However, RNF05 describes functionality. If there is no EP named, I should check if it's implied or if I count based on the EPs provided. The prompt says "Usa i processi elementari forniti". So I must use PE-CASA-xxx.
+    - RNF05 says "Coinquilini... si aggiungono...". This implies a transaction. If it's not in the list, I cannot count it as an EP. I should look for validation within existing EPs. RF01 validates "coinquilini coinvolti". RF06 validates login.
+    - So 1.1 counts for PE-CASA-001, PE-CASA-002, PE-CASA-006.
+    - PE-CASA-001: RF01. DETs: Description, Amount, Date, Pagante, Category, Coinquilini (participants), Percentages. ~7 DETs. Levels: Amount range, Date, Percentage sum. Let's say 2 levels (dependency for sum).
+    - PE-CASA-002: RF03. DETs: From, To, Amount. 3 DETs. Levels: Amount > 0. 1 level.
+    - PE-CASA-006: RF06. DETs: Password. 1 DET. Levels: Attempts counter. 1 level.
+
+2.  **1.2 Logical and Mathematical Operations**:
+    - Rules: Logical op with >=4 levels nesting OR >38 DET. Mathematical op with algorithm (PERT, tax, shortest path).
+    - Evidence:
+        - RF05: "Saldi: per ciascuno pagato − dovuto + rimborsi dati − ricevuti; elenco breve di pagamenti "X dà a Y importo" che azzera i saldi". Calculating balances and optimal payment clearing (minimizing transactions). This is a "debt minimization" problem, often algorithmic.
+        - However, is it in the requirements as a complex algorithm? "suggerimento su chi deve pagare chi per chiudere i conti" in Proposal. RF05 says "elenco breve di pagamenti... che azzera i saldi". This implies an algorithm to minimize transactions.
+        - Is it >= 4 levels nesting or > 38 DET? Probably not.
+        - Is it a mathematical algorithm? Debt minimization is algorithmic (network flow or greedy).
+        - However, SNAP 1.2 requires "almeno 4 livelli di annidamento o più di 38 DET, oppure un'operazione matematica che usa un algoritmo".
+        - The requirement RF05 describes the result ("elenco breve... che azzera i saldi"). It implies an algorithm. But does the requirement document explicitly define it as a complex algorithm? It says "elenco breve".
+        - Usually, simple balance calculation is not 1.2. The "suggestion" (Proposal) might imply complexity. RF05 says "elenco breve di pagamenti... che azzera i saldi". This is the "debt simplification" problem. It's algorithmic.
+        - But is it counted in Requirements? The requirement is there.
+        - Let's check DETs. Saldi involve: Pagato, Dovuto, Rimborsi dati, Rimborsi ricevuti. Then calculation.
+        - Does it meet the threshold? 4 levels nesting? Or >38 DET? Or Algorithm?
+        - If it's just a calculation of balances (Pay - Due + Rec - Sent), that's simple math (1.2 requires complex math algorithm like tax, PERT). The "clearing" part (minimizing payments) is an algorithm.
+        - Is it explicitly requested as a feature requiring complex logic? "suggerimento" in Proposal. "elenco breve... che azzera i saldi" in RF05.
+        - Given the constraints of the prompt (Requirements phase), I should count if the requirement implies it.
+        - However, 1.2 is for "Logical and Mathematical Operations".
+        - Let's look for explicit evidence of complexity. RF05 logic: "pagato − dovuto + rimborsi dati − ricevuti". This is simple arithmetic. The "cleansing" (azzera i saldi) is a matching logic.
+        - Does it have >38 DET? No.
+        - Does it have >=4 nesting levels? Unlikely for balance calculation.
+        - Is it a "complex mathematical operation using an algorithm"? Debt minimization is an algorithm.
+        - But is it considered "complex" enough for SNAP? Usually, standard balance calc is not. The "suggestion" is the key.
+        - If I count it, I need to justify "Algoritmo".
+        - Decision: Likely not 1.2. It's standard logic. The "suggestion" might be simple heuristics. Without explicit "algoritmo di ottimizzazione" in requirements, I will skip 1.2 to be safe, as "simple arithmetic" is excluded. The "suggestion" is a feature, but the logic might not be counted as 1.2 unless it's complex. I will assume it's not complex enough for 1.2 (no >38 DET, no complex algorithm mentioned explicitly like "algoritmo di flusso di rete").
+        - Wait, RF05 "elenco breve... che azzera i saldi" is a specific requirement for an algorithm. Is it complex? If I have to count it as an algorithm, I need to check DETs.
+        - Let's assume standard balance calculation is excluded. The "suggestion" is a specific feature. If it requires an algorithm, it's 1.2.
+        - However, the prompt asks to count based on documents. "Suggerimento" is in Proposal. RF05 says "elenco breve... che azzera i saldi". This implies an algorithm.
+        - But 1.2 parameters require `tipo_ep`.
+        - Given the ambiguity and typical SNAP interpretation (simple balance = not 1.2, complex optimization = 1.2), I will lean towards not counting it unless clearly complex. The requirement doesn't specify "algoritmo". I'll mark 1.2 as false.
+
+3.  **1.3 Data Formatting**:
+    - Rules: Transform format/structure (date, currency, mask, encryption, multi-language).
+    - Evidence:
+        - RNF01: "Italiano o inglese secondo la lingua del browser; testi, date e importi nel formato della lingua".
+        - This applies to multiple EPs (Inserimento, Statistiche, Saldi, Login).
+        - SCU: Process Element.
+        - Parameters: `trasformazione` (Bassa, Media, Alta), `DET`.
+        - RNF01 implies date and amount formatting based on locale. This is "Low" complexity (conversion/formatting).
+        - DETs: Date, Amount, Texts (labels).
+        - Multiple EPs will have this.
+        - PE-CASA-001, PE-CASA-003, PE-CASA-005, PE-CASA-006.
+        - RNF01 applies to "testi, date e importi".
+        - Let's count per EP.
+        - SCU: PE-CASA-001. RNF01. DETs: Date, Amount. 2 DETs. Transformation: Low (formatting).
+        - SCU: PE-CASA-003. RNF01. DETs: Date, Amount, Statistiche data. 2 DETs.
+        - SCU: PE-CASA-005. RNF01. DETs: Amount. 1 DET.
+        - SCU: PE-CASA-006. RNF01. DETs: Date (maybe), Texts.
+        - Wait, RNF01 says "testi, date e importi nel formato della lingua".
+        - This is Data Formatting.
+        - I need to list elements per SCU.
+        - Note: If the same requirement applies to multiple EPs, I count each EP.
+        - Parameters: `trasformazione`, `DET`.
+        - `trasformazione`: "Bassa" (conversione o formattazione semplice). Date/Currency formatting is usually Low unless encryption.
+        - DETs: Date, Amount.
+        - Source: RNF01.
+
+4.  **1.4 Internal Data Movements**:
+    - Rules: Data movement between partitions.
+    - Evidence:
+        - Partitions: "non ancora definite" in <progetto>.
+        - Rule: "Con 'nessuna' o 'non ancora definite' la 1.4 non si conta."
+        - Decision: 1.4 is `presente: false`.
+
+5.  **1.5 Delivering Added Value to Users by Data Configuration**:
+    - Rules: Added value via config data (reference/decoding data) without code change.
+    - Evidence:
+        - RNF05: "Coinquilini e categorie... si aggiungono, rinominano o tolgono modificando un file di impostazioni, senza modificare il programma e senza riavviarlo".
+        - This is configuration data.
+        - SCU: Process Element that *uses* the configured data.
+        - The prompt says: "La SCU è il processo elementare che deve utilizzare il valore di business aggiunto nel file logico, non il processo che crea o modifica la configurazione."
+        - Which EPs use Coinquilini and Categorie?
+        - PE-CASA-001 (Inserimento spesa): Uses Coinquilini (coinquilini coinvolti), Categorie (categoria).
+        - PE-CASA-003 (Visualizza statistiche): Uses Categorie (filtrabile per categoria).
+        - PE-CASA-005 (Saldi): Uses Coinquilini (per ciascuno).
+        - PE-CASA-002 (Rimborso): Uses Coinquilini (da, a).
+        - The configuration itself is "modificando un file di impostazioni". Is there an EP for this? The list doesn't have "Configura Impostazioni".
+        - I count the EPs that *use* the configured data (1.5 SCU definition).
+        - SCU: PE-CASA-001. Config: Coinquilini, Categorie.
+        - SCU: PE-CASA-002. Config: Coinquilini.
+        - SCU: PE-CASA-003. Config: Categorie.
+        - SCU: PE-CASA-005. Config: Coinquilini.
+        - Parameters: `record` (records configured), `attributi` (attributes modified).
+        - RNF05 says "Coinquilini (nome... unico) e categorie (nome... unici; 'Altro' sempre presente)".
+        - Attributes: Name (for Coinquilini), Name (for Categories), "Altro" flag?
+        - RNF05: "Coinquilini e categorie... si aggiungono, rinominano o tolgono".
+        - Attributes involved: Name (2-30 chars).
+        - Records: "Coinquilini" (variable), "Categorie" (fixed list + "Altro").
+        - The requirement says "Coinquilini e categorie... si aggiungono...".
+        - For 1.5, we count the *impact* on the EP.
+        - Parameters: `record` (number of configured records?), `attributi` (unique attributes added/modified).
+        - The manual says: "1.5... La SCU è il processo elementare che deve utilizzare il valore di business aggiunto nel file logico...".
+        - Parameters: `record` (recordi configurati), `attributi` (attributi unici aggiunti...).
+        - RNF05 says "Coinquilini e categorie... si aggiungono...".
+        - The "records configured" part is tricky. Is it the number of records the user configures? Or the number of records in the file?
+        - Manual Example 4: "10 nuovi prodotti... 3 nuove offerte... configurati 10 record... 3 record".
+        - Here: "Coinquilini e categorie...". It doesn't give a number. It says "Chi abita in casa e i tipi di spesa cambiano di rado".
+        - I cannot estimate the number of records (Coinquilini: 4 people). Categories: 7 defined + "Altro".
+        - I should count the attributes.
+        - Attributes: Name (for Coinquilini), Name (for Categories). Maybe "Unique" constraint?
+        - Let's look at the SCU definition: "processo elementare che usa i dati configurati".
+        - PE-CASA-001 uses Coinquilini and Categorie.
+        - PE-CASA-003 uses Categorie.
+        - PE-CASA-005 uses Coinquilini.
+        - PE-CASA-002 uses Coinquilini.
+        - For each SCU, I need `record` and `attributi`.
+        - `attributi`: Name. 1 attribute per type? Or 1 global?
+        - RNF05: "Coinquilini (nome... unico) e categorie (nome... unici)".
+        - Attributes: Nome.
+        - `record`: "Coinquilini" (4), "Categorie" (7).
+        - Since I don't have the final number, I might need to estimate or use null.
+        - Prompt: "Se un valore è scritto nei documenti o si ricava con certezza, usalo. Se l'elemento c'è ma il valore non è scritto, stimalo nel modo più probabile...".
+        - Proposal: "Siamo quattro coinquilini". So Coinquilini = 4 records.
+        - Requirements: "Categorie iniziali: Spesa alimentare, Affitto, Bollette, Casa e pulizie, Trasporti, Svago, Altro." (7 categories).
+        - So records: Coinquilini (4), Categorie (7).
+        - Attributes: Nome.
+        - So for PE-CASA-001: Uses Coinquilini (4 records, 1 attr), Categorie (7 records, 1 attr).
+        - Total records: 4 + 7 = 11? Or count per file logico.
+        - Manual: "La SCU è il processo elementare per ogni file logico".
+        - So PE-CASA-001 might have 2 elements (one for Coinquilini file, one for Categorie file).
+        - But the prompt says "Un elemento per SCU". And "1.5... SCU: processo elementare che usa i dati configurati, una per file logico".
+        - So for PE-CASA-001, I might need two entries if there are two logical files (Coinquilini, Categorie).
+        - However, the prompt instructions say: "Un elemento per SCU". And "Una voce per ognuna delle 14 sotto-categorie...".
+        - Under `elementi`, I can have multiple entries for the same SCU if the manual separates them (e.g., 1.4 for crossing, 3.1 for category, 4.2 for direction).
+        - For 1.5: "SCU: processo elementare che usa i dati configurati, una per file logico".
+        - So if PE-CASA-001 uses two files, I should list two elements?
+        - The instruction says "Un elemento per SCU; più elementi nella stessa sotto-categoria solo quando il catalogo li separa".
+        - For 1.5, the manual says "una per file logico". This implies multiple elements for the same SCU if multiple files.
+        - So I will create elements per File Logico.
+        - Files: Coinquilini (ILF?), Categorie (ILF?).
+        - PE-CASA-001 uses both.
+        - PE-CASA-002 uses Coinquilini.
+        - PE-CASA-003 uses Categorie.
+        - PE-CASA-005 uses Coinquilini.
+        - Attributes: Nome.
+        - Records: Coinquilini (4), Categorie (7).
+        - Complexity: 1-10 records (Low), 11-29 (Medium).
+        - Coinquilini (4): Low. Categorie (7): Low.
+        - `attributi`: 1 (Nome).
+        - `record`: 4 (for Coinquilini), 7 (for Categorie).
+        - Source: RNF05, P1.
+
+6.  **2.1 User Interfaces**:
+    - Rules: UI properties/config for non-functional purposes (layout, text, accessibility), or non-functional screens (admin).
+    - Evidence:
+        - RNF02: "Accessibilità WCAG 2.1 AA e Usabilità."
+        - RNF03: "Aiuto: icona '?'...". (This is 2.2 Help).
+        - RNF01: "testi... nel formato della lingua". (This is 1.3).
+        - RNF02: Accessibility implies UI properties (contrast, labels, etc.).
+        - Proposal: "Uno di noi vede poco e usa un lettore di schermo."
+        - This implies configuration of UI elements for accessibility.
+        - Properties: Accessibility properties (WCAG AA).
+        - Elements: Text box, Button, Label, etc.
+        - Manual: "SCU: Insieme di schermate, come definite dal processo elementare."
+        - Parameters: `proprieta` (sum of properties), `elementi_ui` (types of elements).
+        - For each EP, I need to estimate properties and elements.
+        - RNF02 is a general requirement.
+        - Properties: WCAG AA compliance (high contrast, labels, etc.).
+        - How many properties? "Accessibilità WCAG 2.1 AA". This is a standard. It implies multiple properties (alt text, focus order, contrast, etc.).
+        - Let's assume "Alta" complexity (>15 properties) or "Media" (10-15).
+        - Given "WCAG 2.1 AA", it's a significant set of properties.
+        - Elements: "Testi, date e importi" (RNF01), "icone" (RNF03), "pulsanti" (RF02 "pulsante apposito").
+        - I will count for each EP.
+        - PE-CASA-001: Input fields (Description, Amount, Date, Pagante, Category, Coinquilini, Division). Buttons (Save).
+        - PE-CASA-003: List, Filters, Chart.
+        - PE-CASA-005: List of balances.
+        - PE-CASA-006: Login form.
+        - Since RNF02 applies to the whole app, I count for each EP.
+        - `proprieta`: Sum of properties added/configured. WCAG AA implies ~15+ properties per screen?
+        - `elementi_ui`: Text box, Button, Label, Drop-down, etc.
+        - I need to estimate.
+        - Let's say "Media" (10-15 properties).
+        - `elementi_ui`: ["Text box", "Button", "Label", "Drop-down list"].
+        - Source: RNF02.
+
+7.  **2.2 Help Methods**:
+    - Rules: Help inside software (tool tip, contextual help, static pages, manual, FAQ, video).
+    - Evidence:
+        - RNF03: "Aiuto: icona '?' con spiegazione breve accanto a divisione e saldi; pagina con almeno 3 domande frequenti; tutto in italiano e inglese."
+        - Help Items:
+            1. Icon "?" (Tool tip/Contextual help) for "divisione" and "saldi".
+            2. Page with FAQs (at least 3).
+        - SCU: Help Object.
+        - Parameters: `help_object`, `screenshot`.
+        - Help Objects:
+            - Icon "?" for Division (PE-CASA-001).
+            - Icon "?" for Balances (PE-CASA-005).
+            - FAQ Page (Static).
+        - Manual: "Un help che spiega lo scopo generale di una schermata... è 1 help object". "Un help che spiega i singoli elementi... conta 1 help object per elemento spiegato".
+        - RNF03: "icona '?' con spiegazione breve accanto a divisione e saldi". This sounds like Tool Tips for specific elements ("divisione", "saldi").
+        - So: Help Object for "Divisione" field (PE-CASA-001). Help Object for "Saldi" (PE-CASA-005). Help Object for FAQ Page.
+        - Total Help Objects: 3.
+        - Screenshot: RNF03 doesn't mention screenshots. `screenshot`: false.
+        - Source: RNF03.
+
+8.  **2.3 Multiple Input Methods**:
+    - Rules: Same input (DET + logic) via multiple methods (screen, file, barcode, mobile).
+    - Evidence:
+        - Proposal: "Lo useremmo soprattutto dal telefono."
+        - Requirements: No mention of alternative input methods (file, barcode, etc.). Only "telefono" (screen).
+        - Decision: 2.3 is `presente: false`.
+
+9.  **2.4 Multiple Output Methods**:
+    - Rules: Same output via multiple methods (screen, PDF, CSV, Excel).
+    - Evidence:
+        - RNF04: "Visualizza statistiche spesa (RF04) e saldi (RF05) scaricabili in PDF e CSV, nella lingua dell'utente."
+        - Original: "stampare il riepilogo" (Proposal).
+        - Current: Screen (RF04/05) + PDF + CSV.
+        - Methods: Screen (Base), PDF, CSV.
+        - Additional methods: 2 (PDF, CSV).
+        - DETs: Data in Statistics and Balances.
+        - SCU: PE-CASA-003 (Statistiche), PE-CASA-005 (Saldi).
+        - Parameters: `DET`, `metodi_aggiuntivi`.
+        - For PE-CASA-003: DETs in RF04 (List, Total, Chart data).
+        - For PE-CASA-005: DETs in RF05 (Balances list).
+        - `metodi_aggiuntivi`: 2 (PDF, CSV).
+        - Source: RNF04, RF04, RF05.
+
+10. **3.1 Multiple Platforms**:
+    - Rules: Same functions on >1 platform (OS, Browser, Language).
+    - Evidence:
+        - RNF01: "Italiano o inglese secondo la lingua del browser". (Language support, not platform).
+        - Proposal: "Lo useremmo soprattutto dal telefono." (Implies mobile web).
+        - Requirement: "Applicazione web".
+        - No explicit requirement for multiple browsers or OS support mentioned as a non-functional requirement for compatibility (e.g. "works on Chrome, Firefox, Safari").
+        - RNF01 says "secondo la lingua del browser", implies browser detection, but not necessarily cross-browser compatibility requirement.
+        - However, "Applicazione web" usually implies browser support.
+        - But 3.1 requires "funzioni devono girare su più di una piattaforma".
+        - If it's a web app, it runs on browsers. Does it support multiple browsers?
+        - Proposal: "Lo useremmo soprattutto dal telefono."
+        - No explicit "works on Chrome, Firefox, Safari".
+        - I will not count 3.1 unless explicitly stated (e.g. "compatibile con Chrome e Safari").
+        - Decision: 3.1 is `presente: false`. (Web app default is browser, but 3.1 counts specific multi-platform requirement beyond the base web stack).
+        - Wait, "Piattaforme software: Stessa famiglia di software...". Web apps run on browsers.
+        - If the requirement is "Web Application", it implies it runs in a browser.
+        - Does it imply *multiple* browsers?
+        - Usually, standard web apps are counted on one platform (Web).
+        - Unless "Supporto Chrome, Firefox, Safari" is explicit.
+        - I will mark `presente: false` to be strict with "evidenza chiara nei documenti".
+
+11. **3.2 Database Technology**:
+    - Rules: Create/modify tables, columns, indexes, views, partitions, capacity, queries for non-functional reasons (performance, integrity).
+    - Evidence:
+        - RNF06: "password non è mai mostrata né conservata in chiaro." (Encryption at rest). This might imply DB changes (salt, hash).
+        - RNF05: "se il file non è valido, compare un avviso". (Validation logic, not DB).
+        - RNF05: "Coinquilini e categorie... modificando un file di impostazioni". (File based, not DB).
+        - RNF04: "scaricabili in PDF e CSV".
+        - Is there any explicit DB change for NFR?
+        - RNF06: Password encryption. This usually requires DB schema change (varchar length for hash).
+        - RNF01: Date/Currency format.
+        - No explicit "Index", "View", "Partition" mentioned.
+        - RNF06 implies security (NFR). "conservata in chiaro" -> "non in chiaro". This implies hashing.
+        - Does this count as 3.2? "Creare o modificare... per scopi non-funzionali". Encryption is non-functional (security).
+        - Modification: Change password field to store hash.
+        - This is a DB change.
+        - Parameters: `modifiche` (List of types).
+        - Type 1: Tables/Columns (Change column for hash).
+        - Type 6: Queries modified (Hashing logic).
+        - I will count Type 1 (Table/Column change for security).
+        - SCU: PE-CASA-006 (Login).
+        - Source: RNF06.
+
+12. **3.3 Batch Processes**:
+    - Rules: Batch job inside boundary, not crossing boundary.
+    - Evidence:
+        - No batch mentioned in Requirements or Proposal.
+        - Decision: 3.3 is `presente: false`.
+
+13. **4.1 Component Based Software**:
+    - Rules: Use components (encapsulated, independent, versioned) within app boundary.
+    - Evidence:
+        - No mention of components, libraries, or reuse in Requirements.
+        - Decision: 4.1 is `presente: false`.
+
+14. **4.2 Multiple Input / Output Interfaces**:
+    - Rules: Same data exchange with other systems via additional interfaces (same tech).
+    - Evidence:
+        - Boundary: "Fuori: coinquilini e lettore di schermo". (Users, not systems).
+        - No external systems mentioned for data exchange.
+        - Decision: 4.2 is `presente: false`.
+
+**Refining 1.1 (Validation)**:
+- PE-CASA-001: RF01.
+    - DETs: Description, Amount, Date, Pagante, Category, Coinquilini (participants), Percentages.
+    - Total DETs: 7 types.
+    - Levels: Amount range (1), Date (1), Percentages sum (1). Dependency: "percentuale per cinquilino e somma = 100". This is 1 level of nesting (check sum). Or 2 (check individual + check sum). Let's assume 2 levels for safety/complexity.
+    - Requirements: RF01.
+- PE-CASA-002: RF03.
+    - DETs: From, To, Amount.
+    - Levels: Amount > 0. 1 level.
+    - Requirements: RF03.
+- PE-CASA-006: RF06.
+    - DETs: Password.
+    - Levels: Attempts counter. 1 level.
+    - Requirements: RF06.
+- RNF05: Unique names, etc. This is validation logic too. But is it in an EP?
+    - RNF05 describes configuration. If there's no EP for configuration, I can't count it in 1.1 for an EP.
+    - I will stick to the provided EP list.
+
+**Refining 1.5 (Configuration)**:
+- PE-CASA-001: Uses Coinquilini (4 records, 1 attr), Categorie (7 records, 1 attr).
+- PE-CASA-002: Uses Coinquilini (4 records, 1 attr).
+- PE-CASA-003: Uses Categorie (7 records, 1 attr).
+- PE-CASA-005: Uses Coinquilini (4 records, 1 attr).
+- Source: RNF05, P1 (4 coinquilini).
+- `record`: 4 (Coinquilini), 7 (Categorie).
+- `attributi`: 1 (Nome).
+- Complexity: Low (1-10 records).
+- I need to create separate elements for each File Logico per SCU if applicable, or one element per SCU if the manual allows grouping.
+- Manual 1.5: "SCU: processo elementare che usa i dati configurati, una per file logico".
+- This means for PE-CASA-001, I should have 2 elements (one for Coinquilini, one for Categorie).
+- Wait, the instruction says: "Un elemento per SCU; più elementi nella stessa sotto-categoria solo quando il catalogo li separa (1.4 per attraversamento, 3.1 per categoria o famiglia, 4.2 per direzione)."
+- For 1.5, the Catalog says "una per file logico". This implies multiple elements per SCU.
+- So I will list them separately.
+- SCU: "PE-CASA-001 / Coinquilini".
+- SCU: "PE-CASA-001 / Categorie".
+- SCU: "PE-CASA-002 / Coinquilini".
+- SCU: "PE-CASA-003 / Categorie".
+- SCU: "PE-CASA-005 / Coinquilini".
+- Parameters: `record`, `attributi`.
+- `record`: 4, 7.
+- `attributi`: 1.
+- `stimati`: [] (Values are known/estimable).
+- `evidenza`: "Coinquilini... 4" (P1), "Categorie... 7" (R).
+- `fonte`: "P1", "R".
+
+**Refining 2.1 (UI)**:
+- RNF02: Accessibility.
+- SCU: Each EP.
+- Parameters: `proprieta`, `elementi_ui`.
+- `proprieta`: WCAG 2.1 AA implies many properties. Let's say 15 (High/Medium border).
+- `elementi_ui`: ["Text box", "Button", "Label", "Drop-down list"].
+- `stimati`: ["proprieta"] (Exact number not in docs, estimated).
+- `evidenza`: "Accessibilità WCAG 2.1 AA".
+- `fonte`: "RNF02".
+- I will create one element per EP.
+- SCU: "PE-CASA-001", "PE-CASA-002", "PE-CASA-003", "PE-CASA-005", "PE-CASA-006".
+- Wait, PE-CASA-002 (Rimborso) is not explicitly mentioned in UI requirements, but it uses the same app. RNF02 applies to the app.
+- I will count for all 5 EPs.
+
+**Refining 2.2 (Help)**:
+- RNF03: Icon "?" for Division and Balances. FAQ Page.
+- Help Objects:
+    1. Icon "?" for Division (PE-CASA-001).
+    2. Icon "?" for Balances (PE-CASA-005).
+    3. FAQ Page.
+- SCU: Help Object.
+- Parameters: `help_object`, `screenshot`.
+- `help_object`: "Icon Divisione", "Icon Saldi", "Pagina FAQ".
+- `screenshot`: false.
+- Source: RNF03.
+- I will list these 3 elements in 2.2.
+
+**Refining 1.3 (Formatting)**:
+- RNF01: Language/Format.
+- SCU: PE-CASA-001, PE-CASA-003, PE-CASA-005, PE-CASA-006.
+- Parameters: `trasformazione` (Bassa), `DET`.
+- `DET`: Date, Amount. (2 DETs).
+- `stimati`: [] (Known).
+- Source: RNF01.
+
+**Refining 3.2 (DB)**:
+- RNF06: Password encryption.
+- SCU: PE-CASA-006.
+- Parameters: `modifiche` (List of types).
+- Type 1 (Table/Column).
+- `DET`: Password (1).
+- `FTR`: Login (1).
+- `stimati`: [] (Known).
+- Source: RNF06.
+
+**Refining 2.4 (Output)**:
+- RNF04: PDF, CSV.
+- SCU: PE-CASA-003, PE-CASA-005.
+- Parameters: `DET`, `metodi_aggiuntivi`.
+- `metodi_aggiuntivi`: 2 (PDF, CSV).
+- `DET`: Statistics data (PE-CASA-003), Balances data (PE-CASA-005).
+- I need to estimate DET count for Statistics and Balances.
+- RF04: List of expenses, Filter, Total, Chart.
+- DETs: Description, Amount, Date, Category. (4 DETs).
+- RF05: Balances (Name, Amount). (2 DETs).
+- `stimati`: [] (Reasonable estimate from RF).
+- Source: RNF04, RF04, RF05.
+
+**Refining 1.4 (Partitions)**:
+- "non ancora definite".
+- `presente`: false.
+
+**Refining 3.1 (Platforms)**:
+- No explicit multi-platform.
+- `presente`: false.
+
+**Refining 1.2 (Logic)**:
+- No complex algorithm >38 DET or >4 nesting.
+- `presente`: false.
+
+**Refining 4.1, 4.2, 3.3**:
+- `presente`: false.
+
+**JSON Structure**:
+- 14 Sub-categories.
+- `codice`, `presente`, `elementi`.
+- `elementi`: Array of objects.
+- `scu`: String.
+- `requisiti`: Array of strings.
+- `parametri`: Object.
+- `stimati`: Array of strings.
+- `fonte`: String.
+- `evidenza`: String.
+
+**Checklist for 1.5**:
+- Manual: "SCU: processo elementare che usa i dati configurati, una per file logico".
+- Instruction: "Un elemento per SCU; più elementi nella stessa sotto-categoria solo quando il catalogo li separa".
+- So for 1.5, I can have multiple elements for the same SCU (PE-CASA-001) if they map to different files.
+- I will create separate elements for Coinquilini and Categorie for each EP.
+- SCU format: "PE-CASA-001 / Coinquilini".
+
+**Checklist for 2.2**:
+- SCU: Help Object.
+- Manual: "Un elemento per ogni Help Item".
+- So I will list 3 elements.
+
+**Checklist for 2.1**:
+- SCU: Screen/EP.
+- Manual: "SCU: Insieme di schermate, come definite dal processo elementare."
+- So one element per EP.
+
+**Checklist for 1.1**:
+- SCU: Process Element.
+- One element per EP.
+
+**Checklist for 1.3**:
+- SCU: Process Element.
+- One element per EP.
+
+**Checklist for 2.4**:
+- SCU: Process Element.
+- One element per EP.
+
+**Checklist for 3.2**:
+- SCU: Process Element.
+- One element per EP.
+
+**Estimates**:
+- 1.5 `record`: Coinquilini (4), Categorie (7).
+- 2.1 `proprieta`: WCAG AA. Estimate 15.
+- 2.4 `DET`: Statistics (4), Balances (2).
+- 1.1 `DET`: PE-CASA-001 (7), PE-CASA-002 (3), PE-CASA-006 (1).
+- 1.1 `livelli_annidamento`: PE-CASA-001 (2), PE-CASA-002 (1), PE-CASA-006 (1).
+- 1.3 `DET`: 2 (Date, Amount).
+
+**Final Review of Constraints**:
+- JSON only.
+- 14 sub-categories.
+- Order as requested.
+- `stimati`: If value is estimated, include key.
+- `fonte`: Document + Section.
+- `evidenza`: Max 25 words.
+- `presente`: true only if `elementi` not empty.
+
+**Drafting JSON**:
+- 1.1: PE-CASA-001, PE-CASA-002, PE-CASA-006.
+- 1.2: None.
+- 1.3: PE-CASA-001, PE-CASA-003, PE-CASA-005, PE-CASA-006.
+- 1.4: None.
+- 1.5: PE-CASA-001 (Coinquilini, Categorie), PE-CASA-002 (Coinquilini), PE-CASA-003 (Categorie), PE-CASA-005 (Coinquilini).
+- 2.1: PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005, PE-CASA-006.
+- 2.2: Icon Divisione, Icon Saldi, FAQ.
+- 2.3: None.
+- 2.4: PE-CASA-003, PE-CASA-005.
+- 3.1: None.
+- 3.2: PE-CASA-006.
+- 3.3: None.
+- 4.1: None.
+- 4.2: None.
+
+Wait, for 1.5, `record` and `attributi`.
+RNF05: "Coinquilini (nome... unico) e categorie (nome... unici; 'Altro' sempre presente)".
+Attributes: Nome.
+Records: Coinquilini (4), Categorie (7).
+Complexity: Low (1-10).
+Formula: 6 * #attributi.
+So `record` = 4 or 7. `attributi` = 1.
+I will use `record` = 4 for Coinquilini, 7 for Categorie.
+
+For 2.1, `proprieta`. WCAG AA.
+I will estimate 15. `stimati`: ["proprieta"].
+
+For 2.4, `DET`.
+PE-CASA-003: RF04 (Description, Amount, Date, Category). 4 DETs.
+PE-CASA-005: RF05 (Name, Amount). 2 DETs.
+`metodi_aggiuntivi`: 2.
+
+For 1.1, `livelli_annidamento`.
+PE-CASA-001: RF01 (Amount, Date, Percentages). 2 levels (Dependency).
+PE-CASA-002: RF03 (Amount). 1 level.
+PE-CASA-006: RF06 (Attempts). 1 level.
+
+For 3.2, `modifiche`.
+RNF06 (Password). Type 1 (Table/Column).
+`FTR`: Login.
+`DET`: Password.
+
+Let's assemble the JSON.

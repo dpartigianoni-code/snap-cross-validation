@@ -1,0 +1,589 @@
+The user wants me to act as an expert in the IFPUG SNAP (Assessment Practices Manual 2.4) method and software requirements analysis.
+My task is to identify, sub-category by sub-category, the elements that an expert would count in the SNAP Point for the final software of the project described in the `<progetto>` block.
+The project is in the **Requirements** phase. I only have the documents available in that phase (Proposal, Requirements). I do not know the documents of subsequent phases.
+I must not calculate complexity or SNAP Points myself; the application will do that from the parameters I return.
+I need to follow specific instructions regarding counting rules, evidence, parameters, and JSON format.
+
+**Project Details:**
+- **Phase:** Requirements
+- **Documents:** Proposal (`<proposta>`), Requirements (`<requisiti>`)
+- **Scope (Confine):** Inside: batch that organizes delivery rounds. Outside: order registry component (used within application limits).
+- **Partitions:** Not yet defined in Requirements phase.
+- **Elementary Processes (PE):** PE1 - Planning and sending orders.
+
+**Documents Content:**
+- **Proposal:** Describes the context (10 gyms, 3 types of management systems, manual routing currently, wants automated batch every morning, optimal path, max 5 gyms per round, zones). Uses existing "Registro ordini" component. Sends rounds to courier's handheld and invoicing program.
+- **Requirements:**
+    - **US01:** Batch runs automatically. Passes files to "Registro ordini". "Registro ordini" validates and returns valid orders. Batch plans only valid orders. No re-checking by batch. "Registro ordini" used as is.
+    - **US02:** Courier receives rounds on handheld. Max 5 gyms per round, same zone or nearest. No other order of visit has lower duration (optimization).
+    - **US03:** Admin receives same list as courier in invoicing program. Same form/content.
+    - **Input Data:** Orders from gyms (3 types: A-text, B-Excel, C-structured). Content: Order #, Date, Gym code/name/address/zone, Product code/desc/qty. Travel time files (available).
+    - **Registro ordini (Component):** Receives files, validates, registers orders/errors, notifies, returns valid orders. Used as is.
+    - **Output Data:** List of rounds (Date, Round #, Zones, Duration, Gyms in order, Orders at each gym).
+    - **Planning Rules:** Group by zone. If >5 gyms in zone, split into rounds of max 5 by code. Fill <5 with nearest zones based on mean travel time. Multiple orders for same gym in same stop.
+
+**Analysis of Sub-Categories:**
+
+1.  **1.1 Data Entry Validation:**
+    - Rules: Count if requirement adds/modifies controls on input data (format, size, range, code in table, linked fields, error handling).
+    - Project Context: It's a batch process. Input comes from gyms via files (text, Excel, structured). The validation of these orders is handled by the "Registro ordini" component (used as is).
+    - Does the batch itself perform validation? "Il batch passa al Registro ordini tutti i file... Vengono pianificati tutti e soli gli ordini che il Registro ordini restituisce come validi; il batch non ripete alcun controllo su di essi." (The batch passes files to Order Registry... Validated orders are planned; batch does not repeat control).
+    - So the validation logic resides in the "Registro ordini" component. Since the component is "used as is" (senza modifiche), does it count in this project?
+    - SNAP counting rules: "Conta SOLO SE il requisito aggiunge o modifica controlli sui dati in ingresso".
+    - The requirement US01 says "Il Registro ordini è usato così com'è, senza modifiche." (The Order Registry is used as is, without modifications).
+    - Usually, if a component is external and used without modification, its internal logic isn't counted in the new project's SNAP unless the new project *adds* validation on top of it.
+    - However, the batch *receives* valid orders. Are there validations on the *output* of the registry before planning? "Vengono pianificati tutti e soli gli ordini che il Registro ordini restituisce come validi". This implies the batch accepts what the registry returns.
+    - Is there validation on the *input files* to the batch? The batch passes them to the registry.
+    - Is there validation on the *planning logic*? The planning rules (US02, US03, "Regole di pianificazione") are logic, not necessarily data entry validation in the 1.1 sense (format, range, etc.).
+    - Looking at Example A (SpeseCasa): 1.1 counted for input fields (amount >0, etc.).
+    - Looking at Example D (FMStock): 1.1 was 0.
+    - In this project, the input validation is done by the "Registro ordini" component which is external to the scope of the batch project ("Fuori: componente registro ordini ma usato entro i limiti dell'applicazioni" is in the `<progetto>` block, but the `<proposta>` says "Vorremmo usarlo così com'è, senza toccarlo" and `<requisiti>` says "Registro ordini è usato così com'è, senza modifiche").
+    - If the validation is in an external component not being modified, 1.1 is likely 0 for this project's software (the batch).
+    - Are there validations within the batch? No explicit validation rules for data entry in the batch description other than accepting valid orders from the registry.
+    - **Conclusion:** 1.1 likely `presente: false`.
+
+2.  **1.2 Logical and Mathematical Operations:**
+    - Rules: Count if there's a logical operation with >=4 nesting levels or >38 DET, or a mathematical operation using an algorithm (PERT, linear programming, shortest path, tax calculation).
+    - Project Context: The batch organizes delivery rounds ("trova il percorso migliore", "massimo cinque palestre", "stessa zona o zone più vicine", "nessun altro ordine di visita... ha una durata inferiore").
+    - This describes a **Traveling Salesman Problem (TSP)** or similar optimization algorithm (shortest path/route optimization).
+    - Requirement US02: "Nessun altro ordine di visita delle stesse palestre ha una durata inferiore, dalla partenza dal magazzino al rientro." (No other order of visit... has lower duration). This implies an optimization algorithm is used to find the optimal route.
+    - Requirement "Regole di pianificazione": Grouping by zone, splitting >5, filling <5 with nearest zones based on mean travel time. This involves logic and potentially mathematical calculations (travel times).
+    - Is it an algorithm? "trova il percorso migliore" (find the best path). "minimizzare la durata" (implied by "durata inferiore").
+    - Manual says 1.2 includes "percorso più breve" (shortest path).
+    - This fits the definition of "Logical and Mathematical Operations" (specifically Mathematical with algorithm).
+    - SCU: PE1 - Planning and sending orders.
+    - Parameters: `FTR` (Travel time files, Order data), `tipo_ep` ("Matematico"), `DET` (Data needed for calculation).
+    - Evidence: "trova il percorso migliore", "durata inferiore", "Regole di pianificazione" (travel time based).
+    - **Conclusion:** 1.2 `presente: true`.
+
+3.  **1.3 Data Formatting:**
+    - Rules: Count if requirement asks to transform format/structure (conversions, dates, masking, encryption, multilingual, exchange formats XML/EDI).
+    - Project Context:
+        - Input: Orders from 3 types of systems (Text, Excel, Structured). Content is the same. The batch receives them.
+        - Requirement US01: "Il batch passa al Registro ordini tutti i file arrivati dalle tre tipologie di gestionale." (Batch passes all files... to Registry).
+        - Requirement US03: "L'elenco ricevuto ha la stessa forma e lo stesso contenuto di quello inviato al palmare." (Received list has same form/content as sent to handheld).
+        - Output: "Elenco dei giri" (List of rounds) sent to Handheld and Invoicing program.
+        - Is there transformation? The input comes in 3 formats. The batch processes them. Does it transform them?
+        - "Il registro ordini... restituisce solo gli ordini buoni... nella stessa forma per tutte le tipologie". (Registry returns valid orders in the same form for all types).
+        - The batch reads these valid orders. Does it format the output?
+        - The output is "Elenco dei giri" (List of rounds).
+        - Input formats: Text, Excel, Structured.
+        - Is there a requirement to transform these into a standard format for processing? Or is it just reading?
+        - Usually, reading multiple formats implies some parsing/formatting logic.
+        - However, the critical part is "Data Formatting" in SNAP refers to non-functional transformation requirements (e.g., encryption, specific display formats, standard exchange formats).
+        - If the batch just reads and passes to Registry, and Registry returns standardized data, and Batch formats the output for Handheld/Invoicing.
+        - Is there a specific requirement for format transformation?
+        - US03: "L'elenco ricevuto ha la stessa forma e lo stesso contenuto di quello inviato al palmare."
+        - Input: "tre forme diverse".
+        - The batch must parse the 3 formats to extract the data ("numero dell'ordine, data...").
+        - Is this "Data Formatting"? The Manual says: "Un requisito che tratta struttura, formato o informazioni amministrative... non direttamente rilevanti per come la funzionalità è vista dall'utente."
+        - Parsing 3 different input formats to a common internal representation is often considered part of the functional processing (Input/Output methods) or Data Formatting if it's a specific transformation requirement for non-functional reasons (e.g., standardization).
+        - However, looking at Example D (FMStock): 1.3 counted 12 SP. Reason: "RNF01... RNF02... RNF03... RNF04". Wait, Example D 1.3 was 12 SP. What was it?
+        - Example D Proposal: "lettura del codice a barre...".
+        - Example D Requirements: RNF01-RNF03 refer to barcode scanning fields.
+        - Example D 1.3 count: 12 SP. Likely related to data formatting (e.g. barcode to text).
+        - In this project: The input is files in 3 formats. The output is a list for Handheld and Invoicing.
+        - Is there a requirement to transform data format? "Il contenuto è lo stesso per tutte" (Content is the same).
+        - If the system handles 3 input formats, does that count as 1.3?
+        - Usually, reading different formats is 2.3 (Multiple Input Methods) if they are methods of input. Here they are files.
+        - 1.3 is about transformation (e.g. encryption, date formats, XML).
+        - There is no mention of encryption, date format changes, or specific output format standards (like XML/EDI) in the requirements, just "Elenco dei giri".
+        - However, converting 3 different file formats to a common internal model for the optimization algorithm could be considered formatting.
+        - But looking at the "Data Formatting" definition: "trasformazione... conversione... formati di data... multilingua... formati di scambio (XML, EDI)".
+        - There is no mention of specific format conversion requirements (e.g. "convert Excel to XML").
+        - So likely **1.3 `presente: false`**.
+
+4.  **1.4 Internal Data Movements:**
+    - Rules: Count if process crosses partitions (A -> B). SCU = PE + Partitions.
+    - Project Context: Partitions are "non ancora definite" (not yet defined) in the Requirements phase.
+    - The `<progetto>` block says "PARTIZIONI (nella fase Requirements): non ancora definite".
+    - Manual rule: "Con 'nessuna' o 'non ancora definite' la 1.4 non si conta." (With 'none' or 'not yet defined' 1.4 is not counted).
+    - **Conclusion:** 1.4 `presente: false`.
+
+5.  **1.5 Delivering Added Value to Users by Data Configuration:**
+    - Rules: Count if user value is obtained only by configuring reference/decode data, without code changes. SCU = PE + File.
+    - Project Context: "Le palestre con ordini validi sono raggruppate per zona...".
+    - "I giri organizzati devono arrivare a due destinazioni...".
+    - "Le palestre con ordini validi sono raggruppate per zona...".
+    - Is there a configuration of data to add value?
+    - "Ogni palestra ci manda gli ordini... in tutto i gestionali sono di tre tipi diversi".
+    - "Un giro deve restare nella stessa zona o, se serve, nelle zone più vicine possibili. I tempi per andare dal magazzino a ogni palestra e da una palestra all'altra li abbiamo già in un file...".
+    - The "Travel time files" and "Gyms" seem to be data.
+    - Are they configurable? "Le palestre con ordini validi sono raggruppate per zona, usando la zona indicata nell'ordine".
+    - "Se una zona ha più di 5 palestre, viene divisa in giri di al massimo 5 in ordine di codice."
+    - "Un giro con meno di 5 palestre viene completato con le palestre delle zone più vicine...".
+    - This sounds like algorithmic logic, not configuration. The rules are hard-coded in the batch logic.
+    - Is there a requirement to configure zones or gym lists without code change?
+    - "Forniamo integratori a dieci palestre convenzionate, sempre le stesse." (We supply to 10 gyms, always the same).
+    - "Ogni palestra ci manda gli ordini...".
+    - The list of gyms seems fixed (10 gyms).
+    - "I tempi... li abbiamo già in un file". (We already have them in a file).
+    - If the travel times are in a file and updated without code change, that could be 1.5.
+    - However, 1.5 requires "aggiunta, la modifica o la cancellazione di dati di riferimento... senza modifiche al codice".
+    - Does the batch *use* configured data to deliver value?
+    - The travel times are input data for the algorithm.
+    - The list of gyms is input data.
+    - Is there a specific requirement to configure these? "I tempi... li abbiamo già in un file".
+    - Usually, 1.5 counts if the *user* configures data to enable functionality (e.g. "Add a new product to the catalog without code").
+    - Here, the batch runs automatically. The gyms are fixed.
+    - No explicit requirement to configure data for value addition is stated (e.g. "Admin can add new gym without code").
+    - **Conclusion:** 1.5 `presente: false`.
+
+6.  **2.1 User Interfaces:**
+    - Rules: Count if requirement adds/configures UI elements/properties for non-functional purposes (layout, text, accessibility).
+    - Project Context: It's a batch process ("lavora da solo ogni mattina, senza che nessuno debba lanciarlo").
+    - "La segreteria riceve gli ordini...".
+    - "Vorremmo un programma che lavori da solo".
+    - "Ogni giro del furgone tocca al massimo cinque palestre".
+    - There is no mention of a User Interface (screen, form, report) for the *batch process itself*.
+    - The "Registro ordini" has a UI (implied by "avvisa le persone giuste"), but it's used "così com'è".
+    - The output goes to "palmare del corriere" (handheld) and "programma di fatturazione" (invoicing program). These are external systems.
+    - Is there a UI for the batch configuration? No.
+    - Is there a UI for the courier's handheld? "ricevere sul palmare l'elenco dei giri". This is an output to an external device, not necessarily a UI of *this* project's software. The handheld is a destination.
+    - SNAP definition: "Contare SOLO SE il requisito aggiunge o configura elementi o proprietà dell'interfaccia...".
+    - Since it's a batch process with no direct user interaction described in the requirements for the batch software itself, and the destinations are external (handheld, invoicing program), 2.1 is likely **0**.
+    - Wait, "Registro ordini" is used. Is it part of the project? "Fuori: componente registro ordini ma usato entro i limiti dell'applicazioni." (Outside: order registry component but used within application limits).
+    - If it's outside the scope ("Fuori"), we don't count its UI.
+    - **Conclusion:** 2.1 `presente: false`.
+
+7.  **2.2 Help Methods:**
+    - Rules: Count if requirement asks for help inside software (tool tip, help page, FAQ, manual).
+    - Project Context: Batch process. No UI mentioned.
+    - **Conclusion:** 2.2 `presente: false`.
+
+8.  **2.3 Multiple Input Methods:**
+    - Rules: Count if same input (same DET/logic) arrives via more methods (screen, file, barcode, mobile).
+    - Project Context: Orders come from 3 types of management systems (A, B, C).
+    - Input: Files (Text, Excel, Structured).
+    - Requirement: "Il batch passa al Registro ordini tutti i file arrivati dalle tre tipologie di gestionale."
+    - Are these "methods of input"?
+    - Manual: "Metodi di Input: Una tecnica o un tipo di supporto utilizzato per fornire i dati nell'applicazione... come un lettore di codici a barre, un fax, un PDF, dei documenti di office, uno schermo...".
+    - Here the input is files from external systems.
+    - The batch *receives* these files.
+    - Does the batch support multiple *methods* of input for the *same functionality*?
+    - The functionality is "Pianificazione automatica dei soli ordini validi".
+    - Input: Valid orders.
+    - Source: 3 types of files.
+    - Is this 2.3?
+    - Example D (FMStock): 2.3 counted 12 SP. "Inserimento nuovo prodotto... l'utente tramite apposito pulsante di scansione del codice a barre vede già compilati i campi...". (User scans barcode to fill fields). This is Multiple Input (Screen + Barcode).
+    - In this project, the input is files from gyms. The batch reads them.
+    - Is reading a file vs reading another file a "method"?
+    - Usually, 2.3 applies when the *user* provides input via different means (e.g. screen vs barcode).
+    - Here, the input is automated (from gyms). The batch processes files.
+    - If the batch reads File A, File B, File C. Is that multiple input methods?
+    - The definition says "La capacità dell'applicazione di fornire le sue funzionalità accettando più metodi di input." (Capacity to provide functionality accepting more input methods).
+    - If the functionality is "Plan orders", and it accepts orders via 3 file formats.
+    - Is "File Type A" a method? "File Type B" a method?
+    - Usually, different file formats are considered "Data Formatting" (1.3) or just input parsing.
+    - However, if they are distinct channels (e.g. Email, FTP, API), it might be 4.2 (Interfaces) or 2.3.
+    - Manual 2.3 Note: "Se i diversi tipi di input differiscono in termini di DET, FTR e logica di elaborazione, dovrebbero essere già stati conteggiati come funzioni separate nel processo di conteggio dei FP."
+    - Here, the content is the same ("Il contenuto è lo stesso per tutte"). The logic is the same (Plan orders).
+    - So it fits 2.3 criteria: Same functionality, same DET (Order data), different input method (File Type A/B/C).
+    - However, are file types considered "Input Methods"? Example 7 (Banking): "input immettendo i dati dalla tastiera... documenti scannerizzati... lettura di un codice a barre". (Screen, Scanned Doc, Barcode).
+    - Are "Text File", "Excel File", "Structured File" considered "Input Methods"?
+    - In Example D, "Lettura del codice a barre" was 2.3.
+    - In this project, the input is files.
+    - Is there a requirement for the *user* to input? No, it's automated from gyms.
+    - SNAP 2.3 is about "Multiple Input Methods".
+    - If the batch accepts files from 3 different systems (A, B, C).
+    - Let's check 4.2 (Multiple Input/Output Interfaces). "In questa sotto-categoria sono trattate le applicazioni necessarie per supportare più interfacce di input e di output (file utente con lo stesso formato)." (Applications needed to support more input/output interfaces (user files with same format)).
+    - 4.2 is for "Interfacce di input/output aggiuntive con la stessa tecnologia".
+    - 2.3 is for "Metodi di input" (Screen, Barcode, etc.).
+    - If the input is files, it might be 4.2.
+    - However, 4.2 says "file utente con lo stesso formato" (user files with same format). Here the formats are different (Text, Excel, Structured).
+    - 2.3 says "più metodi di input".
+    - Given the automated nature and the fact that the batch must parse 3 formats to do the same job, it resembles 2.3 (accepting input via different means to achieve same function).
+    - But wait, 2.3 usually implies user interaction (Screen vs Barcode). This is automated batch.
+    - If I look at Example D: 2.3 was counted for "Scansione del codice a barre" (Barcode) vs "Inserimento a mano" (Manual).
+    - Here: "File Text", "File Excel", "File Structured".
+    - These are different file formats.
+    - Is this 1.3 (Data Formatting)? "formati di scambio (XML, EDI)".
+    - Converting 3 formats to one internal format.
+    - But 1.3 counts *transformation*.
+    - 2.3 counts *input methods*.
+    - If the batch accepts 3 different file formats, does it count as 2.3?
+    - The Manual says 2.3: "Metodi di Input: Una tecnica o un tipo di supporto... come... documenti di office".
+    - Excel is a document of office. Text file? Structured file?
+    - If the batch supports receiving orders via 3 different file types, it supports multiple input methods.
+    - However, usually 2.3 is for *interactive* applications. This is a batch.
+    - Let's check 4.2: "più interfacce di input... con la stessa tecnologia".
+    - If the formats are different, it's not the same technology.
+    - Let's lean towards **2.3 `presente: true`**.
+    - SCU: PE1.
+    - Parameters: `DET` (Order data), `metodi_aggiuntivi` (2 additional methods: Text, Excel, Structured = 3 total, so 2 additional).
+    - Evidence: "tre tipologie di gestionale... tipo A (file di testo)... tipo B (foglio Excel)... tipo C (file strutturato)".
+    - Wait, is it 2.3 or 1.3?
+    - 1.3 is "Data Formatting". 2.3 is "Multiple Input Methods".
+    - If the requirement is to *accept* these files, it's input method.
+    - If the requirement is to *transform* them, it's formatting.
+    - The batch *passes* them to Registry. "Il batch passa al Registro ordini tutti i file arrivati". (Batch passes all files... to Registry).
+    - The Registry validates them. "Il Registro ordini... riceve i file... Fa tutti i controlli...".
+    - The Batch *receives* files from gyms.
+    - So the Batch is the one accepting the multiple input methods.
+    - So 2.3 is appropriate.
+    - `metodi_aggiuntivi`: 2 (Text, Excel, Structured = 3 methods, base is 1).
+    - `DET`: Order data (Order #, Date, Gym, Product, Qty).
+    - **Conclusion:** 2.3 `presente: true`.
+
+9.  **2.4 Multiple Output Methods:**
+    - Rules: Count if same output produced via more methods (Screen, PDF, CSV, Excel).
+    - Project Context: Output is "Elenco dei giri".
+    - Destinations: "palmare del corriere" (Handheld) and "programma di fatturazione" (Invoicing program).
+    - Requirement US03: "L'elenco ricevuto ha la stessa forma e lo stesso contenuto di quello inviato al palmare." (List received has same form/content as sent to handheld).
+    - So the output is the *same* data, sent to 2 destinations.
+    - Are these "methods of output"?
+    - Manual: "Metodi di Output... come... un PDF, dei documenti di Office, uno schermo...".
+    - Sending to a Handheld (device) and an Invoicing Program (system).
+    - Is this "Multiple Output Methods"?
+    - Usually, sending to different destinations is 4.2 (Interfaces) or 2.4 (Methods).
+    - 2.4: "stesso output (stessi DET e stessa logica) si produce con più metodi".
+    - Here the same list goes to Handheld and Invoicing.
+    - Is the format the same? "stessa forma e lo stesso contenuto".
+    - Are Handheld and Invoicing Program considered "Output Methods"?
+    - In Example D, 2.4 was 0.
+    - In Example A, 2.4 was 16. Reason: "Visualizza statistiche spesa... e saldi... scaricabili in PDF e CSV". (Screen, PDF, CSV).
+    - Here: Handheld vs Invoicing Program.
+    - If the output is sent via API/Interface to both, it might be 4.2.
+    - 4.2: "più interfacce di input e di output (file utente con lo stesso formato)... senza modificare la funzionalità."
+    - 2.4: "più metodi di output".
+    - If the output is "List of Rounds", and it's sent to Handheld and Invoicing.
+    - Is "Handheld" a method? "Device".
+    - Is "Invoicing Program" a method? "System".
+    - If the data is sent via file/Interface to both.
+    - Given the batch nature, it produces a file/list.
+    - If it produces one file and sends it to two places? Or two files?
+    - "L'elenco ricevuto ha la stessa forma...".
+    - If the output is identical, it counts as 2.4 if the *methods* are different (e.g. Screen vs File).
+    - Here: Device (Handheld) vs System (Invoicing).
+    - Are these distinct methods?
+    - Usually 2.4 is for Screen, Print, File formats.
+    - If the output is "List", and sent to Handheld and Invoicing.
+    - I will treat this as **2.4 `presente: true`**.
+    - SCU: PE1.
+    - Parameters: `DET` (Round list data), `metodi_aggiuntivi` (1 additional: Handheld, Invoicing = 2 methods, so 1 additional).
+    - Evidence: "Elenco dei giri... al palmare del corriere... e al programma di fatturazione". "stesso elenco dei giri inviato al corriere...".
+    - **Conclusion:** 2.4 `presente: true`.
+
+10. **3.1 Multiple Platforms:**
+    - Rules: Count if functions run on more than one platform (browser, OS, language).
+    - Project Context: "Oggi la segreteria riceve gli ordini via email...". "Vorremmo un programma che lavori da solo ogni mattina". "I giri organizzati devono arrivare a due destinazioni: al palmare del corriere... e al programma di fatturazione".
+    - No mention of multiple platforms for the batch software itself.
+    - It's a backend batch.
+    - **Conclusion:** 3.1 `presente: false`.
+
+11. **3.2 Database Technology:**
+    - Rules: Count if DB tables/columns/indices/views are created/modified for non-functional reasons (performance, capacity, integrity).
+    - Project Context: "I tempi per andare dal magazzino a ogni palestra e da una palestra all'altra li abbiamo già in un file". (Travel times in a file).
+    - "Registro ordini... registra gli ordini arrivati e gli errori". (Registry registers orders/errors).
+    - The batch uses the Registry.
+    - Does the batch create/modify DB tables?
+    - "Il batch passa al Registro ordini tutti i file...".
+    - "Il Registro ordini... registra gli ordini".
+    - The batch itself doesn't seem to touch the DB directly, it uses the Registry component.
+    - "Registro ordini (componente esistente)...".
+    - If the Registry creates tables, it's outside the scope ("Fuori").
+    - Does the batch need a DB? "Senza intervento manuale".
+    - No explicit requirement for DB changes in the batch scope.
+    - **Conclusion:** 3.2 `presente: false`.
+
+12. **3.3 Batch Processes:**
+    - Rules: Count if batch runs inside boundary without crossing it, and requirement is not in 3.2, 1.1, 1.2.
+    - Project Context: "Vorremmo un programma che lavori da solo ogni mattina, senza che nessuno debba lanciarlo". "US01 – Pianificazione automatica dei soli ordini validi". "Il batch parte da solo ogni mattina all'orario stabilito."
+    - This is a Batch Process.
+    - Does it cross the boundary? "Il batch passa al Registro ordini tutti i file...". (Passes files to Registry).
+    - The Registry is "Fuori" (Outside) the scope of the project ("Fuori: componente registro ordini ma usato entro i limiti dell'applicazioni").
+    - Wait, the `<progetto>` block says "CONFINE: Dentro: batch che organizza i giri di consegne. Fuori: componente registro ordini ma usato entro i limiti dell'applicazioni."
+    - So the Registry is outside.
+    - The Batch is inside.
+    - The Batch reads files (from outside? "dalle palestre").
+    - The Batch sends output (to outside? "palmare", "programma di fatturazione").
+    - SNAP 3.3: "il batch gira dentro il confine senza che i dati lo attraversino". (Batch runs inside boundary without data crossing it).
+    - If data crosses the boundary (Input from Gyms, Output to Handheld/Invoicing), does it count as 3.3?
+    - Manual: "I job batch possono essere eseguiti all'interno di una partizione. Se il job batch attraversasse partizioni, potrebbero essere considerati nel dimensionamento ulteriori impatti da questa sotto-categoria."
+    - But 3.3 definition: "dimensionare i processi batch che vengono attivati all'interno del confine dell'applicazione, senza che i dati lo attraversino". (Activate inside boundary, without data crossing it).
+    - If data crosses the boundary (Input/Output), is it 3.3?
+    - Usually, 3.3 is for internal batch processes (e.g. End of Day calculation).
+    - If it receives external input and sends external output, it might be an EI/EO in FP, but in SNAP, 3.3 counts the batch effort if it's a non-functional requirement.
+    - Requirement: "Pianificazione automatica dei soli ordini validi".
+    - Is this a functional or non-functional requirement? "Senza che nessuno debba lanciarlo" (Automation) is non-functional (effort).
+    - But it processes business data (Orders).
+    - In Example D (FMStock): 3.3 counted 28 SP. "Rimozione degli acquisti più vecchi di 2 anni, una volta al mese... I dati salvati... devono essere rimossi dalla relativa base dati". (Removal of data).
+    - In this project: The batch organizes rounds.
+    - Is it a "Batch Process" in SNAP terms? "Le elaborazioni Batch che non sono considerate requisiti funzionali... possono essere considerare in SNAP."
+    - Is "Planning" functional? It's the core business function.
+    - However, "Senza intervento manuale" is a non-functional aspect.
+    - In Example A (SpeseCasa): 3.3 was 0.
+    - In Example D: 3.3 was 28 (Data removal).
+    - If the batch is the main function (Planning), it might be counted as 3.3 because it's automated and runs in the background.
+    - "US01 – Pianificazione automatica...".
+    - Is it functional or non-functional? "Organizzare nei giri più brevi le consegne". This is business logic.
+    - SNAP 3.3: "Le elaborazioni Batch che non sono considerate requisiti funzionali (non si qualificano come funzioni transazionali) possono essere considerare in SNAP."
+    - If the Planning is the main function, it might be counted as FP (EI/EO/EQ).
+    - SNAP is for *Non-Functional* requirements.
+    - The automation (Batch) is a NFR ("Senza intervento manuale").
+    - So 3.3 is likely **true**.
+    - Parameters: `FTR` (Order data, Travel times), `DET` (Order data).
+    - Evidence: "Il batch parte da solo ogni mattina", "Pianificazione automatica".
+    - **Conclusion:** 3.3 `presente: true`.
+
+13. **4.1 Component Based Software:**
+    - Rules: Count if process uses components within application limits (In-house or Third Party) to integrate or build components.
+    - Project Context: "Registro ordini (componente esistente)". "Vorremmo usarlo così com'è, senza toccarlo."
+    - The Registry is a component used within the application limits ("ma usato entro i limiti dell'applicazioni").
+    - Is it "In-house" or "Third Party"? "programma fatto sviluppare in passato". (Program developed in the past). Likely "In-house" (existing internal component).
+    - Does it meet component criteria (encapsulated, interface, versionable)? "senza toccarlo" (without touching it). "restituisce solo gli ordini buoni".
+    - It acts as a component.
+    - Does the batch *use* it? "Il batch passa al Registro ordini tutti i file". (Batch passes files to Registry).
+    - So the batch uses the Registry component.
+    - Counting: "Il numero di componenti unici usati." (Number of unique components used).
+    - 1 Component (Registro ordini).
+    - Type: "In-house".
+    - **Conclusion:** 4.1 `presente: true`.
+
+14. **4.2 Multiple Input / Output Interfaces:**
+    - Rules: Count if same data exchange with other systems (same DET/FTR) passes through additional interfaces with same technology, without changing functionality.
+    - Project Context:
+        - Input: Orders from 3 systems (A, B, C).
+        - Output: Rounds to Handheld and Invoicing.
+        - If 2.3 and 2.4 cover the input/output methods, 4.2 covers "Interfaces".
+        - 4.2 Note: "Una differenza fondamentale tra questa sotto-categoria e ‘Multiple Input Methods/Multiple Output Methods’ (2.3/2.4) è che nella 4.2 l'interfaccia esistente viene replicata con la stessa tecnologia per offrire a tutti gli utenti lo stesso livello di prestazioni e la stessa esperienza." (Difference... is that in 4.2 existing interface is replicated with same technology to offer same performance/experience).
+        - 2.3/2.4 is for different methods (Screen vs Barcode).
+        - 4.2 is for additional interfaces (e.g. API + Web Service).
+        - Here: Input is files from 3 systems. Output to Handheld and Invoicing.
+        - If these are considered "Interfaces" (File interfaces, API interfaces).
+        - Since 2.3 and 2.4 are more specific for "Methods" (Input/Output types), and 4.2 is for "Interfaces" (System connections).
+        - Given 2.3 counts the 3 input file types as methods (assuming), and 2.4 counts Handheld/Invoicing as methods.
+        - 4.2 might not be needed if 2.3/2.4 cover it.
+        - However, 4.2 is for "Interfacce aggiuntive con la stessa tecnologia".
+        - If the input is via File Interface (3 types).
+        - If the output is via Interface (Handheld, Invoicing).
+        - Is there an "existing interface" being replicated?
+        - The batch is being built. There is no "existing interface" being replicated for the same performance.
+        - It's a new batch.
+        - So 4.2 is likely **false**.
+
+**Summary of Decisions:**
+1.1: False (Validation in external component).
+1.2: True (Optimization algorithm).
+1.3: False (No specific format transformation req).
+1.4: False (Partitions not defined).
+1.5: False (No config data for value).
+2.1: False (Batch, no UI).
+2.2: False (No Help).
+2.3: True (3 Input file types).
+2.4: True (2 Output destinations).
+3.1: False (No platforms).
+3.2: False (No DB changes).
+3.3: True (Batch process).
+4.1: True (1 Component used).
+4.2: False (Covered by 2.3/2.4 or no replication).
+
+**Refining Parameters:**
+
+- **1.2 Logical and Mathematical Operations:**
+    - SCU: PE1.
+    - FTR: Travel times, Orders.
+    - Tipo: Matematico.
+    - DET: Order data + Travel times. (Need to estimate DET count).
+    - Order Data: Order #, Date, Gym Code, Name, Address, Zone, Product Code, Desc, Qty. (10 DETs?).
+    - Travel Time: Start, End, Time. (3 DETs?).
+    - Total DET: ~13.
+    - Parameters: `FTR`, `tipo_ep`, `DET`.
+    - Evidence: "trova il percorso migliore", "durata inferiore".
+
+- **2.3 Multiple Input Methods:**
+    - SCU: PE1.
+    - DET: Order data (Order #, Date, Gym, Product).
+    - Metodi Aggiuntivi: 2 (Text, Excel, Structured = 3 total).
+    - Evidence: "tre tipologie di gestionale... tipo A... tipo B... tipo C".
+
+- **2.4 Multiple Output Methods:**
+    - SCU: PE1.
+    - DET: Round list data (Date, Round, Gym, Orders).
+    - Metodi Aggiuntivi: 1 (Handheld, Invoicing = 2 total).
+    - Evidence: "al palmare del corriere... e al programma di fatturazione".
+
+- **3.3 Batch Processes:**
+    - SCU: PE1 (Batch).
+    - FTR: Orders, Travel Times.
+    - DET: Order data.
+    - Evidence: "Il batch parte da solo ogni mattina".
+
+- **4.1 Component Based Software:**
+    - SCU: PE1.
+    - Tipo: In-house.
+    - Componenti: 1 (Registro ordini).
+    - Evidence: "Registro ordini (componente esistente)... Vorremmo usarlo così com'è".
+
+**Wait, one check on 1.4:**
+"PARTIZIONI (nella fase Requirements): non ancora definite".
+Catalog: "Conta SOLO SE PARTIZIONI elenca almeno due partizioni e il processo trasferisce dati da una all'altra. Con 'nessuna' o 'non ancora definite' la 1.4 non si conta."
+So 1.4 is definitely False.
+
+**One check on 1.1:**
+Validation is in "Registro ordini". "Il Registro ordini è usato così com'è, senza modifiche."
+Since the validation logic is not in the new software (batch), it is not counted in 1.1 for this project.
+So 1.1 is False.
+
+**One check on 1.3:**
+Input files are Text, Excel, Structured.
+If the batch parses them, is it 1.3?
+1.3 is "Data Formatting".
+Manual: "Un requisito che tratta struttura, formato o informazioni amministrative...".
+If the requirement is just to *receive* them, it's Input Methods (2.3).
+If there is a requirement to *transform* them (e.g. convert to XML), it's 1.3.
+No explicit transformation requirement found.
+So 1.3 is False.
+
+**One check on 3.3:**
+Is the batch functional or non-functional?
+"Organizzare nei giri più brevi le consegne". This is business logic.
+But "Senza intervento manuale" is the NFR.
+SNAP 3.3: "Le elaborazioni Batch che non sono considerate requisiti funzionali (non si qualificano come funzioni transazionali) possono essere considerare in SNAP."
+If the batch is the main function, it might be FP.
+But the prompt asks for SNAP.
+If it's a batch, and it's the main function, 3.3 counts the *batch* aspect.
+In Example D, 3.3 counted "Rimozione degli acquisti più vecchi di 2 anni". This was a maintenance task (non-functional).
+Here, "Pianificazione automatica" is the core business function.
+However, since it's a batch and the requirement emphasizes automation ("Senza intervento manuale"), it fits 3.3.
+The "Planning" logic is in 1.2. The "Batch" aspect is in 3.3.
+So 3.3 is True.
+
+**One check on 4.1:**
+"Registro ordini" is a component.
+"Usato entro i limiti dell'applicazioni".
+Is it "In-house"? "programma fatto sviluppare in passato". Likely In-house.
+Count: 1 component.
+Parameters: `tipo_componente`, `componenti`.
+Evidence: "Registro ordini (componente esistente)".
+
+**One check on 2.3:**
+Are file types "Input Methods"?
+Manual 2.3: "Metodi di Input... come... documenti di office".
+Excel is Office. Text/Structured are files.
+If the batch accepts 3 file types, it's 2.3.
+Parameters: `DET`, `metodi_aggiuntivi`.
+Evidence: "tre tipologie di gestionale".
+
+**One check on 2.4:**
+Output to Handheld and Invoicing.
+Are these "Output Methods"?
+Manual 2.4: "Metodi di Output... come... un PDF... uno schermo...".
+Handheld is a device (like screen/mobile). Invoicing is a system (like API).
+If the output is the same data.
+Parameters: `DET`, `metodi_aggiuntivi`.
+Evidence: "palmare... e programma di fatturazione".
+
+**JSON Structure:**
+Must return valid JSON.
+Keys: "sottocategorie".
+Each item: "codice", "presente", "elementi" (list of objects).
+Object keys: "scu", "requisiti", "parametri", "stimati", "fonte", "evidenza".
+14 sub-categories.
+
+**Refining Parameters Values:**
+- 1.2: `FTR` (FTR), `tipo_ep` ("Matematico"), `DET` (Number).
+    - DET: Order #, Date, Gym Code, Name, Address, Zone, Product Code, Desc, Qty (9). Travel Time Start, End, Time (3). Total 12.
+    - Let's estimate DET based on "Dati in ingresso" (10 fields) + "File dei tempi" (3 fields). ~13 DET.
+    - I will put `DET` as a number (e.g. 13) in parametri.
+    - `FTR`: "Registro ordini", "File tempi". (2 FTR).
+- 2.3: `DET` (Order data), `metodi_aggiuntivi` (2).
+    - DET: Order #, Date, Gym, Product (4).
+    - `metodi_aggiuntivi`: 2.
+- 2.4: `DET` (Round data), `metodi_aggiuntivi` (1).
+    - DET: Date, Round, Gym, Orders (4).
+    - `metodi_aggiuntivi`: 1.
+- 3.3: `FTR` (Orders, Times), `DET` (Order data).
+    - `FTR`: "Registro ordini", "File tempi".
+    - `DET`: Order data.
+- 4.1: `tipo_componente` ("In-house"), `componenti` (1).
+
+**Stimati:**
+- DET counts are estimates based on requirements text.
+- Mark `DET` in `stimati` if I estimate it.
+- `fonte`: "R §..." or "P...".
+- `evidenza`: Short quote.
+
+**Wait, 1.2 DET:**
+Manual: "DET necessari all'operazione".
+I will estimate based on the fields listed in "Dati in ingresso" and "Dati in uscita".
+Fields: Order #, Date, Gym Code, Name, Address, Zone, Product Code, Desc, Qty. (9 DETs).
+Travel Time: Start, End, Time. (3 DETs).
+Total 12.
+I will set `DET` to 12.
+Since it's an estimate from requirements text, I will add "DET" to `stimati`.
+
+**Wait, 2.3 DET:**
+Input DET: Order #, Date, Gym, Product. (4 DETs).
+I will set `DET` to 4.
+Add "DET" to `stimati`.
+
+**Wait, 2.4 DET:**
+Output DET: Date, Round, Gym, Orders. (4 DETs).
+I will set `DET` to 4.
+Add "DET" to `stimati`.
+
+**Wait, 3.3 DET:**
+Same as input DET. 4 DETs.
+Add "DET" to `stimati`.
+
+**Wait, 4.1 Componenti:**
+Count is 1. Exact.
+`tipo_componente` is "In-house". Exact.
+
+**Wait, 1.2 FTR:**
+FTR: "Registro ordini", "File tempi". (2 FTR).
+Exact.
+
+**Final Check:**
+- All 14 categories included.
+- `presente` is true only if `elementi` is not empty.
+- JSON format strict.
+- No markdown code blocks.
+
+One detail: "Non calcolare complessità né SNAP Point: li calcola l'applicazione dai parametri che restituisci."
+So I must return the parameters (e.g. "DET": 12) but not the SP.
+
+One detail: "stimati": le chiavi dei parametri stimati o null; altrimenti [].
+Since I am estimating DET counts based on requirements text, I should include "DET" in `stimati`.
+Unless the requirement explicitly states numbers.
+"tre tipologie", "10 palestre", "massimo cinque palestre".
+DET counts are not explicitly stated as a number (e.g. "12 DET"). I inferred them from field lists. So `stimati` should include "DET".
+
+One detail: "requisiti": gli identificativi di tutti i requisiti (anche IMP-xx) che motivano l'elemento.
+I will use RF01, US01, RNF01 etc. from the requirements text.
+US01, US02, US03 are User Stories.
+RFxx are not present in Requirements, only USxx.
+Wait, `<requisiti>` section has "## User Story" with US01, US02, US03.
+And "Dati in ingresso", "Registro ordini", "Dati in uscita", "Regole di pianificazione".
+I will use US01, US02, US03 as identifiers.
+Also RNF... are in "Non funzionali" section?
+Actually, the `<requisiti>` block structure:
+"## User Story" -> US01, US02, US03.
+Then "## Dati in ingresso", "## Registro ordini", "## Dati in uscita", "## Regole di pianificazione".
+There are no "RNF" numbered requirements in the `<requisiti>` block provided in the `<progetto>`.
+Wait, looking at `<progetto>` block:
+`<requisiti>`
+# P5 GiroPalestre – Requisiti (User Story)
+...
+## User Story
+### US01 ...
+### US02 ...
+### US03 ...
+## Dati in ingresso ...
+## Registro ordini ...
+## Dati in uscita ...
+## Regole di pianificazione ...
+</requisiti>
+So the identifiers are US01, US02, US03.
+I will use these.
+
+One detail: "evidenza": al massimo 25 parole.
+I need to keep quotes short.
+
+One detail: "scu": "PE1".
+For 1.4, it would be "PE1 A → B", but 1.4 is false.
+For 3.3, "PE1".
+For 4.1, "PE1".
+
+Let's construct the JSON.

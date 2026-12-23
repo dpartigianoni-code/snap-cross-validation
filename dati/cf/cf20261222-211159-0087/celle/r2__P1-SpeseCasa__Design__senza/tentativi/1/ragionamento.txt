@@ -1,0 +1,896 @@
+The user wants me to act as an expert in the IFPUG SNAP method (Assessment Practices Manual 2.4) and analyze a software project in the Design phase.
+I need to identify elements for each of the 14 SNAP sub-categories based on the provided documents (Proposal, Requirements, Design) for the project "P1 SpeseCasa".
+I must output a valid JSON object with specific structure for each sub-category.
+I should not calculate SNAP Points, just list the elements and parameters.
+I need to follow the counting rules from the Catalog and Manual provided.
+
+**Project Phase:** Design.
+**Documents:** Proposal, Requirements, Design.
+**Boundary:** Inside: web application. Outside: roommates and screen reader.
+**Partitions:** One server partition for "Visualizza statistiche spese" process for category totals chart.
+**Elementary Processes (EP):**
+- PE-CASA-001 Inserimento spesa
+- PE-CASA-002 Registrazione Rimborso
+- PE-CASA-003 Visualizza statistiche spesa
+- PE-CASA-005 Saldi
+- PE-CASA-006 Pagina di login
+
+**Analysis of Sub-categories:**
+
+**1.1 Data Entry Validation**
+- **Rule:** Count SOLO SE the requirement adds/modifies controls on input data (format, size, range, code in table, linked fields, error handling).
+- **Evidence:**
+    - RF01: "descrizione (1-100), importo (>0, ≤9.999,99, max 2 decimali), data (non futura), pagante, categoria, coinquilini coinvolti (≥1), divisione in parti uguali o in percentuali (percentuale per cinquilino e somma = 100)." -> Format checks, range checks, sum check.
+    - RF03: "importo (>0)" -> Range check.
+    - RF06: "password condivisa... dopo 5 tentativi errati... blocco... password non è mai mostrata né conservata in chiaro." -> Validation logic (attempts, locking), security validation.
+    - Design: "Nomi dei coinquilini e codici delle categorie unici; indice sulla data delle spese." -> Uniqueness validation.
+    - Design: "Se il file non è valido, compare un avviso...". -> Error handling for config file.
+- **SCU:** Elementary Process.
+- **Parameters:** `livelli_annidamento`, `DET`.
+- **Estimation:**
+    - RF01 has nested validation (sum = 100% depends on individual inputs).
+    - RF06 has nested logic (attempts -> lock).
+    - DETs involved in validation: descrizione, importo, data, pagante, categoria, coinquilini, divisione, percentuale, password, tentativi, indirizzo di rete (for RF06), file config content.
+    - Need to identify unique DETs used in *all* validations.
+    - Let's look at the "chain of validation".
+    - RF01: Description length (1), Amount range (1), Date (1), Percentage sum (1).
+    - RF06: Attempts (1), Lock (1).
+    - The "sum = 100" rule in RF01 is a dependency between fields (percentages). This counts as a level.
+    - RF06: "5 tentativi... blocco 15 min". This is a state change based on input.
+    - Let's group by EP.
+    - PE-CASA-001 (Inserimento spesa): RF01 applies. DETs: descrizione, importo, data, pagante, categoria, coinquilini, percentuale. Levels: Length check, Range check, Date check, Uniqueness check (implied by design), Sum check (dependent on previous inputs). Let's say 3-4 levels for RF01.
+    - PE-CASA-006 (Login): RF06 applies. DETs: password, client (IP), failures. Levels: Attempt count, Lock timer.
+    - Design config validation: "Se il file non è valido...".
+    - I need to create an element per EP if validation exists.
+    - Let's check the rule: "Conta SOLO SE il requisito aggiunge o modifica controlli sui dati in ingresso".
+    - RF01 has explicit validation. RF06 has explicit validation. Config file validation is in Design.
+    - DETs: descrizione, importo, data, pagante, categoria, coinquilini, percentuale (from RF01). Password, failures (from RF06).
+    - I will create elements for PE-CASA-001 and PE-CASA-006.
+    - PE-CASA-001: `livelli_annidamento` = 3 (Range, Format, Sum dependency). `DET` = 7 (descrizione, importo, data, pagante, categoria, coinquilini, percentuale).
+    - PE-CASA-006: `livelli_annidamento` = 2 (Attempts, Lock). `DET` = 2 (password, failures).
+    - Wait, requirement RNF05 says config file updates don't modify code. But validation of the file format is required. Is this part of an EP? The Design says "A ogni richiesta si verifica se il file è cambiato". This is an implicit requirement (IMP-xx) triggered by the EP "Inserimento spesa" or "Saldi" or general access? The Design says "Nomi dei coinquilini e codici delle categorie unici". This implies validation in the UI (dropdowns).
+    - Let's focus on explicit inputs in EPs.
+    - PE-CASA-001: RF01.
+    - PE-CASA-006: RF06.
+    - PE-CASA-002 (Rimborso): RF03 "importo (>0)". 1 level. DET: importo.
+    - PE-CASA-005 (Saldi): No explicit input validation mentioned in RF05, it's a view.
+    - PE-CASA-003 (Statistiche): RF04 filtering. Filter criteria validation? "filtrabile per categoria e per mese". This is input validation for the filter.
+    - I will include PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-006.
+
+**1.2 Logical and Mathematical Operations**
+- **Rule:** Count SOLO IF logical op with >=4 levels of nesting OR >38 DET, OR math op with algorithm (PERT, taxes, etc.).
+- **Evidence:**
+    - Design: "Il calcolo delle quote, dei saldi e dei pagamenti suggeriti è realizzato come funzioni pure...".
+    - Design: "Divisione in parti uguali: quota intera in centesimi, resto attribuito... Percentuali: quota arrotondata...".
+    - Design: "Saldo di un coinquilino: pagato − dovuto + rimborsi dati − rimborsi ricevuti."
+    - Design: "I pagamenti suggeriti sono un elenco che azzera tutti i saldi, il più corto possibile." -> This implies an algorithm to solve the debt clearing problem (shortest path or similar).
+    - Is this "Logical and Mathematical Operations"? The manual says "operation that includes the use of one or more algorithms". Solving the debt clearing (shortest sequence to zero balances) is a mathematical algorithm.
+    - DETs: amount, payer, category, etc. involved in the calculation.
+    - Levels: The logic for rounding and remainder distribution is complex but likely <4 levels.
+    - The "shortest sequence to zero" is a specific algorithm.
+    - Is it >38 DETs? Unlikely for this small app.
+    - Is it an algorithm? Yes ("più corto possibile").
+    - So PE-CASA-005 (Saldi) might qualify.
+    - PE-CASA-001 (Inserimento): Calculation of shares (divisione in parti uguali o percentuali).
+    - Let's check the threshold. ">38 DET" OR "4 levels". The algorithm for debt clearing is complex.
+    - However, usually simple rounding is routine. The "shortest sequence" is not routine.
+    - I will check if this counts as 1.2. Manual Example 1 (Data Entry Validation) mentions "validazione della correttezza...".
+    - Manual 1.2: "Operations that include the use of one or more algorithms... Examples: PERT, linear programming, shortest path...".
+    - "I pagamenti suggeriti sono un elenco che azzera tutti i saldi, il più corto possibile." This is a shortest path problem (or similar optimization).
+    - So PE-CASA-005 (Saldi) has an algorithm.
+    - PE-CASA-001 (Inserimento): Division rules (rounding remainder). This is a routine math op (rounding), not complex algorithm.
+    - So only PE-CASA-005.
+    - Parameters: `FTR`, `tipo_ep`, `DET`.
+    - DETs involved in the calculation: paid, owed, refunds given, refunds received, balances.
+    - FTRs: expense, share, refund, person.
+    - `tipo_ep`: "Matematico".
+
+**1.3 Data Formatting**
+- **Rule:** Count SOLO IF requirement asks to transform format/structure (conversion, date/time/amount formats, masking, encryption, multilingual, exchange formats).
+- **Evidence:**
+    - RNF01: "Italiano o inglese secondo la lingua del browser; testi, date e importi nel formato della lingua (it: 1.234,50 € – 31/12/2025; en: €1,234.50 – 12/31/2025)." -> Date/Amount format conversion.
+    - Design: "formati locali con Babel". "formati di date e importi coerenti con la lingua anche nei file scaricati."
+    - Design: "PDF con fpdf2".
+    - Design: "password con bcrypt". (Encryption/Hashing).
+    - Parameters: `trasformazione`, `DET`.
+    - `trasformazione`:
+        - Date/Amount format: "Bassa" (conversion of types/formatting).
+        - Encryption (password): "Media" (via library bcrypt applied to almost all processes? Or local? Design says "password con bcrypt", "hash è letto dall'ambiente". It's a specific security feature. Manual 1.3 says "Media: prevede cifratura / decifratura come caratteristica dell'applicazione applicata a quasi tutti i processi tramite una libreria - interfaccia API." "Alta: prevede cifratura / decifratura locale". Bcrypt is a library. It's applied to the login process. Is it applied to almost all processes? The Design says "password non è mai mostrata né conservata in chiaro". This applies to storage.
+        - Let's look at the "formatting" of output. RNF01 mentions formats.
+        - I will count the Date/Amount formatting as one element (PE-CASA-001, PE-CASA-003, PE-CASA-005, PE-CASA-006, PE-CASA-002).
+        - I will count Encryption as another element (PE-CASA-006).
+        - Parameters for Formatting: `trasformazione` (Bassa/Media/Alta), `DET`.
+        - For Date/Amount: "Bassa". DETs: date, amount, text labels.
+        - For Encryption: "Media" (library). DET: password.
+
+**1.4 Internal Data Movements**
+- **Rule:** Count SOLO IF PARTITIONS list at least two and process transfers data between them. SCU = PE + Partition Pair.
+- **Evidence:**
+    - Design: "PARTIZIONI (nella fase Design): una partizione server in più solo per il processo elementare 'Visualizza statistiche spese' per i totali per categoria del grafico."
+    - This implies two partitions for this specific process. One server partition for the chart totals.
+    - PE-CASA-003 "Visualizza statistiche spesa".
+    - Data transfer: "I totali per categoria del grafico sono forniti dal server in JSON e disegnati dal JavaScript della pagina, con sotto una tabella equivalente."
+    - This is data movement from Server (Backend) to Client (Frontend).
+    - Are these considered "Partizioni" in SNAP? The prompt says "PARTIZIONI (nella fase Design): una partizione server in più...". This explicitly defines partitions for the purpose of this project.
+    - So PE-CASA-003 crosses partitions (Frontend <-> Backend).
+    - Parameters: `FTR`, `DET`.
+    - DETs: category totals, expense list.
+    - FTRs: expense, category.
+
+**1.5 Delivering Added Value to Users by Data Configuration**
+- **Rule:** Count SOLO IF a value for the user is obtained only by configuring reference/decoding data, without modifying code.
+- **Evidence:**
+    - RNF05: "Coinquilini e categorie... si aggiungono, rinominano o tolgono modificando un file di impostazioni, senza modificare il programma e senza riavviarlo...".
+    - Design: "File TOML... con l'elenco dei coinquilini e, per ogni categoria...". "A ogni richiesta si verifica se il file è cambiato e... si aggiornano person e category".
+    - This is Data Configuration (1.5).
+    - SCU: The process element that *uses* the configured data.
+    - The prompt says "La SCU è il processo elementare che deve utilizzare il valore di business aggiunto nel file logico, non il processo che crea o modifica la configurazione."
+    - Which EPs use this data?
+    - PE-CASA-001 (Inserimento spesa): Uses categories and roommates for selection.
+    - PE-CASA-003 (Statistiche): Uses categories for grouping.
+    - PE-CASA-005 (Saldi): Uses roommates.
+    - PE-CASA-006 (Login): Uses password (not config data in this sense, it's auth).
+    - RNF05 says "Coinquilini e categorie... si aggiungono... modificando un file".
+    - The "value added" is the ability to have dynamic categories/roommates without code changes.
+    - This applies to all EPs that use these entities.
+    - Parameters: `record`, `attributi`.
+    - Records: Coinquilini (up to 4), Categorie (7 initial + "Altro").
+    - Attributes: Name, Active status for Person. Code, Label_it, Label_en, Active for Category.
+    - I need to pick the EPs that use this config. The rule says "In caso i dati configurati impattino diversi processi elementari, ogni processo elementare viene contato separatamente."
+    - PE-CASA-001, PE-CASA-003, PE-CASA-005.
+    - Wait, RNF05 mentions "modificando un file di impostazioni...". The Design says "A ogni richiesta si verifica se il file è cambiato e... si aggiornano person e category". This update happens in the background or upon request.
+    - The SCU is the EP that *uses* the value.
+    - So PE-CASA-001, PE-CASA-003, PE-CASA-005.
+    - DETs used: Name, Code, Label.
+
+**2.1 User Interfaces**
+- **Rule:** Count SOLO IF requirement adds/configures UI elements/properties for non-functional purposes (layout, text, accessibility).
+- **Evidence:**
+    - RNF02: "Accessibilità WCAG 2.1 AA e Usabilità." -> Accessibility properties (labels, screen reader, semantic HTML).
+    - RNF03: "Aiuto: icona '?' con spiegazione breve accanto a divisione e saldi; pagina con almeno 3 domande frequenti".
+    - Design: "Pagine con HTML semantico, etichette collegate ai campi, messaggi d'errore annunciati ai lettori di schermo, layout fluido fino a 320 px, alternativa testuale al grafico."
+    - These are UI properties (labels, semantic tags, layout, alt text).
+    - Parameters: `proprieta`, `elementi_ui`.
+    - Properties: Semantic HTML, Labels, Error messages, Layout, Alt text, Screen reader announcements.
+    - UI Elements: Window (Page), Text box, Button, Drop-down list, Label, Graph, Icon.
+    - I should group by EP.
+    - PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005, PE-CASA-006.
+    - RNF03 mentions "icona '?' accanto a divisione e saldi". This is specific to PE-CASA-001 (divisione) and PE-CASA-005 (saldi).
+    - "pagina con almeno 3 domande frequenti". This is a separate page/EP? Or part of Help (2.2)?
+    - Help is 2.2. UI properties are 2.1.
+    - RNF02 "Accessibilità" applies to all pages.
+    - I will create one element per EP that has UI properties.
+    - PE-CASA-001: Text boxes, Buttons, Dropdowns, Labels, Help icon.
+    - PE-CASA-006: Text boxes, Buttons, Labels.
+    - PE-CASA-003: Table, Graph, Filter inputs.
+    - PE-CASA-005: List, Labels.
+    - PE-CASA-002: Text boxes, Buttons.
+    - Parameters: `proprieta` (count unique properties per EP), `elementi_ui` (types).
+
+**2.2 Help Methods**
+- **Rule:** Count SOLO IF requirement asks for help inside software (tool tip, contextual help, pages, manual, FAQ).
+- **Evidence:**
+    - RNF03: "Aiuto: icona '?' con spiegazione breve accanto a divisione e saldi; pagina con almeno 3 domande frequenti; tutto in italiano e inglese."
+    - Help Item 1: Icon '?' (Tool tip) for "divisione" and "saldi".
+    - Help Item 2: Page with FAQs.
+    - Parameters: `help_object`, `screenshot`.
+    - Help Objects:
+        - "divisione" field in PE-CASA-001.
+        - "saldi" in PE-CASA-005.
+        - FAQ Page (general help).
+    - Screenshot: Design doesn't mention screenshots in help, but RNF03 says "pagina con almeno 3 domande frequenti". Usually FAQs are text. No screenshot evidence.
+    - I will create elements for the Help Items.
+    - Element 1: Tool tip for "divisione" (PE-CASA-001).
+    - Element 2: Tool tip for "saldi" (PE-CASA-005).
+    - Element 3: FAQ Page.
+    - Note: "Un help che spiega lo scopo generale di una schermata... è 1 help object". "Un help che spiega i singoli elementi... conta 1 help object per elemento spiegato".
+    - The icon '?' explains "divisione" and "saldi". These are specific fields/sections. So 1 object per field.
+    - FAQ page explains general help. 1 object.
+    - `screenshot`: false.
+
+**2.3 Multiple Input Methods**
+- **Rule:** Count SOLO IF same input (same DET, logic) arrives via multiple methods (screen, file, barcode, mobile).
+- **Evidence:**
+    - Proposal: "Lo useremmo soprattutto dal telefono."
+    - Design: "Pagine HTML generate dal server...".
+    - No evidence of same data entering via multiple methods (e.g. screen AND file AND barcode). Only screen/web.
+    - RNF04 says "scaricabili in PDF e CSV". This is Output (2.4).
+    - No Multiple Input Methods evidence.
+    - Result: Present = false.
+
+**2.4 Multiple Output Methods**
+- **Rule:** Count SOLO IF same output (same DET, logic) produced via multiple methods (screen, PDF, CSV, Excel).
+- **Evidence:**
+    - RNF04: "Visualizza statistiche spesa (RF04) e saldi (RF05) scaricabili in PDF e CSV, nella lingua dell'utente."
+    - Design: "grafico con Chart.js... sotto una tabella equivalente."
+    - Output: Statistics (RF04) and Balances (RF05).
+    - Methods: Screen (default), PDF, CSV.
+    - This is Multiple Output Methods (2.4).
+    - Parameters: `DET`, `metodi_aggiuntivi`.
+    - EPs: PE-CASA-003 (Statistiche), PE-CASA-005 (Saldi).
+    - DETs: Expense list, totals, balances, categories.
+    - Additional methods: PDF, CSV (2 methods).
+    - Screen is base.
+    - So `metodi_aggiuntivi` = 2.
+    - DET count for Statistics: expense list, totals.
+    - DET count for Balances: balances, payments.
+    - I will create elements for PE-CASA-003 and PE-CASA-005.
+
+**3.1 Multiple Platforms**
+- **Rule:** Count SOLO IF same functions run on >1 platform (browser, OS, language).
+- **Evidence:**
+    - Design: "Python 3.11; FastAPI; SQLAlchemy 2; SQLite...".
+    - Proposal: "Lo useremmo soprattutto dal telefono."
+    - Design: "layout fluido fino a 320 px".
+    - Requirement RNF01: "Italiano o inglese secondo la lingua del browser".
+    - Is there evidence of multiple platforms?
+    - "telefono" implies mobile OS. "telefono" + "browser".
+    - Design says "Pagine HTML generate dal server...". This is a web app, so it runs on any browser.
+    - Does "runs on any browser" count as Multiple Platforms (Category 3)?
+    - Catalog 3.1: "Conta SOLO SE le stesse funzioni devono girare su più di una piattaforma software: più browser, più sistemi operativi o più linguaggi."
+    - "Natura delle piattaforme (es: software, hardware)... Categoria 3: Piattaforme software: Differenti Browser".
+    - Design says "layout fluido fino a 320 px". This implies adaptation for mobile/desktop browsers.
+    - However, "Multiple Platforms" usually counts the effort to support specific distinct platforms.
+    - If it's a responsive web app, does it count?
+    - The manual says: "Se il progetto/organizzazione considera l'aggiunta di nuove interfacce di input/output come modifica funzionale, i FP saranno utilizzati per il dimensionamento e SNAP non dovrebbe essere utilizzato." (Wait, that's 4.2).
+    - 3.1 Note: "Attualmente le piattaforme considerate nella calibrazione del modello sono solo quelle di tipo software."
+    - "Quando si aggiungesse un mix di piattaforme di diverse categorie, contare gli SNAP Point per ogni categoria di piattaforme."
+    - "L'aggiornamento di una piattaforma software da una versione all'altra viene conteggiato solo come aggiunta di una piattaforma."
+    - Evidence: "Lo useremmo soprattutto dal telefono." + "Secondo la lingua del browser".
+    - This implies support for Mobile and Desktop browsers/OS.
+    - Is this "Multiple Platforms" or just "Responsive Design" (UI)?
+    - Usually, if it's a web app, it runs on all browsers. Does this count as SNAP?
+    - Example 8 in Manual: "Il sistema è composto da tre livelli... Java, C++, SQL... sviluppata anche su una piattaforma diversa, utilizzando XML." -> Counts 3.1.
+    - Here, it's a web app. "Python... HTML...".
+    - If it's just a web app, it's one platform (Web). Unless there's a specific requirement for multiple OS/Browser families with specific adaptations beyond standard responsive design.
+    - "layout fluido fino a 320 px" suggests mobile support.
+    - But is "Mobile Browser" vs "Desktop Browser" a "Multiple Platform" in SNAP?
+    - Catalog 3.1: "Categoria 3: Piattaforme software: Differenti Browser".
+    - If the app supports Chrome, Firefox, Safari, Edge (implied by browser preference in RNF01).
+    - "Italiano o inglese secondo la lingua del browser".
+    - This implies it works on any browser.
+    - Does "Works on any browser" count as Multiple Platforms?
+    - Usually, if it's a standard web app, it's not counted as 3.1 unless there's specific effort to support specific distinct platforms (e.g. native app + web app).
+    - However, the requirement "Lo useremmo soprattutto dal telefono" might imply a specific focus on mobile.
+    - But the technology is "HTML generated by server". This is platform independent.
+    - I will lean towards **false** for 3.1 because it's a standard web app (browser agnostic) and "responsive design" is usually UI (2.1), not Architecture (3.1), unless the architecture specifically targets different runtimes (e.g. Node.js vs Java). Here it's Python/HTML.
+    - Wait, RNF01 says "secondo la lingua del browser". This is standard web.
+    - I will set 3.1 to false unless there is explicit mention of supporting specific distinct environments (e.g. iOS specific, Android specific, Desktop specific). The prompt mentions "telefono" but the implementation is "HTML generated by server". This is one platform (Web).
+    - Decision: Present = false.
+
+**3.2 Database Technology**
+- **Rule:** Count SOLO IF creation/modification of DB tables, columns, integrity, keys, decoding tables, indices, views, partitions, capacity, queries without changing functionality (for NFR).
+- **Evidence:**
+    - Design: "SQLite, file unico."
+    - Design: "Modello dati... person, category, expense, share, refund, login_block".
+    - Design: "Vincoli: la somma delle quote di una spesa è uguale al suo importo; nomi dei coinquilini e codici delle categorie unici; indice sulla data delle spese."
+    - Design: "Colonne aggiuntive sono ammesse se servono; quelle elencate devono esistere con questi nomi."
+    - Design: "login_block... i blocchi sono conservati nel database, non in memoria."
+    - Design: "A ogni richiesta si verifica se il file è cambiato e... si aggiornano person e category".
+    - Is this 3.2?
+    - 3.2: "Senza cambiare la funzionalità".
+    - Creating tables for `person`, `category`, `expense`... is functional (ILF).
+    - However, `login_block` is for security (NFR).
+    - `indice sulla data delle spese` is for performance (NFR).
+    - `login_block` table is for security (NFR).
+    - `person` and `category` tables are functional (ILF).
+    - But 3.2 counts "modifiche al database... per soddisfare i requisiti non-funzionali".
+    - The `login_block` table is explicitly for security (RF06 "accesso bloccato"). This is NFR.
+    - The `indice` is for performance (RF04 "Visualizza statistiche"). This is NFR.
+    - So `login_block` table creation (Type 1 or 2? 1 for business/ref, 2 for decoding? `login_block` is security table -> Type 1).
+    - Index creation (Type 3).
+    - Are these counted per EP? 3.2 SCU = Elementary Process. "La stessa modifica si conta per ogni processo che la richiede."
+    - Which EPs require the `login_block`? PE-CASA-006 (Login).
+    - Which EPs require the `indice`? PE-CASA-003 (Statistiche) for filtering.
+    - Parameters: `RET`, `DET`, `modifiche` (list of types).
+    - `modifiche`:
+        - Type 1: Table `login_block` (Security).
+        - Type 3: Index on date.
+        - Also "A ogni richiesta si verifica se il file è cambiato... si aggiornano person e category". This implies logic to update DB based on file. Is this 3.2? "Modificare un'interrogazione (query) o un inserimento... senza aggiungere, eliminare o modificare la funzionalità".
+        - The config update logic is NFR (dynamic config).
+        - I will count the NFR DB changes.
+        - PE-CASA-006: `login_block` table (Type 1).
+        - PE-CASA-003: Index (Type 3).
+        - Also, `person` and `category` tables are updated based on file. This is 3.2 Type 1 (update table structure/content for NFR - dynamic config).
+        - Which EP triggers this? "A ogni richiesta". So all EPs.
+        - But usually, 3.2 counts the design of the DB object.
+        - Let's count the DB features themselves.
+        - `login_block` table (Type 1).
+        - Index (Type 3).
+        - DET/RET: `login_block` has `client`, `failures`, `locked_until` (3 DET, 1 RET). `expense` has index.
+        - I will create elements for the EPs that trigger these NFR DB features.
+        - PE-CASA-006 (Login): `login_block`.
+        - PE-CASA-003 (Statistiche): Index.
+        - PE-CASA-001/002/005: Config update logic (Type 1 - Updating person/category table based on file).
+        - Wait, RNF05 says "modificando un file di impostazioni... senza modificare il programma". The program reads the file and updates the DB. This is a specific NFR feature.
+        - I will include PE-CASA-001, PE-CASA-003, PE-CASA-005 for the Config Update feature (Type 1).
+        - PE-CASA-006 for Login Block (Type 1).
+        - PE-CASA-003 for Index (Type 3).
+        - I will group by EP.
+        - PE-CASA-006: Modifiche [1]. FTR: login_block (1 RET, 3 DET).
+        - PE-CASA-003: Modifiche [3]. FTR: expense (Index).
+        - PE-CASA-001/005: Modifiche [1]. FTR: person, category.
+        - Wait, RNF05 says "modificando un file... senza modificare il programma". The "program" updates the DB. This is the NFR.
+        - I will select the EPs that use the config data. PE-CASA-001, PE-CASA-003, PE-CASA-005.
+        - PE-CASA-006 uses `login_block`.
+
+**3.3 Batch Processes**
+- **Rule:** Count SOLO IF batch runs inside boundary without data crossing boundary, not in 3.2, 1.1, 1.2.
+- **Evidence:**
+    - No evidence of Batch Processes in Design. "Nessun servizio esterno richiesto".
+    - Design: "A ogni richiesta si verifica se il file è cambiato". This is on-request, not batch.
+    - Result: Present = false.
+
+**4.1 Component Based Software**
+- **Rule:** Count SOLO IF process uses components (specific, parallel, interchangeable, encapsulated, versioned, defined interfaces).
+- **Evidence:**
+    - Design: "Python 3.11; FastAPI; SQLAlchemy 2; SQLite, file unico. Pagine HTML generate dal server con Jinja2 e JavaScript essenziale, senza framework frontend; grafico con Chart.js. PDF con fpdf2; formati locali con Babel; password con bcrypt; file di impostazioni in formato TOML letto con tomllib. Test con pytest."
+    - These are libraries/packages. Are they "Components" as per SNAP?
+    - SNAP Component: "Un componente software è un pacchetto software, un servizio web o un modulo che incapsula un insieme di funzioni...".
+    - Libraries like FastAPI, SQLAlchemy, Chart.js, fpdf2, bcrypt, Babel, tomllib, pytest are libraries.
+    - Are they "Components" in the SNAP sense (encapsulated, versionable, distinct interfaces)?
+    - Usually, standard libraries are not counted as Components in SNAP unless they are distinct reusable units (like a specific module).
+    - Manual 4.1 Note: "Non contare: librerie che non hanno queste caratteristiche."
+    - Libraries like FastAPI are frameworks. Chart.js is a library.
+    - I will not count them as Components (4.1) unless they are explicitly defined as components with versioning and distinct interfaces within the system.
+    - The prompt says "Senza framework frontend".
+    - I will set 4.1 to false.
+
+**4.2 Multiple Input / Output Interfaces**
+- **Rule:** Count SOLO IF same data exchange with other systems passes through additional interfaces with same technology, without changing functionality.
+- **Evidence:**
+    - Boundary: "Fuori: coinquilini e lettore di schermo".
+    - No external systems mentioned (e.g. accounting, bank).
+    - RNF04: "scaricabili in PDF e CSV". This is Output (2.4).
+    - No evidence of Multiple Input/Output Interfaces (4.2).
+    - Result: Present = false.
+
+**Summary of Elements:**
+1.1: PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-006.
+1.2: PE-CASA-005 (Algorithm for debt clearing).
+1.3: PE-CASA-001/002/003/005 (Date/Amount format), PE-CASA-006 (Encryption).
+1.4: PE-CASA-003 (Server <-> Frontend).
+1.5: PE-CASA-001, PE-CASA-003, PE-CASA-005 (Config data usage).
+2.1: PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005, PE-CASA-006 (Accessibility properties).
+2.2: PE-CASA-001 (Help Icon), PE-CASA-005 (Help Icon), FAQ Page.
+2.3: False.
+2.4: PE-CASA-003, PE-CASA-005 (PDF/CSV).
+3.1: False.
+3.2: PE-CASA-006 (Login Block), PE-CASA-003 (Index), PE-CASA-001/003/005 (Config Update).
+3.3: False.
+4.1: False.
+4.2: False.
+
+**Refining Parameters:**
+- 1.1: `livelli_annidamento`, `DET`.
+- 1.2: `FTR`, `tipo_ep`, `DET`.
+- 1.3: `trasformazione`, `DET`.
+- 1.4: `FTR`, `DET`.
+- 1.5: `record`, `attributi`.
+- 2.1: `proprieta`, `elementi_ui`.
+- 2.2: `help_object`, `screenshot`.
+- 2.4: `DET`, `metodi_aggiuntivi`.
+- 3.2: `RET`, `DET`, `modifiche`.
+
+**Constraint Checklist & Confidence Score:**
+1. JSON valid? Yes.
+2. No text before/after? Yes.
+3. 14 sub-categories? Yes.
+4. Correct keys? Yes.
+5. Evidence from docs? Yes.
+6. No calculation? Yes.
+7. Estimations marked? Yes.
+
+**Details Check:**
+- 1.1: PE-CASA-001 (RF01). Levels: Range, Format, Sum. DETs: descrizione, importo, data, pagante, categoria, coinquilini, percentuale.
+- 1.2: PE-CASA-005. Algorithm: "più corto possibile". DETs: saldi, pagamenti. FTRs: expense, share, refund, person.
+- 1.3: PE-CASA-001/002/003/005 (Format). PE-CASA-006 (Encryption).
+- 1.4: PE-CASA-003. Partitions: Frontend <-> Server.
+- 1.5: PE-CASA-001/003/005. Config: Coinquilini, Categorie.
+- 2.1: Accessibility properties (Labels, Semantic HTML, Alt Text).
+- 2.2: Help Icon (PE-CASA-001, PE-CASA-005), FAQ Page.
+- 2.4: PE-CASA-003, PE-CASA-005. Methods: PDF, CSV.
+- 3.2: PE-CASA-006 (Login Block), PE-CASA-003 (Index), PE-CASA-001/003/005 (Config Update).
+- 3.1: False (Web app is one platform).
+- 4.1: False (Libraries are not Components).
+- 4.2: False.
+
+**JSON Structure:**
+`{"sottocategorie": [ ... ]}`
+Each item: `{"codice": "...", "presente": true/false, "elementi": [...]}`.
+If `presente` is false, `elementi` is `[]`.
+If `presente` is true, `elementi` contains objects with `scu`, `requisiti`, `parametri`, `stimati`, `fonte`, `evidenza`.
+`stimati` list of keys.
+`fonte`: "R §...", "D §...", "P".
+
+**Specifics on 1.5:**
+"La SCU è il processo elementare che deve utilizzare il valore di business aggiunto nel file logico, non il processo che crea o modifica la configurazione."
+So PE-CASA-001, PE-CASA-003, PE-CASA-005.
+Parameters: `record` (number of configured records), `attributi` (number of unique attributes).
+Records: "Coinquilini" (max 4), "Categorie" (7 + Altro = 8).
+Attributes: "Nome", "Attivo" for Person. "Codice", "Etichetta_IT", "Etichetta_EN", "Attivo" for Category.
+I will estimate the counts based on RNF05 "Categorie iniziali: ... 7 ... 'Altro' sempre presente". So 8 categories.
+Attributes: Person (1 name), Category (1 code, 2 labels, 1 active).
+I will use `stimati` for counts if not exact.
+
+**Specifics on 3.2:**
+PE-CASA-006: `login_block` table (Type 1).
+PE-CASA-003: Index (Type 3).
+PE-CASA-001/003/005: Config update (Type 1).
+I will create separate elements for each EP/Feature combination.
+
+**Specifics on 1.3:**
+Encryption (bcrypt) is "Media" (Library).
+Format (Date/Amount) is "Bassa" (Conversion).
+I will create separate elements.
+
+**Specifics on 2.2:**
+Help Objects:
+1. Icon '?' for "divisione" (PE-CASA-001).
+2. Icon '?' for "saldi" (PE-CASA-005).
+3. FAQ Page.
+`help_object`: Name of Help Item? No, `help_object` parameter is "Help Object". The parameter `help_object` in the JSON example is not explicitly defined in the prompt's example but in the Catalog it says "help_object = porzioni di software spiegate dall'Help Item".
+Wait, the Catalog says: "Parametri: 'help_object' = porzioni di software spiegate dall'Help Item...".
+The example JSON shows `parametri`. I need to map `help_object` to the `parametri` object.
+Actually, the prompt's example JSON shows `parametri: {"livelli_annidamento": 2, "DET": 5}`.
+For 2.2, the Catalog says `help_object` and `screenshot`.
+I will add these to `parametri`.
+
+**Specifics on 1.4:**
+SCU: "PE-CASA-003 Frontend -> Server".
+Partitions: Frontend, Server.
+`scu`: "PE-CASA-003 Frontend -> Server".
+
+**Specifics on 1.2:**
+`tipo_ep`: "Matematico".
+
+**Specifics on 2.1:**
+`elementi_ui`: "text box", "button", "label", "drop-down list", "icon".
+`proprieta`: "accessibility", "layout", "labels", "error messages".
+
+**Specifics on 2.4:**
+`metodi_aggiuntivi`: 2 (PDF, CSV).
+`DET`: List of DETs in output.
+
+**Final check on 3.1:**
+If I say "False", I need to be sure. "Web app" is often considered one platform. Unless "Mobile" and "Desktop" are counted as different platforms.
+Catalog 3.1: "Piattaforme software: La piattaforma software è una struttura utilizzata per lo sviluppo di applicazioni software."
+"Piattaforme hardware: Una piattaforma hardware può riferirsi all'architettura di un computer o all'architettura del processore."
+"Piattaforme software: La piattaforma software è una struttura utilizzata per lo sviluppo di applicazioni software."
+"Piattaforme software: Differenti Browser".
+If the app is a web app, it runs on browsers. Does "Supports Chrome, Firefox, Safari" count as 3.1?
+Manual Example 8: "Java e COBOL" -> 2 families. "Più browser".
+If the requirement is "Works on any browser", it's standard for web apps.
+However, RNF01: "secondo la lingua del browser".
+Design: "layout fluido fino a 320 px".
+This is Responsive Design.
+Usually, Responsive Design is UI (2.1).
+Multiple Platforms (3.1) is for when you have to write code for different environments (e.g. Java + COBOL, or iOS + Android Native).
+A web app that is responsive is one codebase running on multiple browsers.
+I will stick with **False** for 3.1 to be safe, as it's a single web application.
+
+**Final check on 4.1:**
+Libraries (FastAPI, Chart.js, etc.) are not Components (4.1). Components must be "interchangeable, composable, versioned...". Standard libraries are usually not counted.
+I will stick with **False**.
+
+**Final check on 1.2:**
+"Più corto possibile" for debt clearing. This is an optimization problem. Is it an "algorithm" per SNAP?
+Manual 1.2: "Operation that includes the use of one or more algorithms... Examples: PERT, linear programming, shortest path...".
+"Shortest path" is explicitly mentioned.
+So PE-CASA-005 qualifies.
+
+**Final check on 1.1:**
+RF01: "percentuale per cinquilino e somma = 100". This is nested validation (dependency).
+RF06: "5 tentativi... blocco". This is nested (attempts -> lock).
+PE-CASA-001: Levels = 3 (Range, Format, Sum).
+PE-CASA-006: Levels = 2 (Attempts, Lock).
+
+**Final check on 3.2:**
+`modifiche`: List of types.
+PE-CASA-006: Type 1 (Table).
+PE-CASA-003: Type 3 (Index).
+PE-CASA-001/003/005: Type 1 (Config Update).
+I will group by EP.
+PE-CASA-006: Type 1.
+PE-CASA-003: Type 3.
+PE-CASA-001: Type 1 (Config).
+PE-CASA-003: Type 1 (Config) + Type 3 (Index).
+PE-CASA-005: Type 1 (Config).
+I will create elements for each EP that requires the modification.
+PE-CASA-006: `modifiche`: [1].
+PE-CASA-003: `modifiche`: [1, 3].
+PE-CASA-001: `modifiche`: [1].
+PE-CASA-005: `modifiche`: [1].
+
+**Wait, one detail on 3.2:**
+"La stessa modifica si conta per ogni processo che la richiede."
+So if PE-CASA-001, 003, 005 all require the Config Update (Type 1), I count it for each.
+PE-CASA-006 requires Login Block (Type 1).
+PE-CASA-003 requires Index (Type 3).
+
+**One detail on 1.5:**
+"La SCU è il processo elementare che deve utilizzare il valore di business aggiunto nel file logico, non il processo che crea o modifica la configurazione."
+So PE-CASA-001, 003, 005.
+PE-CASA-006 does not use Config data (it uses Password).
+So 1.5 elements: PE-CASA-001, PE-CASA-003, PE-CASA-005.
+
+**One detail on 2.2:**
+"Un help che spiega i singoli elementi... conta 1 help object per elemento spiegato".
+Icon '?' for "divisione" (PE-CASA-001).
+Icon '?' for "saldi" (PE-CASA-005).
+FAQ Page (General Help).
+So 3 Help Objects.
+`help_object` parameter in JSON: I will use the description of the Help Object.
+`screenshot`: false.
+
+**One detail on 2.1:**
+"elementi_ui": Types of elements impacted.
+"proprieta": Sum of unique properties.
+I will list types and count properties.
+Properties: Accessibility (Labels, Semantic, Screen Reader), Layout (Fluid), Text (Error messages).
+Let's say 3 types of properties.
+Elements: Text Box, Button, Label, Dropdown, Graph, Icon.
+
+**One detail on 1.3:**
+"trasformazione": "Bassa" for Format, "Media" for Encryption.
+`DET`: For Format: Date, Amount, Text. For Encryption: Password.
+
+**One detail on 1.4:**
+`scu`: "PE-CASA-003 Frontend -> Server".
+Partitions: Frontend, Server.
+`FTR`: expense, category.
+`DET`: totals, list.
+
+**One detail on 1.1:**
+`livelli_annidamento`: 3 for PE-CASA-001. 2 for PE-CASA-006.
+`DET`: Count unique DETs in validation.
+PE-CASA-001: descrizione, importo, data, pagante, categoria, coinquilini, percentuale. (7).
+PE-CASA-006: password, failures. (2).
+
+**One detail on 1.2:**
+`FTR`: expense, share, refund, person. (4).
+`tipo_ep`: "Matematico".
+`DET`: saldi, pagamenti, importi. (Estimate 5).
+
+**One detail on 2.4:**
+`metodi_aggiuntivi`: 2 (PDF, CSV).
+`DET`: expense list, totals. (Estimate 10).
+
+**One detail on 3.2:**
+`modifiche`: [1], [3], [1, 3].
+`RET`: 1 (login_block), 1 (expense), 1 (person/category).
+`DET`: 3 (login_block), 1 (expense index), 2 (person/category).
+
+**One detail on 1.5:**
+`record`: 4 (Person), 8 (Category).
+`attributi`: 1 (Person), 4 (Category).
+`scu`: "PE-CASA-001 / Person", "PE-CASA-003 / Person", etc.
+Wait, Catalog 1.5: "La stessa modifica si conta per ogni processo che la richiede." No, 1.5 SCU is "Il processo elementare che deve utilizzare il valore di business aggiunto nel file logico".
+So PE-CASA-001, PE-CASA-003, PE-CASA-005.
+I will create one element per EP per File Logico?
+Catalog: "Un elemento per file logico ('scu': 'PE1 / file')".
+So PE-CASA-001 / Person, PE-CASA-001 / Category.
+PE-CASA-003 / Person, PE-CASA-003 / Category.
+PE-CASA-005 / Person, PE-CASA-005 / Category.
+This is too many.
+Catalog 1.5: "La stessa modifica si conta per ogni processo che la richiede." No, that's 3.2.
+1.5: "In caso i dati configurati impattino diversi processi elementari, ogni processo elementare viene contato separatamente."
+So I count per EP.
+Parameters: `record`, `attributi`.
+I will aggregate records/attributes per EP.
+PE-CASA-001: Uses Person (4 records, 1 attr), Category (8 records, 4 attr).
+I will create one element per EP using all config data.
+`scu`: "PE-CASA-001".
+
+**Wait, Catalog 1.5:**
+"SCU: Il processo elementare che deve utilizzare il valore di business aggiunto nel file logico, non il processo che crea o modifica la configurazione."
+"Parametri: 'record' = record configurati; 'attributi' = attributi unici aggiunti, modificati o cancellati."
+It implies counting the configuration impact on the EP.
+I will create one element per EP.
+
+**Wait, Catalog 3.2:**
+"La stessa modifica si conta per ogni processo che la richiede."
+So PE-CASA-001, 003, 005 will each have a 3.2 element for the Config Update (Type 1).
+PE-CASA-006 will have a 3.2 element for Login Block (Type 1).
+PE-CASA-003 will have a 3.2 element for Index (Type 3).
+
+**Wait, Catalog 1.4:**
+"Un attraversamento è l'insieme dei dati che il processo scambia tra le stesse due partizioni... tutti i servizi usati dallo stesso processo elementare tra le stesse due partizioni formano un solo attraversamento e una sola SCU".
+So PE-CASA-003 has one 1.4 element (Frontend -> Server).
+
+**Wait, Catalog 2.2:**
+"Un elemento per ogni Help Item ('scu' = nome dell'Help Item, es. 'Manuale utente')."
+So 3 elements for 2.2.
+1. Help for "divisione".
+2. Help for "saldi".
+3. Help for FAQ.
+
+**Wait, Catalog 2.1:**
+"SCU: le schermate del processo elementare."
+So one element per EP.
+
+**Wait, Catalog 1.1:**
+"SCU: processo elementare."
+So one element per EP.
+
+**Wait, Catalog 1.3:**
+"SCU: processo elementare."
+So one element per EP (for Format) and one for Encryption if separate.
+Design says "formati locali con Babel" (Format). "password con bcrypt" (Encryption).
+PE-CASA-001/002/003/005: Format.
+PE-CASA-006: Encryption.
+I will group Format by EP, Encryption by PE-CASA-006.
+
+**Final check on JSON keys:**
+`codice`, `presente`, `elementi`.
+Inside `elementi`: `scu`, `requisiti`, `parametri`, `stimati`, `fonte`, `evidenza`.
+`parametri`: keys from catalog.
+`stimati`: list of keys.
+`fonte`: string.
+`evidenza`: string.
+
+**One correction on 1.5:**
+"Un elemento per file logico ('scu': 'PE1 / file')".
+So for PE-CASA-001, I might need two elements: One for Person, One for Category.
+"Un elemento per ogni file logico".
+So PE-CASA-001 / Person, PE-CASA-001 / Category.
+PE-CASA-003 / Person, PE-CASA-003 / Category.
+PE-CASA-005 / Person, PE-CASA-005 / Category.
+This is 6 elements.
+But "In caso i dati configurati impattino diversi processi elementari, ogni processo elementare viene contato separatamente."
+Does this mean one per EP or one per EP+File?
+"SCU: Il processo elementare che deve utilizzare il valore di business aggiunto nel file logico, non il processo che crea o modifica la configurazione."
+"Un elemento per ogni file logico ('scu': 'PE1 / file')".
+So yes, per File Logico.
+So I will create elements for Person and Category for each EP.
+But RNF05 says "Coinquilini e categorie... si aggiungono... modificando un file".
+So they are two files (Person, Category) or one?
+Design: "person(id, name, active)", "category(code, label_it, label_en, active)".
+These are two tables (ILFs).
+So 1.5 SCU is "PE / File".
+So 6 elements.
+Wait, "record" parameter: "record configurati".
+"attributi": "attributi unici aggiunti, modificati o cancellati".
+I will create 6 elements.
+Or I can combine if they are in the same config file?
+Design: "File TOML... con l'elenco dei coinquilini e, per ogni categoria...".
+One file.
+But SNAP counts "File Logico".
+So Person and Category are separate ILFs.
+So 1.5 is per ILF.
+I will create 6 elements.
+
+**Wait, 3.2:**
+"La stessa modifica si conta per ogni processo che la richiede."
+So for Config Update (Type 1), it applies to Person and Category tables.
+So PE-CASA-001, 003, 005 each have Type 1 modification.
+I will create 3 elements for 3.2 (one per EP).
+Parameters `modifiche`: [1].
+`FTR`: person, category.
+
+**Wait, 1.2:**
+"SCU: processo elementare."
+PE-CASA-005.
+One element.
+
+**Wait, 1.1:**
+PE-CASA-001, 002, 003, 006.
+Four elements.
+
+**Wait, 1.3:**
+PE-CASA-001, 002, 003, 005 (Format).
+PE-CASA-006 (Encryption).
+Five elements.
+
+**Wait, 1.4:**
+PE-CASA-003.
+One element.
+
+**Wait, 2.1:**
+PE-CASA-001, 002, 003, 005, 006.
+Five elements.
+
+**Wait, 2.2:**
+Help for "divisione" (PE-CASA-001).
+Help for "saldi" (PE-CASA-005).
+FAQ Page.
+Three elements.
+
+**Wait, 2.4:**
+PE-CASA-003, PE-CASA-005.
+Two elements.
+
+**Wait, 3.2:**
+PE-CASA-001, 003, 005 (Config Update).
+PE-CASA-006 (Login Block).
+PE-CASA-003 (Index).
+PE-CASA-003 has Index + Config.
+I will create one element per EP if multiple modifications apply?
+"La stessa modifica si conta per ogni processo che la richiede."
+"Modifiche = LISTA dei numeri dei tipi di modifica... ognuno una sola volta".
+So PE-CASA-003 can have [1, 3] in `modifiche`.
+So 4 elements for 3.2 (001, 003, 005, 006).
+
+**Wait, 3.1:**
+False.
+
+**Wait, 4.1:**
+False.
+
+**Wait, 4.2:**
+False.
+
+**Wait, 3.3:**
+False.
+
+**Wait, 2.3:**
+False.
+
+**Final check on 1.5:**
+"Un elemento per ogni file logico".
+So for PE-CASA-001: One for Person, One for Category.
+So 6 elements.
+I will do this.
+
+**Wait, 2.2:**
+"Un elemento per ogni Help Item".
+Help Item 1: Icon '?' for "divisione".
+Help Item 2: Icon '?' for "saldi".
+Help Item 3: FAQ Page.
+So 3 elements.
+`scu` = "Help Divisione", "Help Saldi", "FAQ Page".
+
+**Wait, 1.3:**
+"trasformazione" = "Bassa" or "Media".
+PE-CASA-001/002/003/005: Format (Bassa).
+PE-CASA-006: Encryption (Media).
+I will group by EP.
+
+**Wait, 1.1:**
+PE-CASA-001, 002, 003, 006.
+I will include them.
+
+**Wait, 1.2:**
+PE-CASA-005.
+I will include it.
+
+**Wait, 1.4:**
+PE-CASA-003.
+I will include it.
+
+**Wait, 1.5:**
+PE-CASA-001 (Person), PE-CASA-001 (Category).
+PE-CASA-003 (Person), PE-CASA-003 (Category).
+PE-CASA-005 (Person), PE-CASA-005 (Category).
+I will include them.
+
+**Wait, 2.1:**
+PE-CASA-001, 002, 003, 005, 006.
+I will include them.
+
+**Wait, 2.4:**
+PE-CASA-003, PE-CASA-005.
+I will include them.
+
+**Wait, 3.2:**
+PE-CASA-001, 003, 005 (Config).
+PE-CASA-006 (Login).
+I will include them.
+
+**Wait, 3.1, 3.3, 4.1, 4.2, 2.3:**
+False.
+
+**Wait, 1.2:**
+Is the algorithm "Più corto possibile" complex enough?
+Manual Example 1.2: "Calcolo delle imposte sul reddito, i calcoli GPS, i giochi, le previsioni meteorologiche e forse il calcolo delle pensioni."
+"Shortest path" is mentioned as an example of algorithm.
+So yes.
+
+**Wait, 1.5:**
+Are Person and Category "File Logico"?
+Design: "Modello dati... person... category".
+Yes, ILFs.
+So 1.5 counts per ILF.
+
+**Wait, 3.2:**
+"modifiche": [1].
+`FTR`: person, category.
+`RET`: 1 (person), 1 (category).
+`DET`: 3 (person), 4 (category).
+I will use the complex FTR.
+I will estimate DETs.
+
+**Wait, 2.2:**
+`help_object`: "Help Divisione", "Help Saldi", "FAQ".
+`screenshot`: false.
+
+**Wait, 2.1:**
+`elementi_ui`: "text box", "button", "label", "drop-down list", "icon".
+`proprieta`: "accessibility", "layout", "labels".
+
+**Wait, 1.4:**
+`scu`: "PE-CASA-003 Frontend -> Server".
+`FTR`: expense, category.
+`DET`: totals, list.
+
+**Wait, 1.1:**
+`livelli_annidamento`: 3 (PE-CASA-001), 2 (PE-CASA-006).
+`DET`: 7 (PE-CASA-001), 2 (PE-CASA-006).
+
+**Wait, 1.3:**
+`trasformazione`: "Bassa" (Format), "Media" (Encryption).
+`DET`: 5 (Format), 1 (Encryption).
+
+**Wait, 1.2:**
+`FTR`: expense, share, refund, person.
+`tipo_ep`: "Matematico".
+`DET`: 10.
+
+**Wait, 3.2:**
+`modifiche`: [1], [3].
+`RET`: 1.
+`DET`: 3.
+
+**Wait, 1.5:**
+`record`: 4 (Person), 8 (Category).
+`attributi`: 1 (Person), 4 (Category).
+
+**Wait, 2.4:**
+`metodi_aggiuntivi`: 2.
+`DET`: 10.
+
+**Wait, 2.1:**
+`proprieta`: 3.
+`elementi_ui`: "text box", "button", "label", "drop-down list", "icon".
+
+**Wait, 2.2:**
+`help_object`: "Help Divisione", "Help Saldi", "FAQ".
+`screenshot`: false.
+
+**Wait, 1.4:**
+`FTR`: 2.
+`DET`: 10.
+
+**Wait, 1.1:**
+`requisiti`: ["RF01", "RF03", "RF04", "RF06"].
+
+**Wait, 1.2:**
+`requisiti`: ["RF05"].
+
+**Wait, 1.3:**
+`requisiti`: ["RNF01", "RNF06"].
+
+**Wait, 1.4:**
+`requisiti`: ["RNF01", "RF04"].
+
+**Wait, 1.5:**
+`requisiti`: ["RNF05"].
+
+**Wait, 2.1:**
+`requisiti`: ["RNF02", "RNF03"].
+
+**Wait, 2.2:**
+`requisiti`: ["RNF03"].
+
+**Wait, 2.4:**
+`requisiti`: ["RNF04"].
+
+**Wait, 3.2:**
+`requisiti`: ["RNF05", "RF06", "RF04"].
+
+**Wait, 3.1:**
+False.
+
+**Wait, 3.3:**
+False.
+
+**Wait, 4.1:**
+False.
+
+**Wait, 4.2:**
+False.
+
+**Wait, 2.3:**
+False.
+
+I will now construct the JSON.

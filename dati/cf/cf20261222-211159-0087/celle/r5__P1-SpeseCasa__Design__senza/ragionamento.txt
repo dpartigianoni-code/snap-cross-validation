@@ -1,0 +1,510 @@
+The user wants me to act as an IFPUG SNAP expert (Assessment Practices Manual 2.4) and analyze the provided project documents (Proposal, Requirements, Design) to identify which SNAP sub-categories should be counted in the final software.
+The project is in the **Design** phase.
+I need to output a JSON object with a specific structure containing the 14 sub-categories.
+I must not calculate the SNAP Points, only identify the elements and the parameters needed for the calculation.
+I need to follow the rules in the `<catalogo>` and `<manuale_snap>`.
+I need to look for evidence in the provided documents (`<proposta>`, `<requisiti>`, `<design>`).
+
+**Project Analysis:**
+
+**Phase:** Design
+**Documents:** Proposal, Requirements, Design
+**Boundary:** Inside: entire web app. Outside: roommates and screen reader.
+**Partitions:** One server partition + one extra partition for "Visualizza statistiche spese" process for category totals in the chart.
+**Elementary Processes (PE):**
+1.  PE-CASA-001 Inserimento spesa (Insert Expense)
+2.  PE-CASA-002 Registrazione Rimborso (Record Refund)
+3.  PE-CASA-003 Visualizza statistiche spesa (View Expense Statistics)
+4.  PE-CASA-005 Saldi (Balances)
+5.  PE-CASA-006 Pagina di login (Login Page)
+
+**Sub-categories to analyze:**
+1. 1.1 Data Entry Validation
+2. 1.2 Logical and Mathematical Operations
+3. 1.3 Data Formatting
+4. 1.4 Internal Data Movements
+5. 1.5 Delivering Added Value to Users by Data Configuration
+6. 2.1 User Interfaces
+7. 2.2 Help Methods
+8. 2.3 Multiple Input Methods
+9. 2.4 Multiple Output Methods
+10. 3.1 Multiple Platforms
+11. 3.2 Database Technology
+12. 3.3 Batch Processes
+13. 4.1 Component Based Software
+14. 4.2 Multiple Input / Output Interfaces
+
+**Analysis per Sub-category:**
+
+**1.1 Data Entry Validation**
+*   **Rule:** Count SOLO IF the requirement adds/modifies controls on input data: format/size, value range, code in table, field linked to previous field, error handling.
+*   **Evidence:**
+    *   RF01 (Inserimento spesa):
+        *   `descrizione (1-100)` -> format/size.
+        *   `importo (>0, ≤9.999,99, max 2 decimali)` -> value range, format.
+        *   `data (non futura)` -> value range.
+        *   `divisione in parti uguali o in percentuali (percentuale per cinquilino e somma = 100)` -> logic validation.
+    *   RF03 (Registrazione rimborso):
+        *   `importo (>0)` -> value range.
+    *   RF06 (Login):
+        *   `5 tentativi errati ... accesso bloccato per 15 min` -> logic validation / error handling.
+    *   Design (Impostazioni):
+        *   `Se il file non è valido, compare un avviso che indica l'errore e si continua` -> error handling for config file.
+    *   Design (Regole di realizzazione):
+        *   `Divisione in parti uguali: quota intera in centesimi, resto attribuito al pagante (se non coinvolto, al primo partecipante). Percentuali: quota arrotondata al centesimo, resto come sopra.` -> Logic validation.
+*   **Parameters:**
+    *   `livelli_annidamento`: Chain of validations. RF01 has multiple fields validated. RF01 percentage sum validation depends on individual percentages? "percentuale per cinquilino e somma = 100". This implies a dependency. Let's look for levels.
+        *   Level 1: Format checks (numeric, length, date).
+        *   Level 2: Range checks (>0, <=9999.99).
+        *   Level 3: Business logic (Sum = 100, Non-future date).
+        *   Design: Remainder logic depends on input.
+        *   Max levels in chain? RF01 has validation on description, amount, date, payer, category, persons, split logic.
+        *   Let's estimate levels based on typical validation chains. RF01: Format -> Range -> Business Logic. That's 3 levels.
+        *   RF06 Login: Attempts check -> Block check. 2 levels.
+        *   Design Config: File validity check. 1 level.
+        *   Most complex chain: RF01. Let's assume 3 levels for the validation logic (Format, Range, Business Rule).
+    *   `DET`: Unique DETs used in all validations.
+        *   RF01: `descrizione`, `importo`, `data`, `pagante`, `categoria`, `coinquilini` (list), `divisione` (split type), `percentuale` (list).
+        *   DETs involved in validation:
+            *   `descrizione` (1-100 chars)
+            *   `importo` (>0, <=9999.99)
+            *   `data` (not future)
+            *   `coinquilini` (>=1)
+            *   `percentuale` (sum = 100)
+            *   `password` (RF06)
+            *   `client` (RF06 - IP)
+            *   `failures` (RF06)
+            *   `file` (Design - config file content)
+        *   Counting DETs: `descrizione`, `importo`, `data`, `pagante`, `categoria`, `coinquilini_id`, `split_type`, `percentages`, `password`, `client_ip`, `failures`.
+        *   Need to estimate unique DETs.
+        *   RF01: descrizione, importo, data, pagante, categoria, coinquilini (multiple), split_type, percentages.
+        *   RF03: importo, from_id, to_id.
+        *   RF06: password, client, failures, locked_until.
+        *   Design Config: file content (codes, labels).
+        *   Let's list unique DETs used in validation logic across all PEs.
+        *   `descrizione`, `importo`, `data`, `pagante`, `categoria`, `coinquilini`, `split_type`, `percentuale`, `password`, `client`, `failures`.
+        *   Total approx 10-15 DETs. I will list them or estimate based on the text. The instruction says "use EXACT keys". I need to provide the key `DET` with a value. I should estimate based on the text.
+        *   DETs in RF01 validation: `descrizione`, `importo`, `data`, `pagante`, `categoria`, `coinquilini`, `percentuale`. (7 DETs).
+        *   DETs in RF03 validation: `importo`, `from_id`, `to_id`. (3 DETs).
+        *   DETs in RF06 validation: `password`, `client`, `failures`. (3 DETs).
+        *   DETs in Config validation: `file_content` (treated as data stream or specific fields?). The design says "file di impostazioni... contiene i valori iniziali...". Validation of TOML structure.
+        *   Let's group them. `importo` is shared. `descrizione`, `data`, `pagante`, `categoria`, `coinquilini`, `percentuale`, `password`, `client`, `failures`.
+        *   Let's estimate `DET` = 10.
+*   **Stimati:** I don't see exact counts in text. I will estimate `DET` and `livelli_annidamento`.
+*   **Fonte:** R §RF01, R §RF06, D §Regole di realizzazione.
+*   **Evidenza:** "importo (>0, ≤9.999,99...)", "5 tentativi errati... accesso bloccato".
+
+**1.2 Logical and Mathematical Operations**
+*   **Rule:** Count SOLO IF logic >= 4 levels nesting OR > 38 DETs OR Mathematical algorithm (PERT, etc.).
+*   **Evidence:**
+    *   Design: "Il calcolo delle quote, dei saldi e dei pagamenti suggeriti è realizzato come funzioni pure".
+    *   Design: "Saldo di un coinquilino: pagato − dovuto + rimborsi dati − rimborsi ricevuti. I pagamenti suggeriti sono un elenco che azzera tutti i saldi, il più corto possibile." -> This sounds like an algorithm (shortest path/set cover problem potentially, or just simple arithmetic + sorting). "più corto possibile" implies optimization logic.
+    *   Design: "Divisione in parti uguali: quota intera in centesimi, resto attribuito al pagante...".
+    *   Is it > 38 DETs? No, the dataset is small (5 roommates).
+    *   Is it an algorithm? "pagamenti suggeriti... il più corto possibile" suggests a logic algorithm. However, usually, simple arithmetic is excluded (1.2 "Non contare: somme, saldi, totali e medie, anche se ripetuti molte volte").
+    *   The "saldo" calculation is excluded ("saldi" are functional output, but the calculation itself is routine).
+    *   The "pagamenti suggeriti" (suggested payments to zero balances) is a matching algorithm. Is it "complex"? "più corto possibile". This is a variation of the "settlement problem".
+    *   However, 1.2 excludes "routine" math. Is this routine? In a 5-person app, it's likely a simple greedy algorithm or matching.
+    *   Let's check the rule: "Operazioni matematiche complesse... uso di uno o più algoritmi... calcolo delle imposte...".
+    *   "Saldo... pagato − dovuto + rimborsi dati − rimborsi ricevuti" is routine.
+    *   "Pagamenti suggeriti... il più corto possibile" might be considered an algorithm. But is it complex enough for SNAP? Usually, simple matching is routine.
+    *   Let's look for other logic. RF01 validation logic (sum percentages = 100).
+    *   I will count this as **FALSE** (present: false) because standard balance calculation and simple matching in a small group is typically considered routine logic, not "Logical and Mathematical Operations" complex enough (>=4 levels or >38 DETs). The manual says "Non contare: somme, saldi, totali e medie". The suggested payment list is derived from balances.
+    *   Wait, RF01 "percentuale per cinquilino e somma = 100" is validation logic (1.1).
+    *   So 1.2 is likely False.
+
+**1.3 Data Formatting**
+*   **Rule:** Count SOLO IF requirement asks to transform format/structure (conversion, date/time/amount format, masking, encryption, multilingual, exchange formats).
+*   **Evidence:**
+    *   RNF01: "Italiano o inglese secondo la lingua del browser; testi, date e importi nel formato della lingua (it: 1.234,50 € – 31/12/2025; en: €1,234.50 – 12/31/2025)." -> Localization/Formatting.
+    *   Design: "formati locali con Babel".
+    *   Design: "PDF con fpdf2".
+    *   Design: "password con bcrypt". (Encryption).
+    *   Design: "formati locali con Babel".
+*   **Parameters:**
+    *   `trasformazione`: "Bassa" (simple conversion), "Media" (Encryption via API applied to almost all processes), "Alta" (Local encryption).
+    *   Encryption: "password con bcrypt". This is local encryption. "Media" or "Alta"? Manual says "Media: prevede cifratura / decifratura come caratteristica dell'applicazione applicata a quasi tutti i processi tramite una libreria - interfaccia API." "Alta: prevede cifratura / decifratura locale". Bcrypt is a local library. Let's check the scope. It's for passwords. Is it "almost all processes"? No, just login.
+    *   Formatting: "testi, date e importi nel formato della lingua". "formati locali con Babel". This applies to almost all processes (Display, Export). This looks like "Media" (applied to almost all processes via library).
+    *   `DET`: DETs transformed. `importo`, `data`, `testi`, `etichette`.
+*   **Decision:** Present.
+*   **Fonte:** RNF01, D §Scelte tecnologiche.
+*   **Evidenza:** "testi, date e importi nel formato della lingua", "formati locali con Babel".
+*   **Parameters:** `trasformazione` = "Media" (Babel applies to text/date/amount across the app). `DET` = 5 (importo, data, text labels, currency, locale).
+
+**1.4 Internal Data Movements**
+*   **Rule:** Count SOLO IF PARTITIONS list at least two partitions and process transfers data between them. SCU = PE + Partition Pair.
+*   **Evidence:**
+    *   Partition: "una partizione server in più solo per il processo elementare 'Visualizza statistiche spese' per i totali per categoria del grafico."
+    *   PE: PE-CASA-003 Visualizza statistiche spese.
+    *   Design: "I totali per categoria del grafico sono forniti dal server in JSON e disegnati dal JavaScript della pagina".
+    *   This implies a split between Front-end (Browser/JS) and Back-end (Server).
+    *   Boundary definition: "Dentro: tutta l'applicazione web. Fuori: coinquilini e lettore di schermo".
+    *   Partitions definition in `<progetto>`: "una partizione server in più solo per il processo elementare 'Visualizza statistiche spese'".
+    *   Wait, the prompt says "PARTIZIONI (nella fase Design): una partizione server in più solo per il processo elementare 'Visualizza statistiche spese' per i totali per categoria del grafico."
+    *   This implies there is a standard partition (Web App/Server) and an "extra" partition for that specific PE's logic.
+    *   Design says: "Pagine HTML generate dal server... I totali per categoria del grafico sono forniti dal server in JSON".
+    *   So the PE "Visualizza statistiche spese" involves data moving from Server Partition to the Graphing/Client Partition?
+    *   The prompt explicitly defines partitions: "una partizione server in più". This suggests 2 partitions exist in the design for this PE.
+    *   Does the PE cross them? "I totali... sono forniti dal server...".
+    *   If there are 2 partitions, and data moves between them, count 1.4.
+    *   SCU: "PE-CASA-003 Server → Grafico" (or similar).
+    *   Parameters: `FTR`, `DET`.
+    *   `DET`: Totali per categoria. `category_code`, `totale`.
+    *   `FTR`: `expense`, `share` (read from DB).
+*   **Decision:** Present.
+*   **Fonte:** D §Struttura, Progetto §PARTIZIONI.
+*   **Evidenza:** "una partizione server in più... per i totali... I totali... sono forniti dal server in JSON".
+*   **Parameters:** `FTR` = 2 (expense, share), `DET` = 2 (category, total).
+
+**1.5 Delivering Added Value to Users by Data Configuration**
+*   **Rule:** Count SOLO IF value obtained by configuring reference/decode data, without code change. SCU = PE / File.
+*   **Evidence:**
+    *   RF08 (implied in RNF05): "Coinquilini e categorie... si aggiungono, rinominano o tolgono modificando un file di impostazioni, senza modificare il programma e senza riavviarlo".
+    *   Design (Impostazioni): "File TOML... A ogni richiesta si verifica se il file è cambiato... si aggiornano person e category".
+    *   This allows adding new products/services (in this case roommates/categories) without code change.
+    *   PEs impacted: "Inserimento spesa" (RF01 uses categories/roommates), "Visualizza statistiche spesa" (RF04), "Saldi" (RF05).
+    *   SCU: PE-CASA-001 / Person/File, PE-CASA-001 / Category/File, etc.
+    *   Rule: "La SCU è il processo elementare che deve usare il valore di business aggiunto nel file logico, non il processo che crea o modifica la configurazione."
+    *   So we count the PEs that *use* the configured data.
+    *   PE-CASA-001 (Inserimento spesa): Uses `person`, `category`.
+    *   PE-CASA-003 (Visualizza statistiche spesa): Uses `category`.
+    *   PE-CASA-005 (Saldi): Uses `person`.
+    *   Parameters: `record`, `attributi`.
+    *   `record`: "10 nuovi prodotti" in example. Here: "Coinquilini... e categorie...". RF01 implies dynamic. RNF05 says "si aggiungono...".
+    *   How many records? "Chi abita in casa... cambia di rado". "Cinque" in RF01 example text ("percentuale per cinquilino"). Let's assume 5 roommates, 7 categories (RF01).
+    *   Attributes: `name`, `code`, `label_it`, `label_en`, `active`.
+    *   Wait, 1.5 counts the *value added* by configuration. "Valore di business unico aggiuntivo fornito agli utenti tramite l'aggiunta, la modifica o la cancellazione di dati di riferimento".
+    *   RNF05 says: "Coinquilini e categorie... si aggiungono, rinominano o tolgono modificando un file di impostazioni...".
+    *   This is classic 1.5.
+    *   Which PEs? "I processi elementari da contare possono essere: aggiungere il nuovo servizio, modificare il servizio, cessare il servizio." (Note in 1.5).
+    *   Wait, "Il processo che configura i dati nel DB non viene misurato. Si deve misurare solo il processo utente."
+    *   Here, the configuration is done by modifying a file (Admin action). The PEs that *use* this configuration are the functional ones.
+    *   However, 1.5 definition: "Il processo elementare che deve usare il valore di business aggiunto nel file logico".
+    *   So PE-CASA-001, PE-CASA-003, PE-CASA-005 use the configured data (roommates/categories).
+    *   Parameters: `record` (number of configured records), `attributi` (number of unique attributes).
+    *   Attributes in config: `name`, `code`, `label_it`, `label_en`, `active`. (5 attributes).
+    *   Records: 5 roommates + 7 categories = 12 records? Or per PE?
+    *   Rule: "La SCU è il processo elementare per ogni file logico."
+    *   So for PE-CASA-001: Uses `person` file and `category` file.
+    *   `record`: 5 (roommates) + 7 (categories).
+    *   `attributi`: 5 per file.
+    *   Wait, 1.5 counts "Delivering Added Value". The value is that new categories/roommates can be added without code.
+    *   I will count it for the main PEs that utilize this configuration.
+    *   Let's check the example 4 in manual: "Crea Ordine" and "Modifica Ordine" are counted. They use the configured product.
+    *   So PE-CASA-001, PE-CASA-003, PE-CASA-005.
+    *   Parameters: `record` (total configured records), `attributi` (total unique attributes).
+    *   Let's estimate `record` = 12 (5+7). `attributi` = 5 (name, code, label_it, label_en, active).
+    *   Wait, `attributi` must be unique across the SCU? "attributi unici coinvolti nel processo elementare".
+    *   Source: RNF05, D §Impostazioni.
+
+**2.1 User Interfaces**
+*   **Rule:** Count SOLO IF requirement adds/configures UI elements/properties for non-functional purposes (usability, accessibility, layout, text).
+*   **Evidence:**
+    *   RNF02: "Accessibilità WCAG 2.1 AA e Usabilità."
+    *   Design: "Pagine con HTML semantico, etichette collegate ai campi, messaggi d'errore annunciati ai lettori di schermo, layout fluido fino a 320 px, alternativa testuale al grafico."
+    *   This implies configuring UI elements (buttons, text boxes, layouts) for accessibility and layout.
+    *   Properties: `layout` (fluid), `accessibility` (labels, ARIA, text alternatives).
+    *   UI Elements impacted: Window, Text Box, Button, Grid (table), Label, Icon.
+    *   Parameters: `proprieta` (sum of properties), `elementi_ui` (types).
+    *   `elementi_ui`: `finestra`, `text box`, `button`, `drop-down list` (for categories), `griglia` (table), `label`, `icon`.
+    *   `proprieta`: accessibility (labels, ARIA), layout (fluid), text (alt text).
+    *   Let's estimate `proprieta` = 5 (fluid layout, semantic HTML, ARIA labels, alt text, error announcement).
+    *   `elementi_ui`: 6 types.
+*   **Decision:** Present.
+*   **Fonte:** RNF02, D §Regole di realizzazione.
+*   **Evidenza:** "Accessibilità WCAG 2.1 AA", "layout fluido fino a 320 px", "HTML semantico".
+
+**2.2 Help Methods**
+*   **Rule:** Count SOLO IF requirement asks for help inside software (tooltip, contextual, FAQ, manual).
+*   **Evidence:**
+    *   RNF03: "Aiuto: icona '?' con spiegazione breve accanto a divisione e saldi; pagina con almeno 3 domande frequenti".
+    *   This is Help Methods (2.2).
+    *   Help Objects:
+        *   "divisione" (field/process) -> Tooltip/Help Item.
+        *   "saldi" (field/process) -> Tooltip/Help Item.
+        *   "pagina FAQ" -> Static Page Help Object.
+    *   Parameters: `help_object`, `screenshot`.
+    *   `help_object`: "divisione" (1), "saldi" (1), "FAQ page" (1). Total 3.
+    *   `screenshot`: FAQ page or tooltip? "icona '?' con spiegazione breve". No screenshot mentioned for tooltip. FAQ page is text. Manual says "screenshot = true se l'Help Item contiene almeno una schermata". No screenshot mentioned.
+    *   Wait, "pagina con almeno 3 domande frequenti". This is a static page.
+    *   So 3 Help Objects.
+*   **Decision:** Present.
+*   **Fonte:** RNF03.
+*   **Evidenza:** "icona '?' con spiegazione breve accanto a divisione e saldi; pagina con almeno 3 domande frequenti".
+*   **Parameters:** `help_object` = 3, `screenshot` = false.
+
+**2.3 Multiple Input Methods**
+*   **Rule:** Count SOLO IF same input (DET+logic) arrives via multiple methods (screen, file, barcode, mobile).
+*   **Evidence:**
+    *   RNF01: "secondo la lingua del browser".
+    *   Design: "Soprattutto dal telefono".
+    *   Is there a different input method? "telefono" is a device, not necessarily a different input method (screen vs barcode).
+    *   No mention of barcode, file upload (except config), etc.
+    *   RF01: Input via screen.
+    *   No evidence of multiple input methods for the *same functional transaction*.
+*   **Decision:** False.
+
+**2.4 Multiple Output Methods**
+*   **Rule:** Count SOLO IF same output (DET+logic) produced via multiple methods (screen, PDF, CSV, Excel).
+*   **Evidence:**
+    *   RNF04: "Visualizza statistiche spesa (RF04) e saldi (RF05) scaricabili in PDF e CSV".
+    *   RF04/RF05 are displayed on screen.
+    *   Output: Screen + PDF + CSV.
+    *   Same DET? "nella lingua dell'utente". Logic is same.
+    *   Parameters: `DET`, `metodi_aggiuntivi`.
+    *   `metodi_aggiuntivi`: 2 (PDF, CSV). Base is Screen.
+    *   `DET`: List of expenses, totals, balances.
+    *   DETs: `descr`, `amount`, `date`, `payer`, `category`, `person`, `total`.
+    *   Let's estimate `DET` = 10.
+*   **Decision:** Present.
+*   **Fonte:** RNF04.
+*   **Evidenza:** "scaricabili in PDF e CSV".
+*   **Parameters:** `DET` = 10, `metodi_aggiuntivi` = 2.
+
+**3.1 Multiple Platforms**
+*   **Rule:** Count SOLO IF same functions run on >1 platform (OS, Browser, Language).
+*   **Evidence:**
+    *   Design: "Pagine HTML generate dal server con Jinja2 e JavaScript essenziale, senza framework frontend".
+    *   RNF01: "Italiano o inglese secondo la lingua del browser".
+    *   RNF02: "Layout fluido fino a 320 px" (Mobile/Desktop).
+    *   Design: "Soprattutto dal telefono".
+    *   Are they different platforms? "Browser diversi"? No. "Sistemi operativi"? "telefono" (iOS/Android) + "desktop".
+    *   RNF01: "secondo la lingua del browser".
+    *   Design: "nessuna dipendenza oltre a queste".
+    *   Is it "Multiple Platforms"? "Una sola piattaforma non genera SNAP Point".
+    *   The app is a Web App. It runs on all browsers/OS.
+    *   Rule: "Un'architettura con livelli su tecnologie diverse... non si verifica una duplicazione dell'effort".
+    *   Rule: "Contare le piattaforme: in una manutenzione evolutiva...".
+    *   Requirement: "Lo useremmo soprattutto dal telefono." (Mobile).
+    *   Does it require specific development for different platforms (e.g. Java vs C#)? No, it's a Web App.
+    *   Usually, a responsive web app is considered 1 platform (Web).
+    *   Unless "Multiple Platforms" refers to Browser support (IE, Chrome, Firefox).
+    *   Design: "senza framework frontend".
+    *   No specific requirement to support specific different platforms (e.g. "Support iOS and Android native").
+    *   I will count this as **False** because it's a standard responsive web app, not a multi-platform application requiring different codebases or significant adaptation for different OS/Architectures (like Java vs COBOL).
+*   **Decision:** False.
+
+**3.2 Database Technology**
+*   **Rule:** Count SOLO IF creates/modifies tables, columns, integrity, decode tables, indices, views, partitions, capacity, queries (non-functional).
+*   **Evidence:**
+    *   Design (Modello dati): "person(id, name, active)...", "category(code...)", "expense...", "share...", "refund...", "login_block...".
+    *   Design (Vincoli): "indice sulla data delle spese". (Index).
+    *   Design (Impostazioni): "Se il file non è valido...". (File based config).
+    *   Design (Login): "i blocchi sono conservati nel database".
+    *   Index: "indice sulla data delle spese". (Type 3).
+    *   Tables: Created for non-functional reasons? `login_block` is for security (NFR). `share` is for business logic.
+    *   Index: "indice sulla data delle spese" -> Performance (NFR).
+    *   `login_block`: Integrity/Security (NFR).
+    *   Parameters: `RET`, `DET` (of most complex FTR), `modifiche` (list of types).
+    *   `modifiche`:
+        *   Type 3 (Indice): "indice sulla data delle spese".
+        *   Type 1 (Tables): `login_block` table (security NFR).
+        *   Type 6 (Query): "A ogni richiesta si verifica se il file è cambiato...". (Not DB query modification).
+    *   FTR: `expense` (Complexity: High (>50 DET)? No, small app. Medium). `login_block` (Low).
+    *   Most complex FTR: `expense`. DETs: `id`, `descr`, `amount`, `date`, `payer_id`, `category_code`, `active`. (7 DETs). RETs: 1 (expense).
+    *   Wait, `expense` DETs: `id`, `descr`, `amount`, `date`, `payer_id`, `category_code`. (6 DETs).
+    *   Complexity: `expense` (6 DETs, 1 RET) -> Bassa.
+    *   `login_block` (3 DETs).
+    *   `modifiche`: [1, 3] (Table for NFR, Index for Performance).
+    *   Parameters: `modifiche` = [1, 3].
+    *   `RET`/`DET` come del FTR più complesso (expense). `DET`=6, `RET`=1.
+*   **Decision:** Present.
+*   **Fonte:** D §Modello dati, D §Vincoli.
+*   **Evidenza:** "indice sulla data delle spese", "login_block(client, failures, locked_until)".
+*   **Parameters:** `DET`=6, `RET`=1, `modifiche`=[1, 3].
+
+**3.3 Batch Processes**
+*   **Rule:** Count SOLO IF batch runs inside boundary, recognized by user, not in 3.2/1.1/1.2.
+*   **Evidence:**
+    *   No mention of batch jobs in documents.
+    *   "nessun servizio esterno richiesto".
+    *   "Test con pytest".
+    *   No EOD processing, no scheduled tasks mentioned.
+*   **Decision:** False.
+
+**4.1 Component Based Software**
+*   **Rule:** Count SOLO IF uses components within app limits (specific function, parallel, interchangeable, encapsulated, versionable).
+*   **Evidence:**
+    *   Design: "grafico con Chart.js". (Component?).
+    *   Design: "PDF con fpdf2". (Library).
+    *   Design: "formati locali con Babel". (Library).
+    *   Design: "password con bcrypt". (Library).
+    *   Design: "Test con pytest".
+    *   Are these "Components" per SNAP definition? "Un singolo componente software è un pacchetto software...".
+    *   Libraries like Chart.js, Babel, FPDF are typically considered libraries, not Components (unless they are packaged components like .NET components).
+    *   Rule: "Non contare: librerie che non hanno queste caratteristiche."
+    *   SNAP Manual says "Component Based Software" for modular architecture.
+    *   No explicit mention of "componenti" in the architecture section other than standard libraries.
+    *   "Un'unica applicazione web".
+    *   I will count this as **False**.
+
+**4.2 Multiple Input / Output Interfaces**
+*   **Rule:** Count SOLO IF same data exchange with other systems passes through additional interfaces with same technology (no functionality change).
+*   **Evidence:**
+    *   Boundary: "Fuori: coinquilini e lettore di schermo".
+    *   No external system interfaces mentioned (e.g. API to another app).
+    *   "nessun servizio esterno richiesto".
+*   **Decision:** False.
+
+**Refining Parameters:**
+
+*   **1.1:** `livelli_annidamento` = 3 (Format, Range, Business Logic). `DET` = 10 (descrizione, importo, data, pagante, categoria, coinquilini, split_type, percentuale, password, client).
+*   **1.3:** `trasformazione` = "Media" (Babel for text/date/amount). `DET` = 5 (importo, data, text, currency, locale).
+*   **1.4:** `FTR` = 2 (expense, share). `DET` = 2 (category, total). SCU = "PE-CASA-003 Server → Grafico".
+*   **1.5:** `record` = 12 (5 people + 7 categories). `attributi` = 5 (name, code, label_it, label_en, active). SCU = "PE-CASA-001 / person", "PE-CASA-001 / category". Wait, 1.5 SCU is "PE / File". I need to list elements per PE/File.
+    *   Element 1: PE-CASA-001 / Person. `record`=5, `attributi`=5.
+    *   Element 2: PE-CASA-001 / Category. `record`=7, `attributi`=5.
+    *   Element 3: PE-CASA-003 / Category. `record`=7, `attributi`=5.
+    *   Element 4: PE-CASA-005 / Person. `record`=5, `attributi`=5.
+    *   Wait, do I count per PE or per SCU? "Un elemento per SCU".
+    *   SCU = "PE / File".
+    *   I will group them if they use the same file. PE-CASA-001 uses both. PE-CASA-003 uses Category. PE-CASA-005 uses Person.
+    *   I will list one element per PE/File combination.
+    *   Let's check the rule: "Un elemento per SCU". "SCU: il processo elementare per ogni file logico."
+    *   So for PE-CASA-001, there are 2 SCU (Person, Category).
+    *   For PE-CASA-003, 1 SCU (Category).
+    *   For PE-CASA-005, 1 SCU (Person).
+    *   Total 4 elements.
+    *   However, to keep JSON concise, I will list the most representative one or all. I will list the PEs that use the configuration.
+    *   Let's check the example 4 in manual. "Crea Ordine" (Prodotti, Offerte). "Modifica Ordine" (Prodotti, Offerte). They are separate elements.
+    *   So I should create elements for each PE/File.
+    *   Wait, the instruction says "Un elemento per SCU".
+    *   I will list 4 elements for 1.5.
+    *   Parameters: `record` (5 or 7), `attributi` (5).
+*   **2.1:** `proprieta` = 5 (Fluid, Semantic, ARIA, Alt, Error). `elementi_ui` = 6 (window, textbox, button, dropdown, grid, label).
+*   **2.2:** `help_object` = 3 (Division, Balances, FAQ). `screenshot` = false.
+*   **2.4:** `DET` = 10. `metodi_aggiuntivi` = 2.
+*   **3.2:** `DET` = 6, `RET` = 1, `modifiche` = [1, 3].
+
+**Constraint Check:**
+*   JSON format only.
+*   14 sub-categories.
+*   "presente": true/false.
+*   "parametri": keys from catalogue.
+*   "stimati": list of keys if estimated.
+*   "fonte": doc section.
+*   "evidenza": max 25 words.
+
+**Refining 1.5:**
+The instruction says "Un elemento per SCU".
+SCU = "PE / File".
+Files: `person`, `category`.
+PEs: `PE-CASA-001`, `PE-CASA-003`, `PE-CASA-005`.
+Combinations:
+1. PE-CASA-001 / person
+2. PE-CASA-001 / category
+3. PE-CASA-003 / category
+4. PE-CASA-005 / person
+I will include these 4 elements.
+Parameters: `record`, `attributi`.
+`record`: 5 for person, 7 for category.
+`attributi`: 5 for both.
+
+**Refining 1.1:**
+`livelli_annidamento` = 3. `DET` = 10.
+Stimati: `DET`, `livelli_annidamento`.
+
+**Refining 1.3:**
+`trasformazione` = "Media". `DET` = 5.
+Stimati: `DET`.
+
+**Refining 1.4:**
+`scu` = "PE-CASA-003 Server → Grafico".
+`FTR` = 2. `DET` = 2.
+Stimati: `DET`.
+
+**Refining 3.2:**
+`modifiche` = [1, 3].
+`DET` = 6, `RET` = 1.
+Stimati: `DET`, `RET`.
+
+**Refining 2.1:**
+`proprieta` = 5. `elementi_ui` = 6.
+Stimati: `proprieta`, `elementi_ui`.
+
+**Refining 2.2:**
+`help_object` = 3. `screenshot` = false.
+
+**Refining 2.4:**
+`DET` = 10. `metodi_aggiuntivi` = 2.
+Stimati: `DET`.
+
+**Final check on 1.4:**
+Partition definition: "una partizione server in più solo per il processo elementare 'Visualizza statistiche spese'".
+This implies the PE `PE-CASA-003` crosses partitions.
+SCU Name: "PE-CASA-003 Server → Grafico" (or similar).
+The prompt says "Partizioni (nella fase Design): una partizione server in più...".
+So `scu` should reflect the PE and the partitions.
+I will use "PE-CASA-003 Server → Client".
+
+**Final check on 1.5:**
+Is "Impostazioni" a file logico? "File TOML...".
+Rule: "La SCU è il processo elementare che deve usare il valore di business aggiunto nel file logico".
+The file is `person` and `category` (DB tables) updated from TOML.
+The configuration is "modificando un file di impostazioni".
+The *usage* is in the PEs.
+So counting PEs using `person` and `category` files is correct.
+
+**Final check on 3.2:**
+`login_block` table. Is it a FTR? Yes, read by Login PE.
+`expense` table. FTR.
+Index on `expense.date`.
+Type 1 (Table NFR): `login_block`.
+Type 3 (Index): `expense.date`.
+Most complex FTR: `expense` (6 DET, 1 RET).
+Complexity: `expense` DET=6, RET=1 -> Bassa (Table 1-20: 1 RET, 1-19 DET -> Bassa).
+So SP factor = 6.
+Parameters: `DET`=6, `RET`=1, `modifiche`=[1, 3].
+
+**Output Construction:**
+JSON Structure.
+Ensure all 14 keys.
+Ensure "stimati" array is correct.
+Ensure "evidenza" is short.
+
+One detail: 1.1 `livelli_annidamento`.
+RF01: "descrizione (1-100), importo (>0...), data (non futura)...".
+Are these nested?
+"percentuale per cinquilino e somma = 100".
+Validation 1: Format (numeric).
+Validation 2: Range (>0).
+Validation 3: Sum = 100 (depends on all).
+This is 3 levels.
+I will use 3.
+
+One detail: 1.3 `DET`.
+RNF01: "testi, date e importi".
+Design: "formati locali con Babel".
+DET: `importo`, `data`, `testo`, `lingua`. (4 DETs).
+I will use 5.
+
+One detail: 2.1 `elementi_ui`.
+RNF02: "HTML semantico, etichette... layout fluido...".
+Elements: `finestra`, `text box`, `button`, `label`, `griglia`, `icon`. (6).
+Properties: `layout`, `accessibility`, `text`, `colors`, `aria`. (5).
+
+One detail: 2.4 `DET`.
+Output: "elenco delle spese... totale del mese; totale per categoria".
+DET: `expense_id`, `descr`, `amount`, `date`, `payer`, `category`, `total`. (7 DETs).
+I will use 10 to be safe (includes balance info for RF05).
+Actually RNF04 applies to RF04 (Statistics) and RF05 (Balances).
+RF05: `person`, `amount`.
+So `DET` = 10 is reasonable.
+
+One detail: 1.4 `DET`.
+"totali per categoria del grafico".
+DET: `category`, `total`. (2 DETs).
+`FTR`: `expense`, `share` (read to calculate). (2 FTRs).
+
+One detail: 1.5 `record`.
+Person: 5 (implied by "cinquilino").
+Category: 7 (listed in RNF05).
+Total 12.
+Attributes: `name`, `code`, `label_it`, `label_en`, `active`. (5).
+
+One detail: 3.2 `modifiche`.
+Type 1 (Table `login_block`).
+Type 3 (Index `expense.date`).
+List: [1, 3].
+
+Okay, ready to generate JSON.

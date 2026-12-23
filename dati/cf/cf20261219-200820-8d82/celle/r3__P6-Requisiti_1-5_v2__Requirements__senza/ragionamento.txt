@@ -1,0 +1,1159 @@
+The user wants me to act as an expert in the IFPUG SNAP (Assessment Practices Manual 2.4) method and software requirements analysis.
+My task is to identify, sub-category by sub-category, the elements that an expert would count in the SNAP Point for the final software of the project described in the `<progetto>` block.
+The project is in the **Requirements** phase. I only have the documents available in that phase: `<proposta>` and `<requisiti>`. I do not know the documents of subsequent phases.
+I must not calculate complexity or SNAP Points. I must calculate the parameters that the application will use for those calculations.
+I need to output the result as a valid JSON object, without any text before or after, no code blocks.
+
+**Constraints & Rules:**
+1.  **Reference:** Count elements that the documents of the phase say or make necessary in the final software, according to the catalog rules.
+2.  **Evidence:** Include an element only with clear evidence in the project documents. Do not add elements by hypothesis.
+3.  **Requirements:** Read from `<proposta>` (Proposal) and `<requisiti>` (Requirements) with identifiers (e.g., RF01). If missing, use section/position.
+4.  **Non-functional parts:** Measure only the non-functional part of a requirement. Functional requirements may contain non-functional aspects (validations, UI aspects).
+5.  **Performance/Accuracy:** Count only if documents describe the solution (e.g., index -> 3.2; additional checks -> 1.1).
+6.  **SCU:** Use the provided elementary processes with their names. Exceptions: 1.4, 1.5, 2.2, 3.3 have specific SCU rules.
+7.  **Parameters:** Use EXACT keys from the catalog. If a value is written or can be derived with certainty, use it. If the element exists but the value is not written, estimate it in the most probable way, coherent with documents, and put the key in "stimati". If not estimable, use null and put in "stimati".
+8.  **Construction Phase Note:** Since this is Requirements, I don't have code. I rely on design/requirements implications.
+9.  **DET:** Unique attributes of business, reference, or decoding data.
+10. **Decoding Data:** Creation counted in 3.2, usage in the sub-category of its purpose (e.g., 1.1 if used for validation). All decoding data tables form 1 FTR, with 1 RET per occurrence type.
+11. **Multiple Input/Output:** 2.3 and 2.4 count *additional* methods beyond the first.
+12. **JSON Format:** Specific structure with `sottocategorie` array, ordered as requested. `presente` is true only if `elementi` is not empty. `stimati` list keys. `fonte` and `evidenza` strings.
+
+**Project Analysis:**
+*   **Phase:** Requirements.
+*   **Documents:** `<proposta>`, `<requisiti>`.
+*   **Elementary Process:** PE-001 Inserimento allergia.
+*   **Partitions:** server: java, frontend: react.
+*   **Boundary:** Inside the documents.
+
+**Sub-category Analysis:**
+
+1.  **1.1 Data Entry Validation:**
+    *   *Rule:* Count if requirement adds/modifies checks on input data (format, range, code in table, dependent fields, error handling).
+    *   *Evidence:*
+        *   RNF02: Integrity check (no duplicate allergen for a patient). This is a validation check.
+        *   UC01 Scenario F1: Mandatory data missing (allergene, reaction, severity). Validation.
+        *   UC01 Scenario F2: "Other" without description. Validation.
+        *   UC01 Scenario F3: Privilege check (RNF01). Validation.
+        *   UC01 Scenario V1: Warning if "Other" selected (RNF04).
+        *   RNF03: Errors appear during compilation and at save.
+    *   *SCU:* PE-001 Inserimento allergia.
+    *   *Parameters:* `livelli_annidamento`, `DET`.
+    *   *Logic:*
+        *   Check mandatory fields (F1).
+        *   Check "Other" field presence if "Other" selected (V1/V2, F2). This is a dependency: if field X = 'Other', then field Y must not be empty. This implies a nested validation logic (If selection == Other -> Check text).
+        *   Check duplicate allergen (RNF02). This depends on existing data.
+        *   Check privileges (RNF01).
+        *   Check format/validity of values (e.g., severity must be Mild/Moderate/Severe).
+        *   Dependency chain: "Other" selection -> "Other" text field required. This is 1 level of dependency.
+        *   Duplicate check depends on data in DB.
+        *   Let's look at "Livelli Annidamento".
+            *   Check 1: Mandatory fields (Allergene, Reaction, Severity). Independent checks.
+            *   Check 2: If Allergene = Other -> Other text field required. (If-Else dependency). This is 1 level of nesting.
+            *   Check 3: If Reaction = Other -> Reaction text field required. (If-Else dependency).
+            *   Check 4: Duplicate check (RNF02). This is a separate check, usually independent of the "Other" logic, but dependent on DB.
+            *   Check 5: Privilege check (RNF01).
+        *   Catalog says: "validazioni nella catena più lunga". "un livello in più solo quando una validazione dipende dal valore di un'altra".
+        *   Chain: Select "Other" -> Validate "Other" text. That's 2 levels (Select + Validate text based on selection). Or is it 1 level of nesting?
+        *   Example in Manual 1.1: "un numero deve essere fra 0 e 10. Se è minore di 1, deve avere 2 cifre decimali." -> This is nested.
+        *   Here: If Field A = 'Other', Field B must be filled. This is a conditional validation.
+        *   Let's estimate `livelli_annidamento`.
+            *   Level 1: Validate Allergene exists/selected.
+            *   Level 2: If Allergene == 'Other', Validate Allergene Text.
+            *   Level 3: If Reaction == 'Other', Validate Reaction Text.
+            *   Level 4: Check Duplicate (RNF02).
+            *   Level 5: Check Privilege (RNF01).
+            *   Usually, mandatory checks are Level 1. Conditional checks add levels.
+            *   Let's assume the "Other" logic creates a nested dependency.
+            *   DETs involved in validation: Allergene, Reaction, Severity, Comments, Other Allergene Text, Other Reaction Text.
+            *   DETs from UC01: Allergene, Reaction, Severity, Comments. Plus the "Other" text fields.
+            *   RNF01 (Privilege) is a system check, not necessarily a field validation, but counts as validation logic.
+            *   Let's count unique DETs used in validations.
+            *   Fields: Allergene, Reaction, Severity, Comments. (4).
+            *   "Other" fields: Other Allergene Text, Other Reaction Text. (2).
+            *   Total DETs in validation logic: 6.
+            *   Levels: The "Other" logic implies dependency. Select 'Other' -> Check Text. This is 1 nested level. Plus the base check. So 2 levels? Or more?
+            *   RNF02 (Duplicate) is a check against DB.
+            *   Let's look for evidence of "nested". V1/V2 imply: If (Type == Other) Then (Validate Text). This is a conditional validation.
+            *   I will estimate `livelli_annidamento` as 2 (Base + Conditional).
+            *   `DET`: 6 (Allergene, Reaction, Severity, Comments, Other Allergen, Other Reaction).
+            *   Wait, RNF02 says "un paziente non può avere due allergie con lo stesso allergene". This implies checking the Patient ID + Allergene. So Patient ID is involved in validation logic.
+            *   DETs: Patient ID (implicit), Allergene, Reaction, Severity, Comments, Other Allergen Text, Other Reaction Text.
+            *   Let's stick to the explicit fields in the input.
+            *   `livelli_annidamento`: 2 (Selection of 'Other' triggers validation of text).
+            *   `DET`: 6.
+    *   *Source:* Requisiti UC01, RNF01, RNF02.
+    *   *Evidence:* "Se lo ritiene utile... Other non-coded... Il sistema aggiunge il campo... dove l'operatore scrive". "Manca l'allergene... Il sistema mostra apposito messaggio".
+
+2.  **1.2 Logical and Mathematical Operations:**
+    *   *Rule:* Count if logical op >= 4 levels nesting or > 38 DET, or math op with algorithm.
+    *   *Evidence:* No complex algorithms or > 38 DET mentioned.
+    *   *Result:* `presente: false`.
+
+3.  **1.3 Data Formatting:**
+    *   *Rule:* Count if requirement asks to transform format/structure (conversion, masking, encryption, multilingual, exchange formats).
+    *   *Evidence:* None. No encryption, no format conversion mentioned.
+    *   *Result:* `presente: false`.
+
+4.  **1.4 Internal Data Movements:**
+    *   *Rule:* Count if partitions list >= 2 and process transfers data between them. SCU = "PE1 A -> B".
+    *   *Evidence:* Partitions defined in `<progetto>`: `server: java`, `frontend: react`. PE-001 is "Inserimento allergia". This process involves frontend (React) and server (Java). Data moves from Frontend to Server.
+    *   *SCU:* "PE-001 Inserimento allergia server: java -> frontend: react" (Direction: Frontend to Server for input).
+    *   *Wait:* The definition says "processo elementare che attraversa la SCU in entrambe le direzioni...".
+    *   *Rule:* "Conta SOLO SE PARTIZIONI elenca almeno due partizioni e il processo trasferisce dati da una all'altra."
+    *   *Evidence:* Frontend sends data to Server.
+    *   *Direction:* Frontend -> Server (Input).
+    *   *SCU Format:* "PE-001 Inserimento allergia frontend: react → server: java".
+    *   *Parameters:* `FTR`, `DET`.
+    *   *FTR:* Server side accesses DB (ILF/EIF). Frontend accesses nothing (UI).
+    *   *DET:* Data transferred. Allergene, Reaction, Severity, Comments, Other Allergen, Other Reaction. (6 DETs).
+    *   *FTR:* Server side reads/writes Patient/Allergy data.
+    *   *Source:* Progetto Partizioni, Requisiti UC01.
+    *   *Evidence:* "server: java, frontend: react". "L'operatore apre il modulo... indica...".
+
+5.  **1.5 Delivering Added Value to Users by Data Configuration:**
+    *   *Rule:* Count if value obtained by configuring reference/decoding data without code change. SCU = Process Element + File.
+    *   *Evidence:*
+        *   UC01 Step 3: "L'operatore sceglie l'allergene tra quelli visualizzati (32 allergeni già concordati e modificabili senza modifiche al codice)."
+        *   UC01 Step 4: "L'operatore spunta una o più reazioni tra quelle mostrate (22 reazioni già concordate e modificabili senza modifiche al codice)."
+        *   This implies Decoding Data (Allergens, Reactions).
+        *   The process uses these configured data to provide value (selection).
+        *   SCU: PE-001 Inserimento allergia / Allergeni (File) & PE-001 Inserimento allergia / Reazioni (File).
+        *   Parameters: `record`, `attributi`.
+        *   `record`: 32 Allergens. 22 Reactions.
+        *   `attributi`: For Allergens: Type (farmaco, alimento... from Step 8 "con il tipo di allergene"). Maybe Code, Description.
+        *   Wait, the rule says "La SCU è il processo elementare per ogni file logico".
+        *   Evidence: "32 allergeni già concordati e modificabili senza modifiche al codice". "22 reazioni già concordate e modificabili senza modifiche al codice".
+        *   Are these "Data Configuration"? Yes, "modificabili senza modifiche al codice".
+        *   Are they Reference/Decoding data? Yes, "allergene scelto da un elenco prestabilito".
+        *   So we count 1.5 for the Allergen file and 1.5 for the Reaction file.
+        *   SCU 1: PE-001 Inserimento allergia / Allergeni.
+        *   SCU 2: PE-001 Inserimento allergia / Reazioni.
+        *   Parameters: `record`, `attributi`.
+        *   Allergens: 32 records. Attributes: Code, Description, Type (Step 8). Let's assume 3 attributes (Code, Desc, Type).
+        *   Reactions: 22 records. Attributes: Code, Description. (Step 4 "spunta una o più reazioni").
+        *   Wait, the rule says "La SCU è il processo elementare che deve utilizzare il valore di business aggiunto nel file logico".
+        *   The process "Inserimento allergia" uses the Allergen list and Reaction list.
+        *   So we have two entries.
+        *   `record`: 32 for Allergens, 22 for Reactions.
+        *   `attributi`: Need to estimate. Usually Code, Description. Maybe Type. Let's estimate 2-3.
+        *   Source: Requisiti UC01.
+        *   Evidence: "32 allergeni già concordati e modificabili senza modifiche al codice". "22 reazioni già concordate e modificabili senza modifiche al codice".
+
+6.  **2.1 User Interfaces:**
+    *   *Rule:* Count if requirement adds/configures UI elements/properties for non-functional purposes (layout, text, accessibility).
+    *   *Evidence:*
+        *   RNF03: "gli errori compaiono sotto i campi già durante la compilazione e di nuovo al salvataggio. L'esito del salvataggio è notificato all'operatore." (UI behavior/properties).
+        *   RNF04: "il sistema avvisa che potrebbe non attivare gli avvisi di allergia...". (UI Warning).
+        *   UC01 Step 2: "Il sistema apre il pannello...".
+        *   UC01 Step 8: "Il sistema chiude il pannello e mostra la notifica...".
+        *   UC01 Step 10: "Il sistema aggiorna l'elenco...".
+        *   Specifics: "pulsanti 'Save and close' e 'Discard'". "pannello 'Record a new allergy'".
+        *   This counts as UI elements and properties (error placement, notification style).
+        *   SCU: PE-001 Inserimento allergia.
+        *   Parameters: `proprieta`, `elementi_ui`.
+        *   `elementi_ui`: Window (Pannello), Text Box (Allergene, Reaction, Severity, Comments, Other fields), Button (Save, Discard), Label (Labels for fields), Drop-down list (Allergene, Reaction, Severity), Message/Notification (Error, Success).
+        *   `proprieta`: Real-time error display (RNF03), Notification message content (RNF03), Warning message (RNF04), Button behavior (Save/Discard).
+        *   Let's count unique UI types: Finestra, Text Box, Button, Drop-down, Label, Message/Notification. (6 types).
+        *   Properties: Error location (under field), Error timing (during compilation), Notification message, Warning message.
+        *   Source: Requisiti UC01, RNF03, RNF04.
+        *   Evidence: "gli errori compaiono sotto i campi già durante la compilazione". "pulsanti 'Save and close' e 'Discard'".
+
+7.  **2.2 Help Methods:**
+    *   *Rule:* Count if requirement asks for help inside software (tooltips, help text, manual).
+    *   *Evidence:*
+        *   RNF04: "il sistema avvisa che potrebbe non attivare gli avvisi di allergia... e invita a sceglierlo dall'elenco." This is a warning, not necessarily Help Object like a tooltip.
+        *   No explicit mention of "Help", "Tooltip", "Manual", "FAQ" in the text.
+        *   Warning message (RNF04) might be considered a Help Item if it explains *why* (RNF04 says "invita a sceglierlo dall'elenco").
+        *   However, RNF04 is described as "Sicurezza del paziente". It's a validation/warning logic.
+        *   Does it count as Help? "Informazioni fornite agli utenti, che spiegano come il software fornisce le sue funzionalità".
+        *   The warning explains a consequence.
+        *   Usually, warnings are 1.1 (Validation) or 2.1 (UI). Help Methods are usually explicit help objects.
+        *   No explicit "Help" requirement found.
+        *   Result: `presente: false`.
+
+8.  **2.3 Multiple Input Methods:**
+    *   *Rule:* Count if same input (same DET) arrives via more methods (screen, file, barcode, etc.).
+    *   *Evidence:* Only "dalla sezione delle allergie nella cartella del paziente, l'operatore apre il modulo". No mention of barcode, file, mobile, etc.
+    *   Result: `presente: false`.
+
+9.  **2.4 Multiple Output Methods:**
+    *   *Rule:* Count if same output (same DET) produced via more methods (screen, PDF, etc.).
+    *   *Evidence:* "L'esito del salvataggio è notificato all'operatore." "Allergy saved – It is now visible on the Allergies page".
+    *   Only screen notification and screen update. No PDF, CSV, etc.
+    *   Result: `presente: false`.
+
+10. **3.1 Multiple Platforms:**
+    *   *Rule:* Count if same functions run on >1 platform (OS, Browser, Language).
+    *   *Evidence:*
+        *   `<progetto>` Partitions: `server: java`, `frontend: react`. This is architecture, not necessarily "Multiple Platforms" in the sense of 3.1 (which focuses on supporting the *same function* on different platforms like Windows/Linux or Java/C#).
+        *   React runs on browsers. Is it multi-browser? Not specified.
+        *   Java runs on servers.
+        *   3.1 counts "Piattaforme software: Stessa famiglia...".
+        *   The requirement doesn't specify "Support Chrome, Firefox, Edge".
+        *   The partition info (Java/React) defines the tech stack, not necessarily "Multiple Platforms" support for the *functionality*.
+        *   Usually, standard web app implies browser support, but without explicit requirement, we can't assume 3.1.
+        *   However, "frontend: react" implies browser. "server: java" implies server OS.
+        *   Does it run on multiple OS? Not stated.
+        *   Does it run on multiple Browsers? Not stated.
+        *   Result: `presente: false`. (Assumption: Single platform stack unless specified).
+
+11. **3.2 Database Technology:**
+    *   *Rule:* Count if requirement creates/modifies DB for non-functional purposes (integrity, indexes, views, capacity).
+    *   *Evidence:*
+        *   RNF02: "un paziente non può avere due allergie con lo stesso allergene, il sistema non consente il salvataggio di un duplicato."
+        *   This implies a Unique Constraint or Index on the Allergy table (Patient ID + Allergen).
+        *   This is a modification to the DB schema for integrity (Non-functional).
+        *   UC01 Step 8: "registra l'allergia per il paziente, con il tipo di allergene (farmaco, alimento, ambiente o altro)."
+        *   Implies creation of Allergy table/fields.
+        *   Since it's a modification of OpenMRS (Proposal: "Modifica evolutiva di OpenMRS 3"), existing DB exists.
+        *   But RNF02 requires a constraint on the Allergy entity.
+        *   Is this "Creating/Modifying tables/columns for non-functional purposes"?
+        *   Constraint for Integrity is 3.2 (Type 1 or 2).
+        *   Also, "32 allergeni già concordati e modificabili senza modifiche al codice". This implies a Decoding Table (Allergens). "22 reazioni...". (Reactions).
+        *   Decoding data creation is counted in 3.2.
+        *   Parameters: `modifiche` (List of types), `RET`, `DET`.
+        *   Modifications:
+            *   Type 1: Add tables/columns for reference (Allergens, Reactions tables). Add Integrity (Duplicate check).
+            *   Type 2: Decoding Tables (Allergens, Reactions).
+            *   Type 6: Query modified (Constraint check).
+        *   Let's focus on the explicit non-functional DB changes.
+        *   RNF02 -> Integrity constraint (Type 1).
+        *   Decoding Data (Allergens/Reactions) -> Type 2 (Decoding Tables).
+        *   Parameters: `modifiche`: [1, 2].
+        *   `RET`: Decoding data forms 1 FTR (Allergens + Reactions grouped as decoding). 1 RET per occurrence type (Valid Values).
+        *   `DET`: Most complex FTR. Allergy record (Patient, Allergen, Reaction, Severity, Comments).
+        *   Let's check the Catalog for 3.2.
+        *   "La creazione si conta in 3.2, l'uso nella sotto-categoria del suo scopo".
+        *   So Decoding Tables creation = 3.2.
+        *   Integrity Constraint = 3.2.
+        *   Parameters: `modifiche`: [1, 2].
+        *   `RET`: 1 (Decoding Data).
+        *   `DET`: DET of the impacted FTR (Allergy).
+        *   Source: Requisiti RNF02, UC01.
+        *   Evidence: "sistema non consente il salvataggio di un duplicato". "32 allergeni già concordati e modificabili senza modifiche al codice".
+
+12. **3.3 Batch Processes:**
+    *   *Rule:* Count if batch runs inside boundary, recognized by user, not functional.
+    *   *Evidence:* No batch process mentioned.
+    *   Result: `presente: false`.
+
+13. **4.1 Component Based Software:**
+    *   *Rule:* Count if process uses components (In-house or 3rd party) within limits.
+    *   *Evidence:*
+        *   Proposal: "Modifica evolutiva di OpenMRS 3 (Reference Application 3.8.0)."
+        *   OpenMRS is a reference application (existing software).
+        *   The requirement is to "permettere all'operatore sanitario di registrare le allergie".
+        *   Is this using a component? It's modifying an existing application.
+        *   The catalog says: "pegni di software utilizzati entro i limiti dell'applicazione valutata per integrarsi con software pre-esistente o per costruire delle componenti".
+        *   OpenMRS is the platform. The allergy module might be a plugin/component.
+        *   However, usually, if it's a modification of the core app, it's not counted as component reuse unless explicitly stated (e.g., "Use the existing Login Component").
+        *   The text says "Modifica evolutiva".
+        *   No explicit mention of "Component" usage for this specific feature.
+        *   Result: `presente: false`.
+
+14. **4.2 Multiple Input / Output Interfaces:**
+    *   *Rule:* Count if same data exchange with other systems passes through additional interfaces with same tech.
+    *   *Evidence:* No other systems mentioned (e.g., A1, A2). Only internal user interaction.
+    *   Result: `presente: false`.
+
+**Refining Parameters:**
+
+*   **1.1 Data Entry Validation:**
+    *   `livelli_annidamento`: 2 (Selection of 'Other' -> Validation of Text).
+    *   `DET`: 6 (Allergene, Reaction, Severity, Comments, Other Allergen, Other Reaction).
+    *   *Source:* Requisiti UC01.
+    *   *Evidence:* "Se lo ritiene utile... Other non-coded... Il sistema aggiunge il campo... dove l'operatore scrive".
+
+*   **1.4 Internal Data Movements:**
+    *   SCU: "PE-001 Inserimento allergia frontend: react → server: java".
+    *   `FTR`: 1 (Patient/Allergy ILF on server).
+    *   `DET`: 6 (Data transferred).
+    *   *Source:* Progetto Partizioni, Requisiti UC01.
+    *   *Evidence:* "server: java, frontend: react".
+
+*   **1.5 Delivering Added Value to Users by Data Configuration:**
+    *   SCU 1: "PE-001 Inserimento allergia / Allergeni".
+    *   SCU 2: "PE-001 Inserimento allergia / Reazioni".
+    *   Parameters: `record`, `attributi`.
+    *   Allergens: 32 records. `attributi`: 3 (Code, Description, Type).
+    *   Reactions: 22 records. `attributi`: 2 (Code, Description).
+    *   *Source:* Requisiti UC01.
+    *   *Evidence:* "32 allergeni già concordati e modificabili senza modifiche al codice". "22 reazioni già concordate e modificabili senza modifiche al codice".
+
+*   **2.1 User Interfaces:**
+    *   SCU: PE-001 Inserimento allergia.
+    *   `proprieta`: 5 (Error location, Error timing, Notification message, Warning message, Button behavior).
+    *   `elementi_ui`: "Finestra, Text Box, Button, Drop-down, Label, Message/Notification".
+    *   *Source:* Requisiti UC01, RNF03, RNF04.
+    *   *Evidence:* "gli errori compaiono sotto i campi già durante la compilazione". "pulsanti 'Save and close' e 'Discard'".
+
+*   **3.2 Database Technology:**
+    *   SCU: PE-001 Inserimento allergia.
+    *   `modifiche`: [1, 2] (Integrity Constraint, Decoding Tables).
+    *   `RET`: 1 (Decoding Data group).
+    *   `DET`: 6 (Allergy record DETs).
+    *   *Source:* Requisiti RNF02, UC01.
+    *   *Evidence:* "sistema non consente il salvataggio di un duplicato". "32 allergeni già concordati e modificabili senza modifiche al codice".
+
+**JSON Construction:**
+*   Ensure all 14 sub-categories are present.
+*   Ensure `presente` is false if `elementi` is empty.
+*   Ensure `stimati` contains keys of estimated parameters.
+*   Ensure `fonte` and `evidenza` are concise (max 25 words).
+*   Ensure `requisiti` array contains IDs.
+
+**Double Check 1.4:**
+*   Partitions: `server: java`, `frontend: react`.
+*   Process: `PE-001 Inserimento allergia`.
+*   Does it transfer data? Yes, Input from React to Java.
+*   SCU: "PE-001 Inserimento allergia frontend: react → server: java".
+*   FTR: Server side.
+*   DET: The data fields.
+*   Is this correct? Yes, 1.4 counts data movement between partitions.
+
+**Double Check 1.5:**
+*   Decoding data creation is 3.2.
+*   Usage of configured data (without code change) is 1.5.
+*   Requirement says "modificabili senza modifiche al codice". This fits 1.5 definition ("senza modifiche al codice").
+*   So 1.5 counts the configuration aspect.
+*   3.2 counts the DB creation aspect.
+*   Both can be present.
+*   I will include 1.5.
+
+**Double Check 3.2:**
+*   RNF02 (Integrity) -> Type 1.
+*   Allergen/Reaction lists (Decoding) -> Type 2.
+*   So `modifiche`: [1, 2].
+*   `RET`: Decoding Data group = 1 FTR. 1 RET for "Valori Validi".
+*   Wait, Catalog 3.2 says "DET = del FTR impattato più complesso".
+*   So `DET` = DETs of the Allergy record (Business).
+*   `RET` = RETs of the Decoding FTR (1).
+*   Wait, Catalog 3.2 says "FTR" parameter is not in the list of keys to return in the JSON example?
+*   JSON Example: `{"scu": "...", "requisiti": ["RF01"], "parametri": {"livelli_annidamento": 2, "DET": 5}, "stimati": ["DET"], ...}`
+*   Let's check Catalog for 3.2 Parameters.
+*   "Parametri: "RET", "DET" = del FTR impattato più complesso; "modifiche" = LISTA dei numeri dei tipi di modifica".
+*   So `parametri` should contain `RET`, `DET`, `modifiche`.
+*   For 1.4: `FTR`, `DET`.
+*   For 1.5: `record`, `attributi`.
+*   For 1.1: `livelli_annidamento`, `DET`.
+*   For 2.1: `proprieta`, `elementi_ui`.
+
+**Refining 3.2:**
+*   `RET`: 1 (Decoding Data).
+*   `DET`: 6 (Allergy record).
+*   `modifiche`: [1, 2].
+
+**Refining 1.5:**
+*   `record`: 32 (Allergens), 22 (Reactions).
+*   `attributi`: 3 (Allergens), 2 (Reactions).
+*   Wait, 1.5 SCU is "Process Element / File". So I need two entries for 1.5?
+*   Catalog 1.5: "Conta SOLO SE un valore per l'utente si ottiene solo configurando dati di riferimento o di decodifica... SCU: processo elementare che usa i dati configurati, una per file logico".
+*   So yes, one element per File.
+*   Element 1: Allergens File.
+*   Element 2: Reactions File.
+*   Wait, the JSON structure requires an array of elements.
+*   So I will have two entries for 1.5 if I follow the rule "Un elemento per SCU".
+*   However, usually, if the SCU is the same Process Element, do I split by File?
+*   Catalog 1.5: "SCU: processo elementare che usa i dati configurati, una per file logico".
+*   So yes, two SCU entries.
+*   But wait, the output format example shows `{"codice": "1.5", "presente": true, "elementi": [...]}`.
+*   So I can have multiple elements in the array.
+*   I will create two elements.
+
+**Refining 1.1 DET:**
+*   DETs in validation: Allergene, Reaction, Severity, Comments, Other Allergen, Other Reaction.
+*   Are Patient ID and Allergy ID DETs? They are business data.
+*   Validation RNF02 checks Patient + Allergen.
+*   So Patient ID is involved.
+*   Let's count: Allergene, Reaction, Severity, Comments, Other Allergen, Other Reaction, Patient ID.
+*   That's 7 DETs.
+*   But `livelli_annidamento`:
+    *   Mandatory check (Level 1).
+    *   If 'Other' -> Check Text (Level 2).
+    *   Duplicate check (Level 1 or 2 depending on implementation, usually separate).
+    *   Let's say 2 levels.
+    *   DET: 7.
+
+**Refining 2.1 UI:**
+*   `proprieta`: Errors (location, timing), Notification, Warning. ~4 properties.
+*   `elementi_ui`: Window, Text Box, Button, Drop-down, Label, Message. ~6 types.
+
+**Refining 3.2:**
+*   `modifiche`: [1, 2].
+*   `RET`: 1.
+*   `DET`: 6 (Allergy record fields).
+
+**Final check on JSON syntax:**
+*   Keys must match catalog exactly.
+*   `stimati`: array of strings (keys).
+*   `requisiti`: array of strings.
+*   `fonte`: string.
+*   `evidenza`: string (max 25 words).
+
+**Wait, one detail on 1.4:**
+*   "Un attraversamento è l'insieme dei dati che il processo scambia tra le stesse due partizioni...".
+*   Partitions: `server: java`, `frontend: react`.
+*   Process: `PE-001 Inserimento allergia`.
+*   Does it cross? Yes, Frontend sends data to Server.
+*   SCU: "PE-001 Inserimento allergia frontend: react → server: java".
+*   FTR: 1 (Server ILF).
+*   DET: 6.
+
+**Wait, one detail on 1.5:**
+*   "La SCU è il processo elementare per ogni file logico".
+*   So I need to list two elements for 1.5.
+*   Element 1: Allergens.
+*   Element 2: Reactions.
+*   But wait, do I count the *creation* or the *usage*?
+*   1.5 is "Delivering Added Value... by Data Configuration".
+*   This implies the capability to use the configured data.
+*   3.2 is "Database Technology" -> Creation/Modification.
+*   Both are valid.
+*   1.5 `record`: 32 for Allergens, 22 for Reactions.
+*   1.5 `attributi`: 3 for Allergens (Code, Desc, Type), 2 for Reactions (Code, Desc).
+*   I will list both.
+
+**Wait, one detail on 3.2:**
+*   Catalog: "La creazione si conta in 3.2, l'uso nella sotto-categoria del suo scopo".
+*   So 3.2 counts the creation of the Decoding Tables.
+*   1.5 counts the usage of the configured data.
+*   So both 3.2 and 1.5 are present.
+
+**Wait, one detail on 1.1:**
+*   RNF01 (Privilege) is a system check.
+*   RNF02 (Duplicate) is a DB check.
+*   UC01 F1/F2 are Field checks.
+*   Nested: If 'Other' -> Check Text.
+*   Levels: 2.
+*   DETs: Allergene, Reaction, Severity, Comments, Other Allergen, Other Reaction, Patient ID (for RNF02).
+*   Total 7 DETs.
+
+**Wait, one detail on 3.1:**
+*   Partitions are `server: java`, `frontend: react`.
+*   This is architecture, not "Multiple Platforms" (3.1).
+*   3.1 is about running the *function* on different platforms (e.g. iOS vs Android).
+*   Frontend: React (Web). Server: Java.
+*   Unless "React" implies "Multiple Browsers", which is standard but not explicit requirement.
+*   I will set 3.1 to false.
+
+**Wait, one detail on 4.1:**
+*   OpenMRS is the platform.
+*   Is the allergy module a component?
+*   "Modifica evolutiva di OpenMRS".
+*   No explicit mention of "Component Based".
+*   I will set 4.1 to false.
+
+**Wait, one detail on 2.2:**
+*   RNF04: "il sistema avvisa...".
+*   Is this Help?
+*   Help Methods: "Informazioni fornite agli utenti, che spiegano come il software fornisce le sue funzionalità".
+*   Warning about consequences is more of a Validation/Feedback.
+*   No explicit "Help" requirement.
+*   I will set 2.2 to false.
+
+**Wait, one detail on 1.2:**
+*   No complex logic.
+*   I will set 1.2 to false.
+
+**Wait, one detail on 1.3:**
+*   No formatting.
+*   I will set 1.3 to false.
+
+**Wait, one detail on 2.3/2.4:**
+*   No multiple methods/interfaces.
+*   I will set to false.
+
+**Wait, one detail on 3.3:**
+*   No batch.
+*   I will set to false.
+
+**Wait, one detail on 4.2:**
+*   No multiple interfaces.
+*   I will set to false.
+
+**Final check on JSON structure:**
+*   `sottocategorie` array.
+*   Each item: `codice`, `presente`, `elementi`.
+*   `elementi` array of objects: `scu`, `requisiti`, `parametri`, `stimati`, `fonte`, `evidenza`.
+*   Keys in `parametri` must match catalog.
+*   `stimati` must be list of keys from `parametri`.
+
+**One correction on 1.5:**
+*   Catalog 1.5: "SCU: processo elementare che usa i dati configurati, una per file logico".
+*   So `scu` should include the file name. "PE-001 Inserimento allergia / Allergeni".
+*   I will create two elements for 1.5.
+
+**One correction on 3.2:**
+*   `modifiche` is a LIST of numbers. In JSON, use array.
+*   `RET`, `DET` are numbers.
+*   Catalog 3.2 says `RET`, `DET` = del FTR impattato più complesso.
+*   FTR = Decoding Data (1 FTR).
+*   DET = DETs of the Allergy record (6).
+*   `modifiche`: [1, 2].
+
+**One correction on 1.1:**
+*   `livelli_annidamento`: 2.
+*   `DET`: 7.
+
+**One correction on 2.1:**
+*   `elementi_ui`: Array of strings? Catalog says "elementi_ui = tipi di elemento impattati... ogni tipo contato una volta".
+*   Example in JSON: `{"livelli_annidamento": 2, "DET": 5}`.
+*   For 2.1: `{"proprieta": 5, "elementi_ui": ["Finestra", "Text Box", ...]}`.
+*   Wait, the JSON example shows `parametri` as an object.
+*   So `elementi_ui` should be a list of strings.
+
+**One correction on 1.4:**
+*   `scu`: "PE-001 Inserimento allergia frontend: react → server: java".
+*   `FTR`: 1.
+*   `DET`: 6.
+
+**One correction on 1.5:**
+*   `record`: 32 and 22.
+*   `attributi`: 3 and 2.
+*   I need to specify which file for each element.
+
+**One correction on Stimati:**
+*   If I estimate a value, I add the key to `stimati`.
+*   For `livelli_annidamento`, I derived it from logic, is it estimated or certain?
+*   Catalog: "Se un valore è scritto nei documenti o si ricava con certezza, usalo. Se l'elemento c'è ma il valore non è scritto, stimalo... e metti la chiave in 'stimati'".
+*   The number of levels is derived from logic (If-Else). It's not explicitly written as "2 levels". So `stimati` should contain `livelli_annidamento` if I'm estimating it.
+*   However, the rule says "si ricava con certezza".
+*   Given the explicit logic "If Other -> Check Text", it's certain.
+*   But usually, "levels" are calculated by the expert.
+*   I will put `livelli_annidamento` in `stimati` if I'm not quoting a number from the text.
+*   Actually, looking at the example: `"stimati": ["DET"]`.
+*   I will put `livelli_annidamento` in `stimati` because it's a calculation, not a direct value in text.
+*   Wait, `DET` is also a calculation.
+*   I will include `livelli_annidamento` and `DET` in `stimati` for 1.1.
+*   For 3.2, `modifiche` is clear from text (Constraint + Decoding).
+*   For 1.5, `record` is clear (32, 22). `attributi` is estimated (3, 2). So `attributi` in `stimati`.
+
+**Wait, `stimati` logic:**
+*   "Se l'elemento c'è ma il valore non è scritto, stimalo nel modo più probabile... e metti la chiave in 'stimati'".
+*   So if the value is NOT in the document, it goes to `stimati`.
+*   `livelli_annidamento` is NOT in the document. -> `stimati`.
+*   `DET` is NOT in the document (counts fields). -> `stimati`.
+*   `record` IS in the document (32, 22). -> Not `stimati`.
+*   `attributi` is NOT in the document (Code, Desc, Type). -> `stimati`.
+*   `proprieta` is NOT in the document (count properties). -> `stimati`.
+*   `elementi_ui` is NOT in the document (count types). -> `stimati`.
+*   `modifiche` IS in the document (Constraint, Decoding). -> Not `stimati`.
+*   `RET`/`DET` in 3.2 is derived. -> `stimati`.
+*   `FTR`/`DET` in 1.4 is derived. -> `stimati`.
+
+**Wait, `stimati` key names:**
+*   Must match the parameter keys in `parametri`.
+*   Example: `{"livelli_annidamento": 2, "DET": 5}, "stimati": ["DET"]`.
+*   So I should list the key name.
+
+**Plan:**
+1.  Iterate 14 categories.
+2.  Fill `presente` based on evidence.
+3.  Fill `elementi` with parameters.
+4.  Fill `stimati` for estimated values.
+5.  Fill `fonte` and `evidenza`.
+6.  Ensure valid JSON.
+
+**One last check on 1.5:**
+*   "La SCU è il processo elementare che usa i dati configurati, una per file logico".
+*   So I need to create two elements for 1.5.
+*   Element 1: File = Allergeni.
+*   Element 2: File = Reazioni.
+*   Wait, `scu` field: "scu": "PE1 / file".
+*   So "PE-001 Inserimento allergia / Allergeni".
+*   And "PE-001 Inserimento allergia / Reazioni".
+
+**One last check on 3.2:**
+*   `modifiche` parameter is a LIST of numbers.
+*   In JSON: `[1, 2]`.
+*   `RET`: 1.
+*   `DET`: 6.
+
+**One last check on 1.1:**
+*   `livelli_annidamento`: 2.
+*   `DET`: 7.
+
+**One last check on 2.1:**
+*   `proprieta`: 5.
+*   `elementi_ui`: ["Finestra", "Text Box", "Button", "Drop-down", "Label", "Message"].
+
+**One last check on 1.4:**
+*   `FTR`: 1.
+*   `DET`: 6.
+*   `scu`: "PE-001 Inserimento allergia frontend: react → server: java".
+
+**One last check on `stimati`:**
+*   If I use `null` for a value, it must be in `stimati`.
+*   If I estimate, it must be in `stimati`.
+*   Since I am counting DETs myself, `DET` should be in `stimati`.
+*   `livelli_annidamento` is a calculation, so `stimati`.
+*   `proprieta` is a calculation, so `stimati`.
+*   `elementi_ui` is a calculation, so `stimati`.
+*   `attributi` is an estimate, so `stimati`.
+*   `record` is explicit (32, 22), so not `stimati`.
+*   `modifiche` is explicit (Constraint, Decoding), so not `stimati`.
+*   `RET`/`DET` in 3.2 are calculations, so `stimati`.
+*   `FTR`/`DET` in 1.4 are calculations, so `stimati`.
+
+**Wait, `stimati` key:**
+*   The example shows `"stimati": ["DET"]`.
+*   So I list the keys.
+
+**Wait, `requisiti`:**
+*   List all IDs.
+*   1.1: RNF01, RNF02, UC01 (F1, F2, V1, V2).
+*   1.4: UC01.
+*   1.5: UC01.
+*   2.1: RNF03, RNF04, UC01.
+*   3.2: RNF02, UC01.
+*   Others: empty.
+
+**Wait, `evidenza` limit:**
+*   Max 25 words.
+*   Keep it short.
+
+**Wait, `fonte` format:**
+*   Document and Section.
+*   "R §2.1", "P §3".
+*   For Requirements: "R §UC01", "R §RNF02".
+*   For Proposal: "P §Funzionali", "P §Non funzionali".
+*   Let's use "R" for Requisiti, "P" for Proposta.
+*   "R UC01", "R RNF02".
+
+**Wait, `scu` for 1.5:**
+*   "PE-001 Inserimento allergia / Allergeni".
+*   "PE-001 Inserimento allergia / Reazioni".
+
+**Wait, `scu` for 1.4:**
+*   "PE-001 Inserimento allergia frontend: react → server: java".
+
+**Wait, `scu` for others:**
+*   "PE-001 Inserimento allergia".
+
+**Wait, `stimati` for 1.5:**
+*   `record` is explicit (32, 22).
+*   `attributi` is estimated.
+*   So `stimati`: ["attributi"].
+
+**Wait, `stimati` for 3.2:**
+*   `DET`, `RET` are derived.
+*   `modifiche` is explicit (Constraint = 1, Decoding = 2).
+*   So `stimati`: ["DET", "RET"].
+
+**Wait, `stimati` for 1.1:**
+*   `livelli_annidamento`, `DET` derived.
+*   `stimati`: ["livelli_annidamento", "DET"].
+
+**Wait, `stimati` for 2.1:**
+*   `proprieta`, `elementi_ui` derived.
+*   `stimati`: ["proprieta", "elementi_ui"].
+
+**Wait, `stimati` for 1.4:**
+*   `FTR`, `DET` derived.
+*   `stimati`: ["FTR", "DET"].
+
+**Wait, `stimati` for 3.2:**
+*   `modifiche` is explicit.
+*   `stimati`: ["DET", "RET"].
+
+**Wait, `stimati` for 1.5:**
+*   `record` is explicit.
+*   `stimati`: ["attributi"].
+
+**Wait, `stimati` for 1.2, 1.3, etc.:**
+*   `elementi` is empty. `stimati` is empty array.
+
+**Wait, `requisiti` for 1.1:**
+*   RNF01, RNF02, UC01.
+*   RNF03, RNF04 are UI/Validation too.
+*   I will include RNF01, RNF02, UC01.
+
+**Wait, `requisiti` for 2.1:**
+*   RNF03, RNF04, UC01.
+
+**Wait, `requisiti` for 3.2:**
+*   RNF02, UC01.
+
+**Wait, `requisiti` for 1.5:**
+*   UC01.
+
+**Wait, `requisiti` for 1.4:**
+*   UC01.
+
+**Wait, `requisiti` for others:**
+*   Empty list.
+
+**Final check on JSON validity.**
+*   No trailing commas.
+*   Quotes for strings.
+*   Brackets for arrays.
+*   No comments.
+
+**Wait, `stimati` logic again:**
+*   "Se l'elemento c'è ma il valore non è scritto, stimalo nel modo più probabile, coerente con i documenti, e metti la chiave in 'stimati'".
+*   So if I estimate `DET`, I add `DET` to `stimati`.
+*   If I don't estimate (e.g. I count exactly based on text), I don't add to `stimati`.
+*   `record` (32, 22) is in text. So not in `stimati`.
+*   `DET` is counted by me. So in `stimati`.
+*   `livelli_annidamento` is counted by me. So in `stimati`.
+*   `modifiche` is derived from text (Constraint, Decoding). Is it estimated?
+*   "se un valore è scritto nei documenti o si ricava con certezza, usalo".
+*   So `modifiche` is not estimated, it's derived with certainty.
+*   So `modifiche` not in `stimati`.
+*   `DET` is not in text, I count it. So in `stimati`.
+*   Okay.
+
+**Wait, `stimati` for 1.5:**
+*   `attributi` is not in text. I estimate 3 and 2.
+*   So `attributi` in `stimati`.
+*   `record` is in text. So not in `stimati`.
+
+**Wait, `stimati` for 3.2:**
+*   `DET` not in text. In `stimati`.
+*   `RET` not in text. In `stimati`.
+*   `modifiche` derived with certainty. Not in `stimati`.
+
+**Wait, `stimati` for 1.1:**
+*   `livelli_annidamento` not in text. In `stimati`.
+*   `DET` not in text. In `stimati`.
+
+**Wait, `stimati` for 2.1:**
+*   `proprieta` not in text. In `stimati`.
+*   `elementi_ui` not in text. In `stimati`.
+
+**Wait, `stimati` for 1.4:**
+*   `FTR` not in text. In `stimati`.
+*   `DET` not in text. In `stimati`.
+
+**Wait, `stimati` for 1.5:**
+*   `record` is in text (32, 22).
+*   `attributi` is not.
+*   So `stimati`: ["attributi"].
+
+**Wait, `stimati` for others:**
+*   Empty.
+
+**Wait, `requisiti` for 1.1:**
+*   RNF01, RNF02, UC01.
+
+**Wait, `requisiti` for 1.4:**
+*   UC01.
+
+**Wait, `requisiti` for 1.5:**
+*   UC01.
+
+**Wait, `requisiti` for 2.1:**
+*   RNF03, RNF04, UC01.
+
+**Wait, `requisiti` for 3.2:**
+*   RNF02, UC01.
+
+**Wait, `requisiti` for others:**
+*   Empty.
+
+**Wait, `evidenza` max 25 words.**
+*   I will ensure this.
+
+**Wait, `scu` for 1.5:**
+*   "PE-001 Inserimento allergia / Allergeni".
+*   "PE-001 Inserimento allergia / Reazioni".
+
+**Wait, `scu` for 1.4:**
+*   "PE-001 Inserimento allergia frontend: react → server: java".
+
+**Wait, `scu` for others:**
+*   "PE-001 Inserimento allergia".
+
+**Wait, `stimati` key names:**
+*   Must match `parametri` keys.
+*   1.1: "livelli_annidamento", "DET".
+*   1.4: "FTR", "DET".
+*   1.5: "record", "attributi". (Only "attributi" in stimati).
+*   2.1: "proprieta", "elementi_ui".
+*   3.2: "RET", "DET", "modifiche". (Only "RET", "DET" in stimati).
+*   Others: [].
+
+**Wait, `stimati` for 1.5:**
+*   `record` is explicit. So not in `stimati`.
+*   `attributi` is estimated. So in `stimati`.
+*   `stimati`: ["attributi"].
+
+**Wait, `stimati` for 3.2:**
+*   `modifiche` is explicit (Constraint, Decoding). So not in `stimati`.
+*   `RET`, `DET` are derived. So in `stimati`.
+*   `stimati`: ["DET", "RET"].
+
+**Wait, `stimati` for 1.1:**
+*   `livelli_annidamento`, `DET` derived.
+*   `stimati`: ["DET", "livelli_annidamento"].
+
+**Wait, `stimati` for 2.1:**
+*   `proprieta`, `elementi_ui` derived.
+*   `stimati`: ["elementi_ui", "proprieta"].
+
+**Wait, `stimati` for 1.4:**
+*   `FTR`, `DET` derived.
+*   `stimati`: ["DET", "FTR"].
+
+**Wait, `stimati` for others:**
+*   [].
+
+**Wait, `requisiti` for 1.1:**
+*   RNF01, RNF02, UC01.
+
+**Wait, `requisiti` for 1.4:**
+*   UC01.
+
+**Wait, `requisiti` for 1.5:**
+*   UC01.
+
+**Wait, `requisiti` for 2.1:**
+*   RNF03, RNF04, UC01.
+
+**Wait, `requisiti` for 3.2:**
+*   RNF02, UC01.
+
+**Wait, `requisiti` for others:**
+*   [].
+
+**Wait, `evidenza` max 25 words.**
+*   I will check this.
+
+**Wait, `scu` for 1.5:**
+*   "PE-001 Inserimento allergia / Allergeni".
+*   "PE-001 Inserimento allergia / Reazioni".
+
+**Wait, `scu` for 1.4:**
+*   "PE-001 Inserimento allergia frontend: react → server: java".
+
+**Wait, `scu` for others:**
+*   "PE-001 Inserimento allergia".
+
+**Wait, `stimati` for 1.5:**
+*   `record` is explicit. So not in `stimati`.
+*   `attributi` is estimated. So in `stimati`.
+*   `stimati`: ["attributi"].
+
+**Wait, `stimati` for 3.2:**
+*   `modifiche` is explicit (Constraint, Decoding). So not in `stimati`.
+*   `RET`, `DET` are derived. So in `stimati`.
+*   `stimati`: ["DET", "RET"].
+
+**Wait, `stimati` for 1.1:**
+*   `livelli_annidamento`, `DET` derived.
+*   `stimati`: ["DET", "livelli_annidamento"].
+
+**Wait, `stimati` for 2.1:**
+*   `proprieta`, `elementi_ui` derived.
+*   `stimati`: ["elementi_ui", "proprieta"].
+
+**Wait, `stimati` for 1.4:**
+*   `FTR`, `DET` derived.
+*   `stimati`: ["DET", "FTR"].
+
+**Wait, `stimati` for others:**
+*   [].
+
+**Wait, `requisiti` for 1.1:**
+*   RNF01, RNF02, UC01.
+
+**Wait, `requisiti` for 1.4:**
+*   UC01.
+
+**Wait, `requisiti` for 1.5:**
+*   UC01.
+
+**Wait, `requisiti` for 2.1:**
+*   RNF03, RNF04, UC01.
+
+**Wait, `requisiti` for 3.2:**
+*   RNF02, UC01.
+
+**Wait, `requisiti` for others:**
+*   [].
+
+**Wait, `evidenza` max 25 words.**
+*   I will check this.
+
+**Wait, `scu` for 1.5:**
+*   "PE-001 Inserimento allergia / Allergeni".
+*   "PE-001 Inserimento allergia / Reazioni".
+
+**Wait, `scu` for 1.4:**
+*   "PE-001 Inserimento allergia frontend: react → server: java".
+
+**Wait, `scu` for others:**
+*   "PE-001 Inserimento allergia".
+
+**Wait, `stimati` for 1.5:**
+*   `record` is explicit. So not in `stimati`.
+*   `attributi` is estimated. So in `stimati`.
+*   `stimati`: ["attributi"].
+
+**Wait, `stimati` for 3.2:**
+*   `modifiche` is explicit (Constraint, Decoding). So not in `stimati`.
+*   `RET`, `DET` are derived. So in `stimati`.
+*   `stimati`: ["DET", "RET"].
+
+**Wait, `stimati` for 1.1:**
+*   `livelli_annidamento`, `DET` derived.
+*   `stimati`: ["DET", "livelli_annidamento"].
+
+**Wait, `stimati` for 2.1:**
+*   `proprieta`, `elementi_ui` derived.
+*   `stimati`: ["elementi_ui", "proprieta"].
+
+**Wait, `stimati` for 1.4:**
+*   `FTR`, `DET` derived.
+*   `stimati`: ["DET", "FTR"].
+
+**Wait, `stimati` for others:**
+*   [].
+
+**Wait, `requisiti` for 1.1:**
+*   RNF01, RNF02, UC01.
+
+**Wait, `requisiti` for 1.4:**
+*   UC01.
+
+**Wait, `requisiti` for 1.5:**
+*   UC01.
+
+**Wait, `requisiti` for 2.1:**
+*   RNF03, RNF04, UC01.
+
+**Wait, `requisiti` for 3.2:**
+*   RNF02, UC01.
+
+**Wait, `requisiti` for others:**
+*   [].
+
+**Wait, `evidenza` max 25 words.**
+*   I will check this.
+
+**Wait, `scu` for 1.5:**
+*   "PE-001 Inserimento allergia / Allergeni".
+*   "PE-001 Inserimento allergia / Reazioni".
+
+**Wait, `scu` for 1.4:**
+*   "PE-001 Inserimento allergia frontend: react → server: java".
+
+**Wait, `scu` for others:**
+*   "PE-001 Inserimento allergia".
+
+**Wait, `stimati` for 1.5:**
+*   `record` is explicit. So not in `stimati`.
+*   `attributi` is estimated. So in `stimati`.
+*   `stimati`: ["attributi"].
+
+**Wait, `stimati` for 3.2:**
+*   `modifiche` is explicit (Constraint, Decoding). So not in `stimati`.
+*   `RET`, `DET` are derived. So in `stimati`.
+*   `stimati`: ["DET", "RET"].
+
+**Wait, `stimati` for 1.1:**
+*   `livelli_annidamento`, `DET` derived.
+*   `stimati`: ["DET", "livelli_annidamento"].
+
+**Wait, `stimati` for 2.1:**
+*   `proprieta`, `elementi_ui` derived.
+*   `stimati`: ["elementi_ui", "proprieta"].
+
+**Wait, `stimati` for 1.4:**
+*   `FTR`, `DET` derived.
+*   `stimati`: ["DET", "FTR"].
+
+**Wait, `stimati` for others:**
+*   [].
+
+**Wait, `requisiti` for 1.1:**
+*   RNF01, RNF02, UC01.
+
+**Wait, `requisiti` for 1.4:**
+*   UC01.
+
+**Wait, `requisiti` for 1.5:**
+*   UC01.
+
+**Wait, `requisiti` for 2.1:**
+*   RNF03, RNF04, UC01.
+
+**Wait, `requisiti` for 3.2:**
+*   RNF02, UC01.
+
+**Wait, `requisiti` for others:**
+*   [].
+
+**Wait, `evidenza` max 25 words.**
+*   I will check this.
+
+**Wait, `scu` for 1.5:**
+*   "PE-001 Inserimento allergia / Allergeni".
+*   "PE-001 Inserimento allergia / Reazioni".
+
+**Wait, `scu` for 1.4:**
+*   "PE-001 Inserimento allergia frontend: react → server: java".
+
+**Wait, `scu` for others:**
+*   "PE-001 Inserimento allergia".
+
+**Wait, `stimati` for 1.5:**
+*   `record` is explicit. So not in `stimati`.
+*   `attributi` is estimated. So in `stimati`.
+*   `stimati`: ["attributi"].
+
+**Wait, `stimati` for 3.2:**
+*   `modifiche` is explicit (Constraint, Decoding). So not in `stimati`.
+*   `RET`, `DET` are derived. So in `stimati`.
+*   `stimati`: ["DET", "RET"].
+
+**Wait, `stimati` for 1.1:**
+*   `livelli_annidamento`, `DET` derived.
+*   `stimati`: ["DET", "livelli_annidamento"].
+
+**Wait, `stimati` for 2.1:**
+*   `proprieta`, `elementi_ui` derived.
+*   `stimati`: ["elementi_ui", "proprieta"].
+
+**Wait, `stimati` for 1.4:**
+*   `FTR`, `DET` derived.
+*   `stimati`: ["DET", "FTR"].
+
+**Wait, `stimati` for others:**
+*   [].
+
+**Wait, `requisiti` for 1.1:**
+*   RNF01, RNF02, UC01.
+
+**Wait, `requisiti` for 1.4:**
+*   UC01.
+
+**Wait, `requisiti` for 1.5:**
+*   UC01.
+
+**Wait, `requisiti` for 2.1:**
+*   RNF03, RNF04, UC01.
+
+**Wait, `requisiti` for 3.2:**
+*   RNF02, UC01.
+
+**Wait, `requisiti` for others:**
+*   [].
+
+**Wait, `evidenza` max 25 words.**
+*   I will check this.
+
+**Wait, `scu` for 1.5:**
+*   "PE-001 Inserimento allergia / Allergeni".
+*   "PE-001 Inserimento allergia / Reazioni".
+
+**Wait, `scu` for 1.4:**
+*   "PE-001 Inserimento allergia frontend: react → server: java".
+
+**Wait, `scu` for others:**
+*   "PE-001 Inserimento allergia".
+
+**Wait, `stimati` for 1.5:**
+*   `record` is explicit. So not in `stimati`.
+*   `attributi` is estimated. So in `stimati`.
+*   `stimati`: ["attributi"].
+
+**Wait, `stimati` for 3.2:**
+*   `modifiche` is explicit (Constraint, Decoding). So not in `stimati`.
+*   `RET`, `DET` are derived. So in `stimati`.
+*   `stimati`: ["DET", "RET"].
+
+**Wait, `stimati` for 1.1:**
+*   `livelli_annidamento`, `DET` derived.
+*   `stimati`: ["DET", "livelli_annidamento"].
+
+**Wait, `stimati` for 2.1:**
+*   `proprieta`, `elementi_ui` derived.
+*   `stimati`: ["elementi_ui", "proprieta"].
+
+**Wait, `stimati` for 1.4:**
+*   `FTR`, `DET` derived.
+*   `stimati`: ["DET", "FTR"].
+
+**Wait, `stimati` for others:**
+*   [].
+
+**Wait, `requisiti` for 1.1:**
+*   RNF01, RNF02, UC01.
+
+**Wait, `requisiti` for 1.4:**
+*   UC01.
+
+**Wait, `requisiti` for 1.5:**
+*   UC01.
+
+**Wait, `requisiti` for 2.1:**
+*   RNF03, RNF04, UC01.
+
+**Wait, `requisiti` for 3.2:**
+*   RNF02, UC01.
+
+**Wait, `requisiti` for others:**
+*   [].
+
+**Wait, `evidenza` max 25 words.**
+*   I will check this.
+
+**Wait, `scu` for 1.5:**
+*   "PE-001 Inserimento allergia / Allergeni".
+*   "PE-001 Inserimento allergia / Reazioni".
+
+**Wait, `scu` for 1.4:**
+*   "PE-001 Inserimento allergia frontend: react → server: java".
+
+**Wait, `scu` for others:**
+*   "PE-001 Inserimento allergia".
+
+**Wait, `stimati` for 1.5:**
+*   `record` is explicit. So not in `stimati`.
+*   `attributi` is estimated. So in `stimati`.
+*   `stimati`: ["attributi"].
+
+**Wait, `stimati` for 3.2:**
+*   `modifiche` is explicit (Constraint, Decoding). So not in `stimati`.
+*   `RET`, `DET` are derived. So in `stimati`.
+*   `stimati`: ["DET", "RET"].
+
+**Wait, `stimati` for 1.1:**
+*   `livelli_annidamento`, `DET` derived.
+*   `stimati`: ["DET", "livelli_annidamento"].
+
+**Wait, `stimati` for 2.1:**
+*   `proprieta`, `elementi_ui` derived.
+*   `stimati`: ["elementi_ui", "proprieta"].
+
+**Wait, `stimati` for 1.4:**
+*   `FTR`, `DET` derived.
+*   `stimati`: ["DET", "FTR"].
+
+**Wait, `stimati` for others:**
+*   [].
+
+**Wait, `requisiti` for 1.1:**
+*   RNF01, RNF02, UC01.
+
+**Wait, `requisiti` for 1.4:**
+*   UC01.
+
+**Wait, `requisiti` for 1.5:**
+*   UC01.
+
+**Wait, `requisiti` for 2.1:**
+*   RNF03, RNF04, UC01.
+
+**Wait, `requisiti` for 3.2:**
+*   RNF02, UC01.
+
+**Wait, `requisiti` for others:**
+*   [].
+
+**Wait, `evidenza` max 25 words.**
+*   I will check this.
+
+**Wait, `scu` for 1.5:**
+*

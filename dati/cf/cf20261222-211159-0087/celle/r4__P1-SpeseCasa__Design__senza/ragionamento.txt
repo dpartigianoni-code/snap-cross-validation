@@ -1,0 +1,355 @@
+The user wants me to act as an IFPUG SNAP expert and analyze the provided project documents to identify elements that would be counted in the final software, based on the SNAP Assessment Practices Manual 2.4.
+The project is in the **Design** phase.
+Available documents: Proposal, Requirements, Design.
+I need to output a JSON object with 14 sub-categories, indicating presence, elements (SCU, requirements, parameters, estimated, source, evidence).
+
+**Project Details:**
+- **Name:** SpeseCasa
+- **Phase:** Design
+- **Boundary:** Inside: Web application. Outside: Roommates, Screen reader.
+- **Partitions:** Server partition + one extra partition for "Visualizza statistiche spese" (statistics) for category totals in the chart.
+- **Elementary Processes (PE):**
+    - PE-CASA-001 Inserimento spesa (Insert Expense)
+    - PE-CASA-002 Registrazione Rimborso (Register Refund)
+    - PE-CASA-003 Visualizza statistiche spesa (View Expense Statistics)
+    - PE-CASA-005 Saldi (Balances)
+    - PE-CASA-006 Pagina di login (Login Page)
+
+**Documents:**
+- **Proposal:** General goals, usage (phone), accessibility needs (screen reader), English/Italian.
+- **Requirements:** Functional (RF01-RF06) and Non-Functional (RNF01-RNF05).
+- **Design:** Tech stack (Python, FastAPI, SQLite, Jinja2, Chart.js, fpdf2, Babel, bcrypt, pytest), Architecture (Web app, JSON for chart), Data Model (tables), Settings (TOML file), Implementation Rules (calculations, access control, localization, accessibility).
+
+**Analysis per Sub-Category:**
+
+**1.1 Data Entry Validation**
+- **Rule:** Count if requirement adds/modifies input data controls (format, size, range, lookup, linked fields, error handling).
+- **Evidence:**
+    - RF01: Description (1-100), amount (>0, <=9999.99, max 2 decimals), date (not future), payer, category, roommates (>=1), division (equal or % sum = 100).
+    - RF03: Amount (>0).
+    - RF06: Password locked after 5 attempts.
+    - Design: "Divisione in parti uguali... Percentuali: quota arrotondata...". This is logic, not validation of input format.
+    - Design: "Nomi dei coinquilini e codici delle categorie unici". Validation against existing data.
+    - Design: "Se il file non è valido, compare un avviso...".
+- **SCUs:** PE-CASA-001 (Inserimento spesa), PE-CASA-002 (Registrazione Rimborso), PE-CASA-006 (Login).
+- **Parameters:** `livelli_annidamento`, `DET`.
+- **PE-CASA-001:**
+    - Validation logic: Description length, Amount range/decimals, Date not future, Roommates >=1, Percentages sum = 100.
+    - Nested levels? "Se non coinvolto, al primo partecipante" is calculation. "Percentuale per cinquilino e somma = 100" implies validation of sum.
+    - DETs involved in validation: Description, Amount, Date, Payer, Category, Roommates, Division mode, Percentages.
+    - Let's estimate DETs based on RF01 fields.
+    - Levels: Range check, Format check, Lookup check (Category, Payer).
+    - Source: R §RF01, D §Regole di realizzazione.
+- **PE-CASA-002:** Amount >0.
+- **PE-CASA-006:** 5 attempts lockout.
+- **Decision:** Count 1.1 for PE-CASA-001, PE-CASA-002, PE-CASA-006.
+
+**1.2 Logical and Mathematical Operations**
+- **Rule:** Count if logical (>=4 nested levels OR >38 DET) or mathematical (algorithm).
+- **Evidence:**
+    - Design: "Il calcolo delle quote, dei saldi e dei pagamenti suggeriti è realizzato come funzioni pure".
+    - Design: "Saldo di un coinquilino: pagato − dovuto + rimborsi dati − rimborsi ricevuti."
+    - Design: "I pagamenti suggeriti sono un elenco che azzera tutti i saldi, il più corto possibile." (This sounds like an optimization algorithm, potentially complex).
+    - RF05: "elenco breve di pagamenti 'X dà a Y importo' che azzera i saldi".
+    - Is this "Logical and Mathematical Operations"?
+    - It involves calculation. Is it complex? "Il più corto possibile" suggests an algorithm (like minimizing transfers). This fits "operation matematica che usa un algoritmo" (e.g., shortest path, linear programming).
+    - DETs involved: Saldo (Pagato, Dovuto, Rimborsi dati, Rimborsi ricevuti), Expenses, Refunds.
+    - Levels: Not clear if nested logic > 4. But the algorithm to minimize transfers is a candidate.
+    - However, usually simple arithmetic is excluded. "Calcolo delle quote" is routine. "Pagamenti suggeriti... il più corto possibile" is the tricky part. It implies solving a system of equations or graph problem to balance debts.
+    - Let's look for explicit mention of complexity. The requirement RF05 asks for it. The Design mentions it is realized as pure functions.
+    - Does it meet the threshold? >38 DET or 4+ nested levels.
+    - DETs involved in balancing: List of people, amounts owed, amounts due.
+    - Given the "Design" phase, we see the intent. The algorithm to minimize transfers is significant.
+    - However, without code or detailed logic confirming >38 DET or complex algorithm, is it safe to count?
+    - The prompt says "Non calcolare complessità né SNAP Point: li calcola l'applicazione dai parametri che restituisci."
+    - I need to identify if it meets the criteria.
+    - "Il più corto possibile" implies a specific algorithm (e.g., finding a flow). This is likely an algorithm.
+    - But is it counted in 1.2? Yes, if it's an algorithm.
+    - Let's check 1.2 criteria again: "un'operazione matematica che usa un algoritmo (es. PERT... calcolo delle imposte... percorso più breve)". Minimizing transfers is similar to "percorso più breve" or flow.
+    - So PE-CASA-003 or PE-CASA-005 might trigger this for the calculation logic.
+    - SCU: PE-CASA-005 (Saldi). The balances are calculated. The suggested payments are calculated.
+    - DETs: All expense and refund data.
+    - I will include it if the evidence supports an algorithm. "Il più corto possibile" is strong evidence of a specific algorithm.
+    - Wait, the prompt says "Non aggiungere elementi per ipotesi". "Il più corto possibile" is in the Design.
+    - I will count PE-CASA-005 for 1.2 if I can justify the algorithm.
+    - DETs: expense_id, payer_id, amount, share_amount, refund_amount, balance, suggested_payment_amount.
+    - Let's look at the "Design" section: "Il calcolo delle quote, dei saldi e dei pagamenti suggeriti è realizzato come funzioni pure".
+    - Is it complex enough? Usually, balance calculation is routine. The "shortest payment list" is the complex part.
+    - I will include it under 1.2 for the "Saldi" process because of the optimization logic required to minimize transfers.
+    - Parameters: `FTR`, `tipo_ep` ("Matematico"), `DET`.
+
+**1.3 Data Formatting**
+- **Rule:** Count if requirement asks to transform format/structure (conversion, date/time/amount formats, masking, encryption, multilingual, exchange formats).
+- **Evidence:**
+    - RNF01: Italian or English according to browser; texts, dates, amounts in language format (it: 1.234,50 €; en: €1,234.50).
+    - Design: "formati locali con Babel".
+    - RNF04: Downloadable in PDF and CSV.
+    - Design: "PDF con fpdf2".
+    - RNF01 implies localization (formatting dates/numbers).
+    - RNF04 implies output format transformation (Screen -> PDF/CSV).
+    - Is RNF04 2.4 (Multiple Output Methods) or 1.3 (Formatting)? 2.4 is for same DET/Logic, different methods. 1.3 is for transformation of format/structure.
+    - RNF01 (Localization): "formati di date e importi coerenti con la lingua". This is formatting (1.3).
+    - RNF04 (PDF/CSV): Same data, different output method (2.4). But does it involve transformation? CSV/PDF often require specific structure.
+    - Let's prioritize 1.3 for Localization (RNF01, Design: Babel).
+    - Parameters: `trasformazione` ("Bassa" or "Media"? Localization usually "Media" if library/API applied to almost all processes). RNF01 says "secondo la lingua del browser".
+    - DETs: Text, Date, Amount.
+    - Source: R §RNF01, D §Scelte tecnologiche.
+
+**1.4 Internal Data Movements**
+- **Rule:** Count if Partitions defined and PE transfers data between them.
+- **Evidence:**
+    - Design: "PARTIZIONI (nella fase Design): una partizione server in più solo per il processo elementare 'Visualizza statistiche spese' per i totali per categoria del grafico."
+    - Design: "I totali per categoria del grafico sono forniti dal server in JSON e disegnati dal JavaScript della pagina, con sotto una tabella equivalente."
+    - This implies a split: Server (Backend) vs Client (Frontend/JS).
+    - PE-CASA-003 (Visualizza statistiche spese): Fetches totals from server to client for the chart.
+    - SCU: "PE-CASA-003 Server → Frontend".
+    - Parameters: `FTR`, `DET`.
+    - Source: D §Struttura, D §PARTIZIONI.
+
+**1.5 Delivering Added Value to Users by Data Configuration**
+- **Rule:** Count if value added by configuring reference/decode data without modifying code.
+- **Evidence:**
+    - RNF05: "Coinquilini e categorie... si aggiungono, rinominano o tolgono modificando un file di impostazioni, senza modificare il programma e senza riavviarlo".
+    - Design: "File TOML... A ogni richiesta si verifica se il file è cambiato e... si aggiornano person e category".
+    - This allows adding products/services (categories/roommates) without code change.
+    - SCU: PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005 (Processes that use the configured data).
+    - Parameters: `record`, `attributi`.
+    - Source: R §RNF05, D §Impostazioni.
+
+**2.1 User Interfaces**
+- **Rule:** Count if requirement adds/configures UI elements/properties for non-functional purposes (layout, text, accessibility).
+- **Evidence:**
+    - RNF02: "Accessibilità WCAG 2.1 AA e Usabilità".
+    - Design: "Pagine con HTML semantico, etichette collegate ai campi, messaggi d'errore annunciati ai lettori di schermo, layout fluido fino a 320 px, alternativa testuale al grafico."
+    - RNF03: "Aiuto: icona '?'... pagina con... domande frequenti". (This is Help Methods 2.2 mostly, but icon is UI element).
+    - RNF01: "testi... nel formato della lingua" (Localization affects UI text).
+    - Specific UI properties: Semantic HTML, Screen reader announcements, Fluid layout, Alt text.
+    - SCU: All processes (PE-CASA-001 to 006).
+    - Parameters: `proprieta` (sum of properties), `elementi_ui`.
+    - Source: R §RNF02, RNF01, D §Regole di realizzazione.
+
+**2.2 Help Methods**
+- **Rule:** Count if requirement asks for help inside software (tooltips, FAQ, manual).
+- **Evidence:**
+    - RNF03: "Aiuto: icona '?' con spiegazione breve accanto a divisione e saldi; pagina con almeno 3 domande frequenti; tutto in italiano e inglese."
+    - SCU: Help Object (FAQ page, Tooltip for division/balances).
+    - Parameters: `help_object`, `screenshot`.
+    - Source: R §RNF03.
+
+**2.3 Multiple Input Methods**
+- **Rule:** Count if same input arrives via multiple methods (screen, file, barcode, mobile).
+- **Evidence:**
+    - Proposal: "Lo useremmo soprattutto dal telefono."
+    - Design: "Pagine HTML generate dal server... senza framework frontend".
+    - Is there a different input method than screen? "Lo useremmo soprattutto dal telefono" implies responsive design, not necessarily different input method (like barcode vs screen).
+    - No explicit request for Barcode, File, Mobile App distinct from Web Screen.
+    - Conclusion: No.
+
+**2.4 Multiple Output Methods**
+- **Rule:** Count if same output produced via multiple methods (screen, PDF, CSV, Excel).
+- **Evidence:**
+    - RNF04: "Visualizza statistiche spesa (RF04) e saldi (RF05) scaricabili in PDF e CSV, nella lingua dell'utente."
+    - Design: "PDF con fpdf2". CSV is implied by "scaricabili".
+    - SCU: PE-CASA-003 (Statistics), PE-CASA-005 (Balances).
+    - Parameters: `DET`, `metodi_aggiuntivi`.
+    - Source: R §RNF04.
+
+**3.1 Multiple Platforms**
+- **Rule:** Count if same functions run on >1 platform (OS, Browser, Language).
+- **Evidence:**
+    - Proposal: "Lo useremmo soprattutto dal telefono." (Mobile/Web).
+    - Design: "Pagine HTML generate dal server...". Web application.
+    - RNF01: "Italiano o inglese secondo la lingua del browser".
+    - Design: "Nessuna dipendenza oltre a queste; nessun servizio esterno richiesto per funzionare."
+    - Is it running on multiple platforms (e.g., Windows + Linux + Mobile OS)?
+    - It's a Web App. "Piattaforme software: Differenti Browser" (Category 3).
+    - RNF01 implies browser detection ("secondo la lingua del browser").
+    - Does it run on different browsers? "Web application". Usually implies support for multiple browsers.
+    - Design: "senza framework frontend".
+    - Does the requirement explicitly state support for multiple browsers? "Lo useremmo soprattutto dal telefono" (Mobile browser).
+    - Is there evidence of "Multiple Platforms" (e.g., "Support Chrome and Firefox" or "iOS and Android")?
+    - Proposal mentions "telefono" (Mobile).
+    - Design mentions "Web application".
+    - Usually, Web Apps are counted as 3.1 if they need to support multiple browsers/OS where the browser is the platform.
+    - However, without explicit requirement for "Multiple Browsers" or "Cross-platform support" beyond standard web, it might be weak.
+    - But RNF01 says "secondo la lingua del browser".
+    - Let's check the Design: "Pagine HTML generate dal server...".
+    - Is there evidence of >1 platform? "telefono" implies mobile browsers.
+    - If I assume standard web app support (Chrome, Safari, Firefox), is it 3.1?
+    - The rule says: "Conta SOLO SE le stesse funzioni devono girare su più di una piattaforma software...".
+    - If the requirement doesn't specify "Must work on Chrome AND Firefox", but it's a web app, it's usually assumed.
+    - However, SNAP counting requires explicit evidence.
+    - Proposal: "Lo useremmo soprattutto dal telefono." (Mobile).
+    - Design: "Web application".
+    - This is ambiguous. A web app works on any browser.
+    - Let's look for "Multiple Platforms" specific requirements. None explicit like "Support Safari and Chrome".
+    - However, "telefono" + "Web" implies Mobile Browser vs Desktop Browser.
+    - Let's be conservative. If not explicitly stated "Multiple Browsers", maybe not count.
+    - But "Design" says "Pagine HTML...".
+    - I will check if "Web application" counts as "Multiple Platforms". Usually, 3.1 is for specific multi-platform requirements (e.g. Android App + iOS App). Here it is a Web App.
+    - Wait, "Design" says "Nessuna dipendenza oltre a queste".
+    - I will skip 3.1 unless there's explicit browser support requirement. The proposal says "telefono", implying mobile web.
+    - Actually, RNF02 "Accessibilità WCAG 2.1 AA".
+    - I will mark 3.1 as false unless I find explicit evidence of multiple platforms (e.g. "Support Chrome, Firefox, Safari"). The text says "secondo la lingua del browser".
+    - I'll mark as false to be safe, as "Web Application" is a delivery method, not necessarily a "Multiple Platform" requirement in SNAP terms (unless specified).
+
+**3.2 Database Technology**
+- **Rule:** Count if DB is modified/created for non-functional reasons (indexes, views, partitions, integrity, capacity).
+- **Evidence:**
+    - Design: "Modello dati... Vincoli... indice sulla data delle spese." (Index).
+    - Design: "SQLite, file unico."
+    - Design: "login_block... conservati nel database".
+    - Index on date is for performance (non-functional).
+    - Table `login_block` for non-functional security.
+    - Parameters: `RET`, `DET`, `modifiche`.
+    - Modifications: Type 3 (Indici), Type 1 (Tabelle di business? No, login_block is non-functional security).
+    - Let's check Type 1: "aggiungere tabelle o colonne solo per scopi non-funzionali". `login_block` is for security (non-functional).
+    - Type 3: "indice sulla data delle spese". Performance.
+    - Source: D §Modello dati, D §Regole di realizzazione.
+
+**3.3 Batch Processes**
+- **Rule:** Count if batch inside boundary, recognized by user, not functional.
+- **Evidence:**
+    - No mention of batch jobs in Requirements or Design.
+    - Design: "A ogni richiesta si verifica se il file è cambiato". Real-time check.
+    - Conclusion: No.
+
+**4.1 Component Based Software**
+- **Rule:** Count if PE uses components (In-house or Third-party) with specific characteristics.
+- **Evidence:**
+    - Design: "grafico con Chart.js". (Chart.js is a 3rd party library).
+    - Design: "PDF con fpdf2". (Library).
+    - Design: "Test con pytest".
+    - Design: "Python 3.11; FastAPI; SQLAlchemy 2; SQLite...".
+    - Are these "Components"? "Librerie che non hanno queste caratteristiche [incapsulamento, versionamento indipendente, etc]".
+    - Chart.js and fpdf2 are libraries. Are they components in the SNAP sense?
+    - Rule: "Non contare: librerie che non hanno queste caratteristiche."
+    - Libraries are usually not counted unless they are reusable components (e.g., .NET controls, Java Beans).
+    - Standard libraries (fpdf2, Chart.js) are typically not counted as 4.1 components in SNAP unless they are distinct software components.
+    - I will mark 4.1 as false, as these are libraries/frameworks, not necessarily "components" as defined (reusable, versionable, encapsulated business logic).
+
+**4.2 Multiple Input / Output Interfaces**
+- **Rule:** Count if same data exchange with other systems via additional interfaces with same technology.
+- **Evidence:**
+    - Boundary: "Fuori: coinquilini e lettore di schermo".
+    - Design: "Nessun servizio esterno richiesto per funzionare."
+    - No mention of external systems (A1, A2...).
+    - Conclusion: No.
+
+**Summary of Counts:**
+1.1: PE-CASA-001, PE-CASA-002, PE-CASA-006.
+1.2: PE-CASA-005 (Saldi - Optimization algorithm).
+1.3: PE-CASA-001 to 006 (Localization).
+1.4: PE-CASA-003 (Server -> Frontend).
+1.5: PE-CASA-001 to 005 (Configuration).
+2.1: PE-CASA-001 to 006 (Accessibility/UI properties).
+2.2: PE-CASA-001 to 006 (Help).
+2.3: No.
+2.4: PE-CASA-003, PE-CASA-005 (PDF/CSV).
+3.1: No.
+3.2: PE-CASA-001 to 005 (Indexes, Tables).
+3.3: No.
+4.1: No.
+4.2: No.
+
+**Refining Parameters:**
+- **1.1:**
+    - PE-CASA-001: RF01. DETs: Description, Amount, Date, Payer, Category, Roommates, Division Type, Percentages. Levels: Format, Range, Lookup.
+    - PE-CASA-002: RF03. Amount.
+    - PE-CASA-006: RF06. Attempts.
+- **1.2:**
+    - PE-CASA-005: "Pagamenti suggeriti... il più corto possibile". Algorithm. DETs: All balances, expenses, refunds. FTR: expense, share, refund.
+- **1.3:**
+    - Localization (RNF01). DETs: Text, Date, Amount. Transformation: "Media" (Localization library Babel).
+- **1.4:**
+    - PE-CASA-003. Server -> Frontend (JSON). DETs: Category totals. FTR: expense, category.
+- **1.5:**
+    - RNF05. Configuration of Roommates/Categories. SCU: PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005. Parameters: `record`, `attributi`.
+- **2.1:**
+    - RNF02 (Accessibility). UI Properties: Semantic HTML, Labels, Alt Text, Fluid Layout. `elementi_ui`: Button, Input, Label, Screen reader.
+- **2.2:**
+    - RNF03. Help Item: FAQ page, Tooltip. Help Object: FAQ page, Tooltip (for division/balances).
+- **2.4:**
+    - RNF04. PDF/CSV. DETs: Statistics, Balances. Methods: Screen (base), PDF, CSV.
+- **3.2:**
+    - Design: Index on date. Table login_block.
+    - Modifiche: [1, 3]. (Type 1 for login_block, Type 3 for index).
+    - FTR: expense (index), login_block (table).
+    - DET/RET: Complex FTR (expense).
+
+**JSON Construction:**
+- Ensure 14 categories.
+- `presente`: true if elements not empty.
+- `elementi`: Array of objects.
+- `parametri`: Exact keys.
+- `stimati`: Keys of estimated params.
+- `fonte`: Document reference (P, R, D).
+- `evidenza`: Quote from doc.
+
+**Wait, 1.2 Logic Check:**
+- Is the "shortest payment list" algorithm explicit enough in Design?
+- "I pagamenti suggeriti sono un elenco che azzera tutti i saldi, il più corto possibile."
+- This implies a specific algorithm.
+- Is it counted in 1.2? "Operazione matematica che usa un algoritmo". Yes.
+- SCU: PE-CASA-005 (Saldi).
+- DETs: Saldo (Pagato, Dovuto, Rimborsi dati, Rimborsi ricevuti), Expenses, Refunds.
+- FTR: expense, share, refund.
+- I will include it.
+
+**Wait, 3.1 Logic Check:**
+- "Design: Python 3.11; FastAPI...".
+- "Design: Pagine HTML generate dal server".
+- "Proposal: Lo useremmo soprattutto dal telefono."
+- Is "Mobile" a platform?
+- SNAP 3.1 counts "Piattaforme software: Differenti Browser" (Category 3).
+- If the requirement is just "Web App", does it count as 3.1?
+- Usually, Web Apps are assumed to work on browsers. If the requirement doesn't specify "Support Chrome AND Firefox", it's risky.
+- However, "Design" says "senza framework frontend".
+- I will leave 3.1 as false to be strict, as there is no explicit "Multiple Platforms" requirement text (like "Must work on Chrome, Firefox, Safari"). Just "Web App".
+
+**Wait, 1.4 Logic Check:**
+- "PARTIZIONI (nella fase Design): una partizione server in più solo per il processo elementare 'Visualizza statistiche spese' per i totali per categoria del grafico."
+- "I totali per categoria del grafico sono forniti dal server in JSON e disegnati dal JavaScript della pagina".
+- This is a clear Internal Data Movement (Server -> Client).
+- SCU: PE-CASA-003.
+- Source: D §Struttura, D §PARTIZIONI.
+
+**Wait, 1.5 Logic Check:**
+- RNF05: "modificando un file di impostazioni, senza modificare il programma".
+- SCU: PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005.
+- Parameters: `record`, `attributi`.
+- Source: R §RNF05, D §Impostazioni.
+
+**Wait, 2.1 Logic Check:**
+- RNF02: "Accessibilità WCAG 2.1 AA".
+- Design: "HTML semantico, etichette collegate ai campi, messaggi d'errore annunciati ai lettori di schermo, layout fluido... alternativa testuale".
+- These are UI properties.
+- Parameters: `proprieta`, `elementi_ui`.
+- Source: R §RNF02, D §Regole di realizzazione.
+
+**Wait, 2.4 Logic Check:**
+- RNF04: "scaricabili in PDF e CSV".
+- SCU: PE-CASA-003, PE-CASA-005.
+- Parameters: `DET`, `metodi_aggiuntivi`.
+- Source: R §RNF04.
+
+**Wait, 3.2 Logic Check:**
+- Design: "indice sulla data delle spese". (Type 3).
+- Design: "login_block... conservati nel database". (Type 1).
+- Parameters: `modifiche` ([1, 3]), `FTR` (expense), `DET`.
+- Source: D §Modello dati, D §Regole di realizzazione.
+
+**Final check on Estimations:**
+- DETs for 1.1: I need to count unique DETs.
+- RF01: Description, Amount, Date, Payer, Category, Roommates, Division Mode, Percentages. (8 DETs).
+- Levels: Format, Range, Lookup. (1 level? Or nested?). "Se non coinvolto, al primo partecipante" is logic. "Percentuale... somma = 100" is validation.
+- I will estimate DETs based on RF01 fields.
+- 1.2 DETs: All data involved in balance calculation.
+- 1.3 DETs: Text, Date, Amount.
+- 1.4 DETs: Category totals.
+- 1.5 DETs: Roommates/Categories attributes.
+- 2.1 Properties: Semantic HTML, Labels, Alt Text, Fluid Layout, Screen Reader Announcements. (5 properties).
+- 2.4 Methods: Screen (Base), PDF, CSV. (2 additional).
+- 3.2 Modifications: [1, 3].
+
+Let's assemble the JSON.

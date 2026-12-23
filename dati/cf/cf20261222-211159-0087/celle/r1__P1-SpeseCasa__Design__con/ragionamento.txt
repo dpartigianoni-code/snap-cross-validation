@@ -1,0 +1,744 @@
+Thinking Process:
+
+1.  **Analyze the Request:**
+    *   **Role:** Expert in IFPUG SNAP (Assessment Practices Manual 2.4) and software requirements analysis.
+    *   **Task:** Identify elements for each of the 14 SNAP sub-categories that would be counted in the *final software* of the given project, based *only* on the documents available in the specified phase (Design).
+    *   **Input:**
+        *   `<catalogo>`: Rules for counting (SCU, when to count, parameters).
+        *   `<manuale_snap>`: Detailed definitions and examples.
+        *   `<esempi>`: Four examples (A, B, C, D) with their phases, documents, and final counted SNAP Points. These help understand how to translate documents into counts.
+        *   `<progetto>`: The current project ("P1 SpeseCasa"), Phase: Design, Documents: Proposal, Requirements, Design.
+        *   `<domanda>`: The 14 sub-categories to list in order.
+    *   **Output Format:** Valid JSON only, no markdown, no text outside JSON. Structure: `{"sottocategorie": [{"codice": "...", "presente": true/false, "elementi": [...]}, ...]}`.
+    *   **Constraints:**
+        *   Count elements that documents say or make necessary in the final software.
+        *   Use evidence from documents (Proposal, Requirements, Design).
+        *   Parameters must match catalog keys exactly.
+        *   Estimations allowed for values not explicitly written but inferable (marked in "stimati").
+        *   Follow the logic of the provided examples (especially how they mapped Design documents to final counts).
+        *   Do not count Functional Points (FP) features as SNAP unless they have a specific non-functional aspect covered by SNAP rules (e.g., validation, formatting, interfaces, tech env).
+        *   Handle "implicit requirements" (IMP-xx) for non-functional features in Design/Code not asked in Requirements.
+        *   Follow specific rules for Data Decoding (3.2 for creation, 1.1/1.2/1.3/1.5/3.3 for usage).
+        *   Follow specific rules for Partitions (1.4).
+        *   Follow specific rules for Platforms (3.1).
+        *   Follow specific rules for Multiple Input/Output (2.3, 2.4, 4.2).
+
+2.  **Analyze the Project ("P1 SpeseCasa"):**
+    *   **Phase:** Design.
+    *   **Documents:** Proposal, Requirements, Design.
+    *   **Scope:** Web application for roommates to track expenses.
+    *   **Partitions:** Server (Python/FastAPI/SQLite) + Client (Browser/JS). One extra partition for "Visualizza statistiche spese" total calculation? Wait, the project description says: "PARTIZIONI (nella fase Design): una partizione server in più solo per il processo elementare 'Visualizza statistiche spese' per i totali per categoria del grafico." (One extra server partition just for the PE "Visualizza statistiche spese" for category totals of the chart). This is crucial for 1.4.
+    *   **Processes (PE):**
+        *   PE-CASA-001: Inserimento spesa (Insert expense)
+        *   PE-CASA-002: Registrazione Rimborso (Register refund)
+        *   PE-CASA-003: Visualizza statistiche spesa (View expense stats)
+        *   PE-CASA-005: Saldi (Balances)
+        *   PE-CASA-006: Pagina di login (Login page)
+    *   **Key Requirements:**
+        *   RF01: Insert expense (validation: >0, <=9999.99, max 2 decimals, date not future, payer, category, roommates, split logic).
+        *   RF02: Delete expense.
+        *   RF03: Register refund.
+        *   RF04: View stats (filter, chart, PDF/CSV export).
+        *   RF05: Balances.
+        *   RF06: Login (password, lockout).
+        *   RNF01: Localization (Italian/English), date/amount formats.
+        *   RNF02: Accessibility (WCAG 2.1 AA).
+        *   RNF03: Help (icon, FAQ).
+        *   RNF04: Export (PDF, CSV).
+        *   RNF05: Configuration (Roommates/Category via TOML file without code change).
+        *   Design: Python 3.11, FastAPI, SQLAlchemy, SQLite, Jinja2, Chart.js, fpdf2, Babel, bcrypt, TOML.
+        *   Design: Partitions (Server + Client + Extra Server for Stats?). Wait, "una partizione server in più solo per il processo elementare 'Visualizza statistiche spese' per i totali per categoria del grafico". This implies the Stats PE involves data movement between partitions (Client <-> Server + Stats Server). Or is it just Client <-> Server where Server has two logical parts? The design says "Un'unica applicazione web... I totali per categoria del grafico sono forniti dal server in JSON...". The Partition definition in the prompt says "una partizione server in più solo per il processo elementare 'Visualizza statistiche spese'". This suggests 1.4 Internal Data Movements might apply between Client and Stats Server, or between Client and Main Server if Stats is separate. Given the explicit mention of "una partizione server in più", I should treat the Stats calculation as crossing a partition boundary if the PE involves data moving between the Client and that specific Stats Server. However, the PE is "Visualizza statistiche spese". The data movement is Client -> Main Server -> Stats Server -> Main Server -> Client? Or Client -> Stats Server directly? Usually, in web apps, Client <-> Server is the main movement. If there is a "partizione server in più" specifically for this PE, it implies an internal movement within the application boundary (Client <-> Server A <-> Server B). Let's look at Example A (PrenotaCampo) where Partitions were backend (java) and frontend (react), and 1.4 was counted heavily (228 SP). In Example A, the PE "Consultare il calendario" involved moving data between Frontend and Backend. Here, we have Client (Frontend) and Server (Backend). The Design says "I totali per categoria del grafico sono forniti dal server in JSON". If the "partizione server in più" is for the *calculation*, does the PE involve crossing it? The PE is "Visualizza statistiche spese". If the calculation happens in a separate partition, data moves Client -> Main Server -> Stats Server -> Main Server -> Client. This creates movements. Let's check the examples. Example A (Design phase) counted 1.4 Internal Data Movements because Frontend and Backend were distinct partitions. Here, Client (Browser) and Server (Python) are distinct partitions. The "extra server partition" adds complexity.
+        *   Wait, the prompt says "PARTIZIONI (nella fase Design): una partizione server in più solo per il processo elementare 'Visualizza statistiche spese' per i totali per categoria del grafico." This looks like a specific constraint for this project. It implies there are at least 2 server partitions + 1 client partition? Or just Client + Server (with a logical split)? The examples (A, B, C, D) show how partitions are defined. Example A: Backend (Java), Frontend (React). 1.4 counted. Example B: No partitions defined ("nessuna"). 1.4 not counted. Example C: Server (Java), Frontend (React). 1.4 counted. Example D: Server (Backend Java), Client (Frontend Angular). 1.4 counted.
+        *   In this project: "PARTIZIONI (nella fase Design): una partizione server in più solo per il processo elementare 'Visualizza statistiche spese' per i totali per categoria del grafico." This is slightly ambiguous. Does it mean Client + Server + Stats Server? Or Client + Server (where Server has 2 logical partitions)? Usually, SNAP counts internal movements between *partitions*. If the Design explicitly defines partitions, I must use them. Let's assume:
+            1.  Client (Browser/JS)
+            2.  Server (Main App)
+            3.  Server (Stats Calculation) - "una partizione server in più"
+        *   This means PE-CASA-003 (Stats) crosses partitions. PE-CASA-001, 002, 005, 006 might just cross Client <-> Main Server.
+        *   Wait, the prompt says "PARTIZIONI (nella fase Design): una partizione server in più solo per il processo elementare 'Visualizza statistiche spese' per i totali per categoria del grafico." This phrasing suggests that for *other* PEs, there might not be this extra partition, or the partitions are defined generally. Let's look at the standard web app pattern in examples (A, C, D). They usually have Frontend and Backend. Here, we have Client (Browser) and Server (Python). The "extra server partition" is specific to the Stats PE. This implies PE-CASA-003 crosses partitions (Client <-> Main Server <-> Stats Server). PE-CASA-001, 002, 005, 006 likely cross Client <-> Main Server.
+        *   Wait, Example A had Backend and Frontend as partitions. 1.4 counted for PEs crossing them.
+        *   Let's check the Design text: "Un'unica applicazione web... I totali per categoria del grafico sono forniti dal server in JSON...". It doesn't explicitly say "Stats Server" is a separate process in the code, but the Partition definition in the prompt overrides general design text. The prompt says "PARTIZIONI (nella fase Design): una partizione server in più solo per il processo elementare 'Visualizza statistiche spese'". I must follow the prompt's partition definition.
+        *   So, Partitions:
+            1.  Client (Browser)
+            2.  Server (Main)
+            3.  Server (Stats) - *Only for PE-CASA-003*?
+        *   If PE-CASA-001 (Insert Expense) only talks to Main Server, does it cross partitions? Yes, Client -> Main Server.
+        *   If PE-CASA-003 (Stats) involves Stats Server, does it cross more? Yes.
+        *   However, usually, if the app is "Un'unica applicazione web", Client <-> Server is the standard 1.4. The "extra partition" might imply a microservice or separate process for the stats calculation.
+        *   Let's look at Example A: Backend and Frontend were partitions. 1.4 counted.
+        *   Let's look at Example D: Server and Client were partitions. 1.4 counted.
+        *   So Client <-> Server counts as 1.4.
+        *   Does the "extra server partition" imply *more* 1.4? If PE-CASA-003 involves Client -> Main -> Stats -> Main -> Client, that's Client->Main and Main->Stats.
+        *   Actually, the prompt says "una partizione server in più solo per il processo elementare 'Visualizza statistiche spese'". This implies that for *that specific PE*, there is an extra partition crossing. For other PEs, it's just Client <-> Server (2 partitions).
+        *   Wait, Example A counted 1.4 for "Consultare il calendario" (Frontend -> Backend).
+        *   Here, Client <-> Server is definitely a partition crossing.
+        *   Does "una partizione server in più" mean there are 3 partitions total? (Client, Server1, Server2). If so, PE-CASA-003 might cross Client->Server1 and Server1->Server2.
+        *   However, the text says "solo per il processo elementare". This suggests for other PEs, the partition structure is just Client <-> Server. For PE-CASA-003, it's Client <-> Server <-> StatsServer.
+        *   Let's check the constraints. "Non conosci i documenti delle fasi successive". "Conta SOLO SE PARTIZIONI elenca almeno due partizioni".
+        *   I will assume Client and Server are the main partitions for 1.4. The "extra server partition" might imply an internal movement for the Stats PE specifically (e.g., Stats Server -> Main Server). But typically 1.4 counts the crossing between *defined* partitions.
+        *   Let's re-read the Partition line carefully: "PARTIZIONI (nella fase Design): una partizione server in più solo per il processo elementare 'Visualizza statistiche spese' per i totali per categoria del grafico."
+        *   Interpretation A: There are 2 partitions (Client, Server). For PE-CASA-003, there is an *additional* partition (Stats Server) involved.
+        *   Interpretation B: There are 3 partitions defined generally, but the Stats Server is only used for PE-CASA-003.
+        *   Given Example A (PrenotaCampo) had "backend: java. frontend: react" and counted 1.4.
+        *   Given Example C (OpenMRS) had "server: java, frontend: react" and counted 1.4.
+        *   So Client <-> Server is 1.4.
+        *   Does the "extra server partition" create *another* 1.4 SCU? If the PE involves data moving to that extra partition, yes. PE-CASA-003 needs "totali per categoria del grafico". If these are calculated in the "extra server partition", then PE-CASA-003 involves data moving from Client to Main Server, then Main Server to Stats Server (or vice versa).
+        *   However, the Design says "I totali per categoria del grafico sono forniti dal server in JSON". It doesn't explicitly mention a separate process, but the Partition field does. I must follow the Partition field.
+        *   So for PE-CASA-003: Data moves Client -> Main Server -> Stats Server -> Main Server -> Client? Or Client -> Stats Server directly? Usually, Main Server acts as gateway. Let's assume data movement between Partitions.
+        *   If I count 1.4 for Client <-> Main Server (all PEs) and Main Server <-> Stats Server (PE-CASA-003), that's complex.
+        *   Let's check Example A again. "backend: java. frontend: react". 1.4 counted.
+        *   Here: "Client (Browser)" and "Server (Python)".
+        *   So 1.4 is present for all PEs that cross Client <-> Server.
+        *   Does the "extra server partition" add more? If the Stats calculation is a separate partition, and PE-CASA-003 uses it, then there is a movement between Server and Stats Server.
+        *   However, the prompt instruction says: "Non conosci i documenti delle fasi successive... conta gli elementi che i documenti della fase dicono o rendono necessari nel software finale".
+        *   The Partition definition is part of the `<progetto>` data. I must use it.
+        *   "una partizione server in più solo per il processo elementare 'Visualizza statistiche spese'". This implies that for PE-CASA-003, there is an additional partition crossing compared to others.
+        *   Let's count 1.4 for Client <-> Server for all PEs (PE-CASA-001, 002, 003, 005, 006).
+        *   For PE-CASA-003, does it cross *another* partition? "solo per il processo elementare...". This implies PE-CASA-003 crosses Client <-> Server AND Server <-> Stats Server.
+        *   But wait, Example A counted 1.4 SCU as "PE1 A -> B". If there are 3 partitions, PE-CASA-003 might be "PE-CASA-003 Client -> Server" and "PE-CASA-003 Server -> Stats".
+        *   However, usually, the "Server" is the boundary. If Stats is *inside* the server boundary (logical), it's not a partition crossing in SNAP unless defined as such. The prompt defines it as a "partizione server in più".
+        *   Let's look at the "Design" text: "Un'unica applicazione web...". This contradicts the "extra partition" slightly, but the Partition field is explicit. I will prioritize the Partition field.
+        *   So:
+            *   PE-CASA-001, 002, 005, 006: Cross Client <-> Server (Main).
+            *   PE-CASA-003: Cross Client <-> Server (Main) AND Server (Main) <-> Stats Server.
+            *   Wait, if Stats Server is "una partizione server in più", is it distinct from "Server"? Yes.
+            *   So for PE-CASA-003, there are movements: Client -> Main Server, Main Server -> Stats Server.
+            *   But does the PE "Visualizza statistiche spese" include the movement to Stats Server? Yes, to get the totals.
+            *   So I should count 1.4 SCU for Client -> Main Server (for all PEs) and Main Server -> Stats Server (for PE-CASA-003).
+            *   Wait, Example A counted 1.4 SCU per "Process elementare che attraversa da una partizione all'altra".
+            *   If PE-CASA-003 crosses 2 boundaries (Client->Main, Main->Stats), does it count as 2 SCU? "Se un processo elementare attraversa più di due partizioni, usare la formula seguente per ogni attraversamento di partizione." (Example 3 - Internal Data Movements).
+            *   So yes, 2 SCU for PE-CASA-003.
+            *   For other PEs, 1 SCU (Client -> Main).
+        *   Wait, I need to check if the "Main Server" is a partition. The prompt says "PARTIZIONI (nella fase Design): una partizione server in più solo per il processo elementare 'Visualizza statistiche spese' per i totali per categoria del grafico." This phrasing is tricky. It could mean: "There are the standard partitions (Client, Server) + one extra partition (Stats) only used by PE-CASA-003".
+        *   So:
+            *   PE-CASA-001, 002, 005, 006: Client <-> Server (1 SCU).
+            *   PE-CASA-003: Client <-> Server (1 SCU) + Server <-> Stats (1 SCU).
+            *   Total 1.4 SCU: 4 (Client->Server) + 2 (Stats crossings) = 6 SCU? Or just Client->Server for all, and Server->Stats for PE-CASA-003?
+            *   Actually, if PE-CASA-003 involves Client -> Stats Server (via Main), it crosses Client->Main and Main->Stats.
+            *   Let's check the DETs.
+            *   PE-CASA-001: Insert Expense. Input: Description, Amount, Date, Payer, Category, Roommates, Split. Output: Confirmation.
+            *   PE-CASA-002: Refund. Input: From, To, Amount.
+            *   PE-CASA-003: Stats. Input: Filter (Category, Month). Output: Totals, Chart Data.
+            *   PE-CASA-005: Balances.
+            *   PE-CASA-006: Login.
+
+3.  **Sub-Category Analysis:**
+
+    *   **1.1 Data Entry Validation:**
+        *   RF01: Importo (>0, <=9999.99, max 2 decimals), Data (not future), Name (1-100), etc.
+        *   RF06: Password (5 attempts, lockout).
+        *   RNF05: Validation of TOML file (if invalid, show error).
+        *   Design: "Importi in centesimi (interi); date come AAAA-MM-GG".
+        *   Logic: Nested validations (e.g., Date not future, Amount format).
+        *   Example A (PrenotaCampo) had 76 SP for 1.1. They had nested validations (Price, Date, Roommates).
+        *   Here: RF01 has multiple validations. RF06 has Lockout logic.
+        *   Are they nested? "Data (non futura)" is independent. "Importo (>0, <=9.999,99)" is independent. "Nome (1-100)" is independent.
+        *   But RF01 says "massimo 2 decimali". "Data (non futura)".
+        *   RF06: 5 attempts -> lockout. This is a logic dependent on previous attempts (nested/sequential).
+        *   Let's check Example A: 6 levels of nesting for Address. Here, maybe less.
+        *   DETs: Description, Amount, Date, Payer, Category, Roommates, Split Type, Split Values. (8 DETs).
+        *   Lockout: Client IP, Failures, LockedUntil.
+        *   TOML Validation: File Content.
+        *   I need to count unique levels of nesting.
+        *   RF01: "Data (non futura)" is one level. "Importo (>0)" is one level. "Importo (max 2 decimali)" is one level. Are they nested? "Importo (>0, <=9.999,99, max 2 decimali)". These are independent checks on the same field. Manual says: "Validazioni diverse sullo stesso campo non vanno considerate annidate quando sono indipendenti." (1.1 Manual). So 1 level for Amount. 1 level for Date.
+        *   RF06: "5 tentativi errati -> blocco". This is a sequence. Is it nested? "If attempts == 5 then lock". This is a condition.
+        *   Let's look at Example A (PrenotaCampo) 1.1 count: 76 SP. They had nested validations (Address).
+        *   Here, I see fewer nested dependencies. Maybe 1-2 levels.
+        *   DETs: Description, Amount, Date, Payer, Category, Roommates, SplitType, SplitValues (RF01) = 8 DETs. Lockout (IP, Attempts) = 2 DETs.
+        *   Wait, "Divisione in parti uguali o in percentuali". If Percent, "percentuale per cinquilino e somma = 100". This is a validation: Sum of percentages == 100. This depends on input values.
+        *   So: Amount (1 level), Date (1 level), Sum Percentages (1 level - depends on inputs).
+        *   Lockout (1 level - depends on previous state).
+        *   TOML Validation (1 level - file content).
+        *   Max nesting: 2 (e.g., Sum check depends on values, but not on other validations).
+        *   Let's assume Low/Medium complexity.
+        *   Example D had 0 SP for 1.1 (Barcode).
+        *   Example A had 76 SP.
+        *   I will estimate 1.1 is present.
+        *   SCU: PE-CASA-001 (Insert), PE-CASA-006 (Login/Block).
+        *   Parameters: `livelli_annidamento`, `DET`.
+        *   PE-CASA-001: DETs: descr, amount, date, payer, category, roommates, split_type, split_percentages. (8 DETs). Levels: Amount range (1), Date (1), Sum Percentages (1). Max 2? Or 3? "Percentuale per cinquilino e somma = 100". This is a validation on the set of inputs.
+        *   PE-CASA-006: DETs: IP, Password, Attempts. Levels: Attempts (1).
+        *   Let's check RNF05: TOML validation. Is this 1.1? "Se il file non è valido, compare un avviso". This is validation of configuration data. Usually 3.2 (DB) or 1.5 (Config). But if it's validation of input data (file content) before saving, it could be 1.1. However, RNF05 says "modificando un file di impostazioni... senza modificare il programma". This sounds like 1.5 (Data Configuration). But the validation of the *file content* (if invalid, show error) is a validation.
+        *   Example C (OpenMRS) had 21 SP for 1.1 (Allergy validation).
+        *   I will count 1.1 for PE-CASA-001 and PE-CASA-006.
+        *   PE-CASA-001: `livelli_annidamento`: 2 (Amount check, Sum check). `DET`: 8.
+        *   PE-CASA-006: `livelli_annidamento`: 1 (Attempts). `DET`: 3 (IP, Pass, Attempts).
+        *   Wait, `livelli_annidamento` is the longest chain.
+        *   Let's group by SCU.
+        *   SCU PE-CASA-001: DETs 8. Levels 2.
+        *   SCU PE-CASA-006: DETs 3. Levels 1.
+
+    *   **1.2 Logical and Mathematical Operations:**
+        *   Design: "Il calcolo delle quote, dei saldi e dei pagamenti suggeriti è realizzato come funzioni pure".
+        *   RF05: "pagato − dovuto + rimborsi dati − ricevuti".
+        *   PE-CASA-005: Balances.
+        *   Is it complex? "Somme, saldi, totali e medie... Non contare" (1.2 Catalog).
+        *   "Algoritmi... calcolo delle imposte... PERT".
+        *   Here: Simple math (Subtraction, Addition). Not complex.
+        *   Count: 0.
+
+    *   **1.3 Data Formatting:**
+        *   RNF01: Italian/English. Date/Amount formats (1.234,50 € vs €1,234.50).
+        *   Design: "Babel", "fpdf2", "formati locali".
+        *   PE-CASA-001, 003, 005, 006: Displaying data in specific formats.
+        *   Is it "Low, Medium, High"? "Conversione di tipi di dato o semplice formattazione... massimo 2 operatori" -> Low.
+        *   "Cifratura... Media/Alta". No encryption here (bcrypt is hashing, not formatting).
+        *   DETs: Amount, Date, Name, etc. (All displayed).
+        *   Example A (PrenotaCampo) had 76 SP for 1.3 (PDF, ICS, Excel, Timezone).
+        *   Here: Date, Amount, Language.
+        *   SCU: PE-CASA-001, 003, 005, 006.
+        *   Parameters: `trasformazione` (Bassa), `DET`.
+        *   DETs per PE: ~5-6 (Date, Amount, Name, Category, etc.).
+        *   Example A counted 1.3 for "Visualizza dettagli sottoscrittore" (5 DET).
+        *   I will count 1.3 for PEs that display formatted data.
+        *   PE-CASA-001 (Insert): Input validation (1.1), Output (Confirmation). Formatting on output (Confirmation message).
+        *   PE-CASA-003 (Stats): Display totals, chart data (Date, Amount).
+        *   PE-CASA-005 (Balances): Display amounts.
+        *   PE-CASA-006 (Login): Display language.
+        *   DETs: Amount, Date, Name. (3 DETs).
+        *   Levels: Low.
+        *   Example A had 76 SP for 1.3. This project has similar formatting needs (Dates, Amounts, Language).
+        *   I will count 1.3.
+        *   SCU: PE-CASA-001, PE-CASA-003, PE-CASA-005, PE-CASA-006.
+        *   DETs: 5 (Date, Amount, Name, Category, Language).
+        *   Transformation: Bassa.
+
+    *   **1.4 Internal Data Movements:**
+        *   Partitions: Client (Browser), Server (Main), Stats Server (Extra for PE-CASA-003).
+        *   PE-CASA-001, 002, 005, 006: Cross Client <-> Server.
+        *   PE-CASA-003: Cross Client <-> Server AND Server <-> Stats Server.
+        *   Example A: Backend <-> Frontend. 1.4 counted.
+        *   I need to count SCU per PE per Crossing.
+        *   PE-CASA-001: Client -> Server.
+        *   PE-CASA-002: Client -> Server.
+        *   PE-CASA-003: Client -> Server, Server -> Stats.
+        *   PE-CASA-005: Client -> Server.
+        *   PE-CASA-006: Client -> Server.
+        *   DETs:
+            *   PE-CASA-001: Input (Desc, Amount, Date, Payer, Cat, Roommates), Output (ID, Success). ~8 DETs.
+            *   PE-CASA-002: Input (From, To, Amount), Output (Success). ~3 DETs.
+            *   PE-CASA-003: Input (Filter), Output (Totals, Chart Data). ~5 DETs.
+            *   PE-CASA-005: Input (None), Output (Balances). ~5 DETs.
+            *   PE-CASA-006: Input (Pass, IP), Output (Token/Status). ~3 DETs.
+        *   FTRs:
+            *   Server reads/writes DB (person, category, expense, share, refund, login_block).
+            *   Stats Server reads DB (expense, share).
+        *   Parameters: `FTR`, `DET`.
+        *   Example A (PrenotaCampo) had 228 SP for 1.4. They had 6 SCU (2 per PE).
+        *   Here: 4 PEs (001, 002, 005, 006) x 1 SCU = 4 SCU. PE-CASA-003 x 2 SCU = 2 SCU. Total 6 SCU.
+        *   DETs per SCU: ~5-8. FTRs: DB (Main), Stats DB (Stats).
+        *   Wait, is Stats Server a separate FTR? It reads the same DB? "SQLite, file unico". If it's the same file, is it a separate partition? The prompt says "una partizione server in più". Even if same DB file, if it's a separate process (partition), it counts.
+        *   Let's assume FTR = 1 (DB).
+        *   I will count 1.4.
+
+    *   **1.5 Delivering Added Value to Users by Data Configuration:**
+        *   RNF05: "Coinquilini e categorie... si aggiungono, rinominano o tolgono modificando un file di impostazioni, senza modificare il programma e senza riavviarlo".
+        *   This is classic 1.5. "Valore di business unico aggiuntivo fornito agli utenti tramite l'aggiunta, la modifica o la cancellazione di dati di riferimento... senza modifiche al codice".
+        *   SCU: Process elementare che usa i dati configurati.
+        *   Which PEs use Roommates/Categories?
+        *   PE-CASA-001 (Insert): Selects Roommates/Categories.
+        *   PE-CASA-003 (Stats): Filters by Category.
+        *   PE-CASA-005 (Balances): Uses Roommates.
+        *   PE-CASA-006 (Login): Uses Roommates? (No, uses Password).
+        *   Example C (OpenMRS) counted 1.5 for Allergies/Reactions (Configurable lists).
+        *   Here: Roommates and Categories are configurable.
+        *   SCU: PE-CASA-001, PE-CASA-003, PE-CASA-005.
+        *   Parameters: `record`, `attributi`.
+        *   Records: Roommates (4), Categories (7).
+        *   Attributes: Name, Active, Label, Code.
+        *   Example C: 52 SP.
+        *   I will count 1.5.
+        *   SCU: PE-CASA-001 (Insert), PE-CASA-003 (Stats), PE-CASA-005 (Balances).
+        *   Records: 4 (Roommates) + 7 (Categories) = 11 records.
+        *   Attributes: Name, Active, Label (2).
+        *   Wait, Example C counted per SCU.
+        *   SCU PE-CASA-001: Uses Roommates/Categories. Records 11. Attributes ~3.
+        *   SCU PE-CASA-003: Uses Categories. Records 7. Attributes ~2.
+        *   SCU PE-CASA-005: Uses Roommates. Records 4. Attributes ~2.
+        *   I will aggregate or separate? "Un elemento per ogni processo elementare".
+        *   So 3 elements for 1.5.
+
+    *   **2.1 User Interfaces:**
+        *   RNF02: Accessibility (WCAG 2.1 AA). "tutte le funzioni utilizzabili solo con la tastiera... testi con contrasto sufficiente; ogni campo con etichetta."
+        *   RNF03: Help icon.
+        *   Design: "Pagine con HTML semantico, etichette collegate ai campi, messaggi d'errore annunciati... layout fluido".
+        *   This is UI Configuration (Properties).
+        *   Example A (PrenotaCampo) had 108 SP for 2.1 (Accessibility, Text changes).
+        *   Here: Accessibility properties (Contrast, Labels, Keyboard, Alt text).
+        *   PEs: PE-CASA-001, 002, 003, 005, 006.
+        *   UI Elements: Form fields (Text, Number, Date, Select, Checkbox), Buttons, Icons, Labels.
+        *   Example A counted "Elementi UI unici".
+        *   I will count 2.1.
+        *   Parameters: `proprieta`, `elementi_ui`.
+        *   Properties: Contrast, Labels, Keyboard, Alt text, Responsive (Fluid layout). (~5 properties).
+        *   Elements: Input, Select, Button, Label, Icon.
+        *   SCU: PE-CASA-001, 002, 003, 005, 006.
+
+    *   **2.2 Help Methods:**
+        *   RNF03: "Aiuto: icona '?' con spiegazione breve... pagina con almeno 3 domande frequenti".
+        *   Help Item: FAQ Page. Help Item: Icon "?" tooltip.
+        *   Example A: 0 SP. (No help defined in A's requirements).
+        *   Example C: 0 SP.
+        *   Here: RNF03 explicitly asks for Help.
+        *   SCU: Help Item "FAQ Page". Help Item "Icon ?".
+        *   Parameters: `help_object`, `screenshot`.
+        *   Help Object: FAQ Page (1). Icon (1).
+        *   Example A had 0.125 (1 Help Object / 16).
+        *   Here: FAQ Page (1 Help Object). Icon (1 Help Object).
+        *   Total Help Objects: 2.
+        *   SP = 2/16 = 0.125.
+        *   I will count 2.2.
+
+    *   **2.3 Multiple Input Methods:**
+        *   RNF01: "Italiano o inglese secondo la lingua del browser". (Not multiple input methods).
+        *   Are there multiple input methods? "Inserimento... tramite apposito pulsante di scansione del codice a barre" (Example D).
+        *   Here: "Inserimento spesa... descrizione... importo...". No barcode mentioned.
+        *   Example D had 12 SP for 2.3 (Barcode).
+        *   Here: No barcode. Just Keyboard/Mouse.
+        *   Count: 0.
+
+    *   **2.4 Multiple Output Methods:**
+        *   RNF04: "Visualizza statistiche spesa (RF04) e saldi (RF05) scaricabili in PDF e CSV".
+        *   Output: Screen (Default) + PDF + CSV.
+        *   Example A: 4 SP for 2.4 (Excel).
+        *   Here: 2 extra methods (PDF, CSV) for PE-CASA-003 and PE-CASA-005.
+        *   SCU: PE-CASA-003 (Stats), PE-CASA-005 (Balances).
+        *   DETs: Totals, List, Chart Data.
+        *   Parameters: `DET`, `metodi_aggiuntivi`.
+        *   Methods: PDF, CSV. (2 extra).
+        *   Count: 2.4.
+
+    *   **3.1 Multiple Platforms:**
+        *   RNF01: "Lo useremmo soprattutto dal telefono".
+        *   Design: "Python 3.11... Pagine HTML generate dal server... JavaScript essenziale".
+        *   "Uno di noi è inglese, un altro vede poco e usa un lettore di schermo." (Accessibility, not Platform).
+        *   "Italiano o inglese secondo la lingua del browser".
+        *   Is it Multi-Platform? "Funziona con le ultime due versioni di Chrome, Edge e Firefox, su PC e smartphone." (Example A RNF01).
+        *   Here: "Lo useremmo soprattutto dal telefono". "Pagine con... layout fluido fino a 320 px".
+        *   Does it run on multiple *platforms*? Web app runs on browsers.
+        *   Example A: 120 SP for 3.1 (Chrome, Edge, Firefox, PC, Smartphone). (3 Browsers + Mobile = 4+ Platforms).
+        *   Here: "PC e smartphone" implied by "layout fluido". "Italiano o inglese".
+        *   Does it imply multiple *platforms* (OS)? Web app is platform independent.
+        *   Example A counted 3.1 because it supported multiple Browsers and OS (PC/Smartphone).
+        *   Here: "layout fluido fino a 320 px" implies Mobile/Desktop. "Python... FastAPI".
+        *   Does it explicitly support multiple platforms? "Lo useremmo soprattutto dal telefono".
+        *   Usually, Web App = 1 Platform (Web) unless specific native features.
+        *   However, Example A (PrenotaCampo) counted 3.1 because it required support for "Chrome, Edge e Firefox, su PC e smartphone".
+        *   Here: "Layout fluido...". No explicit mention of multiple browsers/OS.
+        *   I will assume 0 for 3.1 unless "PC e smartphone" implies 2 platforms (Desktop Web, Mobile Web). But SNAP 3.1 counts "Piattaforme software: Stessa famiglia...". Browsers are platforms.
+        *   If it runs on Chrome, Firefox, Safari (implied by "browser"), it's 3.1.
+        *   But the requirements don't explicitly list browsers like Example A.
+        *   Example A RNF01: "Funziona con le ultime due versioni di Chrome, Edge e Firefox, su PC e smartphone."
+        *   This Project RNF01: "Italiano o inglese secondo la lingua del browser".
+        *   No explicit browser list.
+        *   I will count 0 for 3.1 (No explicit multi-platform requirement in documents).
+
+    *   **3.2 Database Technology:**
+        *   Design: "SQLite, file unico". "Vincoli: la somma delle quote... nomi unici... indice sulla data".
+        *   RNF05: "File di impostazioni in formato TOML...".
+        *   Is there DB modification for NFR?
+        *   "login_block(client, failures, locked_until)" -> Lockout logic requires DB storage (NFR).
+        *   "Indice sulla data delle spese" -> Performance (NFR).
+        *   Example C (OpenMRS) had 12 SP for 3.2 (Indices, Constraints).
+        *   Here: Index on Date (Performance). Login Block Table (NFR).
+        *   FTR: DB.
+        *   Parameters: `RET`, `DET`, `modifiche`.
+        *   Modifications: Type 1 (Tables/Columns for NFR - login_block), Type 3 (Indices).
+        *   Count: 3.2.
+
+    *   **3.3 Batch Processes:**
+        *   Design: "Un'unica applicazione web...". No Batch mentioned.
+        *   Proposal: "ogni mese litighiamo sui conti".
+        *   Requirements: No Batch.
+        *   Example D had 28 SP for 3.3 (Monthly cleanup).
+        *   Here: No batch mentioned.
+        *   Count: 0.
+
+    *   **4.1 Component Based Software:**
+        *   Design: "Grafico con Chart.js". "fpdf2", "tomllib".
+        *   Are these Components? "Librerie che non hanno queste caratteristiche" (Catalog).
+        *   "Componenti usati: eseguono una funzione specifica... intercambiabili...".
+        *   Chart.js is a library.
+        *   "Nessuna dipendenza oltre a queste".
+        *   Example D had 0.
+        *   Example C had 0.
+        *   Example A had 0.
+        *   Example B had 3 (Componente riusato `registro-ordini.jar`).
+        *   Here: No reusable component mentioned (like Example B).
+        *   Count: 0.
+
+    *   **4.2 Multiple Input / Output Interfaces:**
+        *   RNF04: PDF, CSV exports.
+        *   Example D: 0 SP (Barcode was 2.3).
+        *   Example B: 4 SP (2 Input Interfaces for Orders).
+        *   Here: Only Screen (Input). PDF/CSV (Output).
+        *   2.4 covers Multiple Output. 4.2 covers Multiple Interfaces (System to System).
+        *   "Interfacce aggiuntive con la stessa tecnologia".
+        *   PDF/CSV are not "Interfaces" (System to System). They are Files/Formats.
+        *   Count: 0.
+
+4.  **Refining Counts & Parameters:**
+
+    *   **1.1 Data Entry Validation:**
+        *   PE-CASA-001: DETs (Desc, Amount, Date, Payer, Category, Roommates, SplitType, SplitValues) = 8. Levels: Amount (1), Date (1), Sum (1). Max 2 (Sum check depends on values, not on other validation logic). `livelli_annidamento`: 2.
+        *   PE-CASA-006: DETs (IP, Pass, Attempts) = 3. Levels: Attempts (1). `livelli_annidamento`: 1.
+        *   Present: True.
+        *   Stimati: DET (8, 3). (Documents say "Importo", "Data", etc., but not exact count of DETs).
+    *   **1.2 Logical and Mathematical Operations:**
+        *   Present: False. (Simple math).
+    *   **1.3 Data Formatting:**
+        *   PE-CASA-001, 003, 005, 006.
+        *   Transformation: Bassa.
+        *   DETs: Amount, Date, Name, Category, Language. (5).
+        *   Stimati: DET.
+    *   **1.4 Internal Data Movements:**
+        *   PE-CASA-001, 002, 005, 006: Client -> Server. (4 SCU).
+        *   PE-CASA-003: Client -> Server, Server -> Stats. (2 SCU).
+        *   DETs: ~5-8. FTRs: 1 (DB).
+        *   Stimati: DET, FTR.
+    *   **1.5 Delivering Added Value to Users by Data Configuration:**
+        *   PE-CASA-001, 003, 005.
+        *   Records: Roommates (4), Categories (7). Total 11.
+        *   Attributi: Name, Active, Label (2-3).
+        *   Stimati: Record, Attributi.
+    *   **2.1 User Interfaces:**
+        *   PE-CASA-001, 002, 003, 005, 006.
+        *   Properties: Labels, Contrast, Keyboard, Alt, Fluid. (5).
+        *   Elements: Input, Select, Button, Label, Icon. (5).
+        *   Stimati: Proprieta, Elementi.
+    *   **2.2 Help Methods:**
+        *   FAQ Page (1). Icon (1).
+        *   Help Objects: 2.
+        *   Stimati: Help Objects.
+    *   **2.3 Multiple Input Methods:**
+        *   Present: False.
+    *   **2.4 Multiple Output Methods:**
+        *   PE-CASA-003 (Stats), PE-CASA-005 (Balances).
+        *   Methods: PDF, CSV. (2 extra).
+        *   DETs: ~5.
+        *   Stimati: DET.
+    *   **3.1 Multiple Platforms:**
+        *   Present: False. (No explicit multi-platform requirement like Example A).
+    *   **3.2 Database Technology:**
+        *   Login Block (NFR), Index (Performance).
+        *   Modifiche: [1, 3].
+        *   Stimati: Modifiche.
+    *   **3.3 Batch Processes:**
+        *   Present: False.
+    *   **4.1 Component Based Software:**
+        *   Present: False.
+    *   **4.2 Multiple Input / Output Interfaces:**
+        *   Present: False.
+
+5.  **JSON Construction:**
+    *   Ensure strict JSON format.
+    *   Check keys: `codice`, `presente`, `elementi` (list of dicts).
+    *   Dict keys: `scu`, `requisiti`, `parametri`, `stimati`, `fonte`, `evidenza`.
+    *   `stimati` is a list of keys.
+    *   `presente` is true if `elementi` is not empty.
+    *   Order: 1.1 to 4.2.
+
+    *   *Self-Correction on 1.4*: The prompt says "una partizione server in più solo per il processo elementare 'Visualizza statistiche spese'". This implies PE-CASA-003 crosses an extra partition. PE-CASA-001, 002, 005, 006 cross Client <-> Server.
+    *   *Self-Correction on 1.5*: RNF05 says "modificando un file di impostazioni... senza modificare il programma". This is 1.5. The SCU is the PE that *uses* the data. PE-CASA-001 (Insert), PE-CASA-003 (Stats), PE-CASA-005 (Balances).
+    *   *Self-Correction on 2.2*: RNF03: "icona '?' con spiegazione breve... pagina con almeno 3 domande frequenti". Help Item: FAQ Page, Icon. Help Object: FAQ Page (1), Icon (1). Total 2. SP = 2/16 = 0.125.
+    *   *Self-Correction on 3.1*: Example A had explicit browser list. This project says "lingua del browser" and "layout fluido". It does not explicitly state "Supports Chrome, Firefox, Safari". I will assume 0 to be safe, as per "Inserisci un elemento solo con un'evidenza chiara".
+    *   *Self-Correction on 1.1*: DETs are estimable? Documents say "descrizione (1-100), importo...". I can count the fields. 8 fields. So DET is not null, but I mark it as `stimati` if the exact number isn't in the text. The text says "1-100", "importo". It doesn't list all fields explicitly as DETs. I will mark DET as `stimati`.
+    *   *Self-Correction on 1.4*: DETs for movement. "I totali per categoria... forniti dal server in JSON". "Inserimento spesa...". DETs are the fields.
+    *   *Self-Correction on 3.2*: Modifications [1, 3]. (Table for NFR, Index for Performance).
+    *   *Self-Correction on 2.4*: RNF04: "scaricabili in PDF e CSV". PE-CASA-003 (Stats) and PE-CASA-005 (Balances). 2 PEs.
+
+    *   *Refining 1.1 SCU*:
+        *   PE-CASA-001: Insert Expense.
+        *   PE-CASA-006: Login.
+        *   PE-CASA-002: Refund (RF03: importo > 0). Validation exists.
+        *   PE-CASA-005: Balances (No input).
+        *   PE-CASA-003: Stats (No input).
+        *   So 1.1 for PE-CASA-001, 002, 006.
+        *   Wait, RF03: "importo (>0)". This is validation.
+        *   So PE-CASA-002 also has 1.1.
+        *   PE-CASA-001: DETs ~8. Levels 2.
+        *   PE-CASA-002: DETs ~3 (From, To, Amount). Levels 1 (Amount > 0).
+        *   PE-CASA-006: DETs ~3 (IP, Pass, Attempts). Levels 1.
+
+    *   *Refining 1.3*:
+        *   PE-CASA-001, 002, 003, 005, 006.
+        *   All display data with formatting.
+
+    *   *Refining 1.4*:
+        *   PE-CASA-001: Client -> Server.
+        *   PE-CASA-002: Client -> Server.
+        *   PE-CASA-003: Client -> Server, Server -> Stats.
+        *   PE-CASA-005: Client -> Server.
+        *   PE-CASA-006: Client -> Server.
+
+    *   *Refining 1.5*:
+        *   PE-CASA-001 (Uses Roommates/Cat).
+        *   PE-CASA-003 (Uses Cat).
+        *   PE-CASA-005 (Uses Roommates).
+
+    *   *Refining 2.1*:
+        *   All PEs have UI.
+
+    *   *Refining 2.2*:
+        *   FAQ Page, Icon. 2 Help Objects.
+
+    *   *Refining 2.4*:
+        *   PE-CASA-003 (Stats) -> PDF, CSV.
+        *   PE-CASA-005 (Balances) -> PDF, CSV.
+
+    *   *Refining 3.2*:
+        *   Modifications: Table `login_block` (Type 1), Index on Date (Type 3).
+        *   FTR: DB.
+
+6.  **Final Check of JSON Structure:**
+    *   Keys: `codice`, `presente`, `elementi`.
+    *   Element keys: `scu`, `requisiti`, `parametri`, `stimati`, `fonte`, `evidenza`.
+    *   `parametri` keys must match catalog.
+    *   `stimati` is a list of strings.
+    *   `requisiti` is a list of strings.
+    *   `fonte` is a string.
+    *   `evidenza` is a string (max 25 words).
+
+    *   Wait, `parametri` values:
+        *   1.1: `livelli_annidamento` (int), `DET` (int).
+        *   1.3: `trasformazione` (string), `DET` (int).
+        *   1.4: `FTR` (int), `DET` (int).
+        *   1.5: `record` (int), `attributi` (int).
+        *   2.1: `proprieta` (int), `elementi_ui` (int).
+        *   2.2: `help_object` (int), `screenshot` (bool).
+        *   2.4: `DET` (int), `metodi_aggiuntivi` (int).
+        *   3.2: `RET` (int), `DET` (int), `modifiche` (list).
+        *   Others: 0 or empty.
+
+    *   Wait, `presente` is true if `elementi` is not empty.
+    *   `codice` must be string "1.1", etc.
+    *   `stimati` is a list of keys that were estimated.
+    *   `requisiti` list of RF/IMP codes.
+
+    *   One detail: "1.4 Internal Data Movements... SCU: processo elementare e coppia di partizioni attraversate ('scu': 'PE1 A → B')".
+    *   So `scu` string must include partition names.
+    *   Partitions: "Client", "Server", "Stats".
+    *   PE-CASA-001: "PE-CASA-001 Client → Server".
+    *   PE-CASA-003: "PE-CASA-003 Client → Server", "PE-CASA-003 Server → Stats".
+    *   Wait, "Client" and "Server" are defined in the prompt? "PARTIZIONI (nella fase Design): una partizione server in più...".
+    *   Prompt says "PARTIZIONI (nella fase Design): una partizione server in più solo per il processo elementare 'Visualizza statistiche spese' per i totali per categoria del grafico."
+    *   It doesn't explicitly name the Client and Server partitions, but implies Client (Browser) and Server (Python).
+    *   I will use "Client" and "Server" and "Stats" as names.
+    *   Actually, Example A used "PE1 A → B". I will use "PE-CASA-001 Client → Server".
+
+    *   Wait, RNF05 (1.5): "modificando un file di impostazioni...". This is a configuration file. Is it 1.5? "Valore di business unico aggiuntivo fornito agli utenti tramite l'aggiunta, la modifica o la cancellazione di dati di riferimento... senza modifiche al codice". Yes.
+    *   1.5 SCU: "Il processo elementare che deve utilizzare il valore di business aggiunto".
+    *   So PE-CASA-001, 003, 005.
+
+    *   Wait, 3.2: `modifiche` is a list of numbers. `[1, 3]`.
+    *   `RET`, `DET` = of the most complex FTR. DB has `person`, `expense` etc. `expense` has ~5 DETs. `person` ~3.
+    *   I will estimate `DET` = 5, `RET` = 1 (DB).
+
+    *   Wait, 2.2: `help_object` count. 2 (FAQ, Icon). `screenshot` = false (No screenshots mentioned in RNF03).
+    *   SP = 2/16 = 0.125.
+
+    *   Wait, 2.4: `metodi_aggiuntivi`. PDF, CSV. 2 methods.
+    *   `DET`: Amount, Date, Name, Category. (4).
+
+    *   Wait, 1.1: `livelli_annidamento`.
+    *   PE-CASA-001: "Importo (>0, <=9.999,99, max 2 decimali)". These are independent (Catalog: "Controlli indipendenti sullo stesso campo... = 1 livello").
+    *   "Data (non futura)". Independent.
+    *   "Percentuale per cinquilino e somma = 100". This depends on inputs.
+    *   So Levels: 2 (Amount Range + Sum).
+    *   PE-CASA-006: "5 tentativi errati -> blocco". 1 Level.
+
+    *   Wait, 1.3: `trasformazione`. "Bassa" (Date/Amount formats).
+    *   `DET`: Amount, Date, Name. (3).
+
+    *   Wait, 1.4: `FTR`. "FTR unici letti o aggiornati nelle due partizioni".
+    *   Client reads nothing (Client is Browser). Server reads/writes DB.
+    *   So FTR = 1 (DB).
+    *   DETs: PE-CASA-001 (8), PE-CASA-003 (5).
+
+    *   Wait, 1.5: `record`. Roommates (4), Categories (7). Total 11.
+    *   `attributi`: Name, Active, Label (2). Total 3.
+
+    *   Wait, 2.1: `proprieta`. Contrast, Labels, Keyboard, Alt, Fluid. (5).
+    *   `elementi_ui`: Input, Select, Button, Label, Icon. (5).
+
+    *   Wait, 3.1: 0.
+
+    *   Wait, 4.1: 0.
+
+    *   Wait, 4.2: 0.
+
+    *   Wait, 3.3: 0.
+
+    *   Wait, 2.3: 0.
+
+    *   Wait, 1.2: 0.
+
+    *   Wait, 1.5: "record configurati". 11 records. "attributi unici aggiunti, modificati o cancellati". 3 (Name, Active, Label).
+
+    *   Wait, 1.1: `stimati`: ["DET"].
+    *   Wait, 1.4: `stimati`: ["DET", "FTR"].
+    *   Wait, 1.5: `stimati`: ["record", "attributi"].
+    *   Wait, 2.1: `stimati`: ["proprieta", "elementi_ui"].
+    *   Wait, 2.2: `stimati`: ["help_object"].
+    *   Wait, 2.4: `stimati`: ["DET"].
+    *   Wait, 3.2: `stimati`: ["DET", "RET", "modifiche"].
+
+    *   Wait, `requisiti` codes: RF01, RF02, RF03, RF04, RF05, RF06, RNF01, RNF02, RNF03, RNF04, RNF05.
+    *   I will list the relevant ones for each element.
+
+    *   Wait, `scu` format: "PE-CASA-001". Or "PE-CASA-001 Client → Server".
+    *   Catalog: "scu": "PE1 A → B".
+    *   So I must include partition names.
+    *   Partitions: "Client", "Server", "Stats".
+    *   PE-CASA-001: "PE-CASA-001 Client → Server".
+    *   PE-CASA-003: "PE-CASA-003 Client → Server", "PE-CASA-003 Server → Stats".
+
+    *   Wait, 1.5 SCU: "Il processo elementare per ogni file logico".
+    *   So SCU = "PE-CASA-001 / Roommates". Or just "PE-CASA-001".
+    *   Catalog: "scu": "PE1 / file".
+    *   So "PE-CASA-001 / Roommates".
+    *   But I have multiple files (Roommates, Categories).
+    *   Example C (OpenMRS) had "SCU: PE-CASA-001 / Roommates", "PE-CASA-001 / Categories"?
+    *   Example C: "1.5 Delivering Added Value... SCU: Il processo elementare per ogni file logico."
+    *   Example C Table: "SCU: Crea Ordine". (One SCU).
+    *   Wait, Example C counted 1.5 for "Crea Ordine" (1 SCU) and "Modifica Ordine" (1 SCU).
+    *   It didn't split by File Logico in the SCU name, but said "PE-CASA-001 / Roommates" in my thought.
+    *   Catalog: "scu": "PE1 / file".
+    *   So I should write "PE-CASA-001 / Roommates".
+    *   But I have multiple files.
+    *   I will group by PE if possible, or split.
+    *   Example C: "SCU: Crea Ordine". "File Logico: Prodotti".
+    *   So SCU is "PE-CASA-001". File is "Roommates".
+    *   Wait, the `scu` field in JSON example: `"scu": "PE1 / file"`.
+    *   So I should write "PE-CASA-001 / Roommates".
+    *   But I have 3 PEs.
+    *   PE-CASA-001 / Roommates.
+    *   PE-CASA-001 / Categories.
+    *   PE-CASA-003 / Categories.
+    *   PE-CASA-005 / Roommates.
+    *   That's 4 elements.
+    *   Example C had 1.5 SP = 120. (4 SCU).
+    *   I will create 4 elements for 1.5.
+
+    *   Wait, 1.4 SCU: "PE1 A → B".
+    *   PE-CASA-001 Client → Server.
+    *   PE-CASA-002 Client → Server.
+    *   PE-CASA-003 Client → Server.
+    *   PE-CASA-003 Server → Stats.
+    *   PE-CASA-005 Client → Server.
+    *   PE-CASA-006 Client → Server.
+    *   Total 6 elements.
+
+    *   Wait, 1.1 SCU: "processo elementare".
+    *   PE-CASA-001.
+    *   PE-CASA-002.
+    *   PE-CASA-006.
+    *   Total 3 elements.
+
+    *   Wait, 2.1 SCU: "le schermate del processo elementare".
+    *   PE-CASA-001.
+    *   PE-CASA-002.
+    *   PE-CASA-003.
+    *   PE-CASA-005.
+    *   PE-CASA-006.
+    *   Total 5 elements.
+
+    *   Wait, 2.2 SCU: "Help Item".
+    *   FAQ Page.
+    *   Icon.
+    *   Total 2 elements.
+
+    *   Wait, 2.4 SCU: "processo elementare".
+    *   PE-CASA-003.
+    *   PE-CASA-005.
+    *   Total 2 elements.
+
+    *   Wait, 3.2 SCU: "processo elementare".
+    *   Which PE triggers the DB modification?
+    *   Login (PE-CASA-006) triggers Login Block table.
+    *   Stats (PE-CASA-003) triggers Index?
+    *   Index is on Design.
+    *   I will count 1 SCU for 3.2 (Login PE triggers the NFR DB changes).
+    *   Or separate? "La stessa modifica si conta per ogni processo che la richiede".
+    *   Login Block: PE-CASA-006.
+    *   Index: All PEs (Design).
+    *   I will count 1 SCU for 3.2 (Login PE).
+    *   Parameters: `modifiche`: [1, 3].
+
+    *   Wait, 1.3 SCU: "processo elementare".
+    *   PE-CASA-001, 002, 003, 005, 006.
+    *   Total 5 elements.
+
+    *   Wait, 1.5 SCU: "PE1 / file".
+    *   PE-CASA-001 / Roommates.
+    *   PE-CASA-001 / Categories.
+    *   PE-CASA-003 / Categories.
+    *   PE-CASA-005 / Roommates.
+    *   Total 4 elements.
+
+    *   Wait, `stimati` keys must match catalog keys.
+    *   1.1: `livelli_annidamento`, `DET`.
+    *   1.3: `trasformazione`, `DET`.
+    *   1.4: `FTR`, `DET`.
+    *   1.5: `record`, `attributi`.
+    *   2.1: `proprieta`, `elementi_ui`.
+    *   2.2: `help_object`, `screenshot`.
+    *   2.4: `DET`, `metodi_aggiuntivi`.
+    *   3.2: `DET`, `RET`, `modifiche`.
+
+    *   Wait, `evidenza` max 25 words.
+    *   I will draft short evidence.
+
+    *   Wait, `presente`: true if `elementi` not empty.
+    *   1.2, 2.3, 3.1, 3.3, 4.1, 4.2 -> `presente`: false.
+
+    *   Wait, 3.2 `modifiche` is a list. `[1, 3]`.
+    *   Wait, `stimati` for 3.2: `["DET", "RET", "modifiche"]`.
+
+    *   Wait, 1.4 `scu`: "PE-CASA-001 Client → Server".
+    *   Wait, Partitions names: "Client", "Server", "Stats".
+    *   Wait, 1.5 `scu`: "PE-CASA-001 / Roommates".
+    *   Wait, 2.2 `scu`: "FAQ Page", "Icon ?".
+
+    *   Wait, `requisiti`: I need to list RF codes.
+    *   PE-CASA-001: RF01.
+    *   PE-CASA-006: RF06.
+    *   PE-CASA-003: RF04, RNF04.
+    *   PE-CASA-005: RF05, RNF04.
+    *   PE-CASA-002: RF03.
+
+    *   Wait, 1.5 `requisiti`: RNF05.
+
+    *   Wait, 1.1 `requisiti`: RF01, RF03, RF06.
+
+    *   Wait, 1.3 `requisiti`: RNF01.
+
+    *   Wait, 1.4 `requisiti`: RF01, RF02, RF03, RF04, RF05, RF06.
+
+    *   Wait, 2.1 `requisiti`: RNF02.
+
+    *   Wait, 2.2 `requisiti`: RNF03.
+
+    *   Wait, 2.4 `requisiti`: RNF04.
+
+    *   Wait, 3.2 `requisiti`: RNF06 (Lockout), Design (Index).
+
+    *   Wait, `stimati`: If I estimate, I add to list.
+    *   DETs are not explicitly counted in text (e.g. "8 DETs"). So `stimati` should include `DET`.
+    *   `livelli_annidamento` is not in text. `stimati` includes it.
+    *   `record`, `attributi` not in text. `stimati` includes them.
+    *   `proprieta`, `elementi_ui` not in text. `stimati` includes them.
+    *   `help_object` not in text. `stimati` includes it.
+    *   `modifiche` not in text. `stimati` includes it.
+    *   `FTR`, `DET` for 1.4 not in text. `stimati` includes them.
+    *   `DET`, `metodi_aggiuntivi` for 2.4 not in text. `stimati` includes them.
+
+    *   Wait, `stimati` list should contain keys that were *estimated*.
+    *   If I put a value, I don't put it in `stimati`.
+    *   If I put `null` or estimate, I put in `stimati`.
+    *   Wait, instruction: "Se un valore è scritto nei documenti o si ricava con certezza, usalo. Se l'elemento c'è ma il valore non è scritto, stimalo... e metti la chiave in 'stimati'".
+    *   So I must provide a value (even if estimated) and list the key in `stimati`.
+    *   Wait, "Se non riesci nemmeno a stimarlo, usa null e mettilo in 'stimati'".
+    *   I will estimate values.
+
+    *   Wait, `presente`: true if `elementi` not empty.
+    *   I will ensure all 14 categories are present in the JSON list.

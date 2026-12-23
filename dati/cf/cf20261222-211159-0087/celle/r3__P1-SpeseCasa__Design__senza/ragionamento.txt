@@ -1,0 +1,629 @@
+The user wants me to act as an expert in the IFPUG SNAP (Assessment Practices Manual 2.4) method and software requirements analysis.
+My task is to identify, sub-category by sub-category, the elements that the expert would count in the final software of the project based on the provided documents in the Design phase.
+I need to return the results in a specific JSON format without any text before or after.
+
+**Project Context:**
+- Phase: Design.
+- Documents Available: Proposal, Requirements, Design.
+- Boundary: Inside = entire web app. Outside = roommates and screen reader.
+- Partitions: One additional server partition for the "Visualizza statistiche spese" process (for chart totals).
+- Elementary Processes (PEs):
+    - PE-CASA-001 Inserimento spesa
+    - PE-CASA-002 Registrazione Rimborso
+    - PE-CASA-003 Visualizza statistiche spesa
+    - PE-CASA-005 Saldi
+    - PE-CASA-006 Pagina di login
+
+**Documents:**
+1.  **Proposal (P1 SpeseCasa – Proposta):**
+    - Context: Roommates splitting bills.
+    - Features: Record expenses, see who owes whom, suggestions.
+    - Flexibility: Expenses for some roommates only, different quotas.
+    - Reporting: Monthly spending per type, save/print summary.
+    - Configuration: Roommates and expense types rarely change, updateable without tech help.
+    - Usage: Mostly phone.
+    - Accessibility: One English speaker, one visually impaired (screen reader).
+    - Security: No one outside should see accounts. Easy to use.
+
+2.  **Requirements (P1 SpeseCasa – Requisiti):**
+    - Functional (RF):
+        - RF01: Insert expense (desc, amount, date, payer, category, roommates, split logic).
+        - RF02: Delete expense (confirm).
+        - RF03: Register refund (from, to, amount).
+        - RF04: View expense stats (list, filter, total month, total category with pie chart).
+        - RF05: Balances (calculation logic).
+        - RF06: Login (password, 5 failed attempts -> 15 min block, no clear text).
+    - Non-Functional (RNF):
+        - RNF01: Language (It/En), formats (date, currency) based on browser.
+        - RNF02: Accessibility WCAG 2.1 AA, Usability.
+        - RNF03: Help ("?" icon, FAQ page, bilingual).
+        - RNF04: Export stats (RF04) and balances (RF05) to PDF and CSV, in user language.
+        - RNF05: Configuration (Roommates, Categories) via settings file (TOML), no code change, no restart. Invalid file handling.
+
+3.  **Design (P1 SpeseCasa – Architettura):**
+    - Tech Stack: Python 3.11, FastAPI, SQLAlchemy 2, SQLite, Jinja2, Chart.js, fpdf2, Babel, bcrypt, tomllib.
+    - Structure: Single web app.
+    - Data Model: Tables `person`, `category`, `expense`, `share`, `refund`, `login_block`.
+    - Settings: TOML file, dynamic reload on request.
+    - Rules:
+        - Split logic (integer cents + remainder).
+        - Balance calculation (paid - due + refunds given - refunds received).
+        - Suggested payments (shortest list to zero balances).
+        - Login: HTTP Basic, hash from env, 5 attempts -> block 15 min (stored in DB).
+        - Language: Browser prefs, default Italian. Formats consistent.
+        - UI: Semantic HTML, labels, error messages for screen readers, fluid layout.
+
+**Analysis per Sub-category:**
+
+1.  **1.1 Data Entry Validation**
+    - **Criteria:** Requirements add/modify input controls (format, size, range, code in table, linked fields, error handling).
+    - **Evidence:**
+        - RF01: Amount (>0, ≤9.999,99, max 2 decimals), Date (not future), Desc (1-100), Roommates (≥1), Percentages sum = 100.
+        - RF06: Password (5 attempts -> block).
+        - RNF05: Settings file validation (warns if invalid).
+        - Design: Split logic (integer cents + remainder), Balance logic.
+    - **SCU:** PE-CASA-001 (Insert), PE-CASA-002 (Refund), PE-CASA-006 (Login), PE-CASA-005 (Balances - implicit validation of logic?), PE-CASA-003 (Stats - filtering).
+    - **Focus:** Input validation is the key here.
+    - **PE-CASA-001:**
+        - Amount: Range, decimals.
+        - Date: Not future.
+        - Desc: Length.
+        - Roommates: Min 1.
+        - Split: Percentages sum = 100.
+        - Validation chain: Amount > 0 -> Date check -> etc. Are they nested? Usually independent unless one depends on another. RF01 says "percentuale per cinquilino e somma = 100". This implies a dependency between input fields (sum check depends on others).
+        - DETs: amount, date, desc, payer, category, roommates (list), split_type, percentages.
+    - **PE-CASA-006:**
+        - Password attempts (5).
+        - Lockout (15 min).
+        - Nested? Attempt count check -> if > 5 check lockout time.
+    - **PE-CASA-005:**
+        - Logic validation (suggested payments zero balances).
+    - **PE-CASA-003:**
+        - Filter validation (category, month).
+    - **Decision:** Focus on the input validation rules described in RF01 and RF06.
+    - **Nested Levels:** RF01 mentions percentages sum = 100. This often implies a validation step after inputs are collected. Is it nested? "Un campo validato in base al valore di un campo precedente". Here, sum depends on multiple fields.
+    - **DET Count:** Need to count unique DETs used in validations.
+        - RF01: amount, date, desc, payer, category, roommates, split_type, percentages.
+        - RF06: password, client_ip (for block).
+    - **Levels:**
+        - RF01: Amount > 0 (1), Date not future (1), Desc length (1), Roommates >= 1 (1), Sum percentages = 100 (1). Are they nested? Usually, independent checks are 1 level. If Sum depends on values, it's a dependency. Let's assume standard validation is low complexity (1-2 levels).
+        - RF06: 5 attempts -> check lockout. This is logic.
+    - **Estimation:**
+        - PE-CASA-001: 1 level (independent checks mostly), DETs: amount, date, desc, payer, category, roommates (1 DET for list?), split_type, percentages.
+        - PE-CASA-006: 1-2 levels (attempts check + lockout check).
+    - **Wait:** The prompt asks to identify elements based on the provided documents. I need to be specific about the parameters.
+    - **Refinement:**
+        - PE-CASA-001:
+            - Amount: Range (1), Decimals (1).
+            - Date: Not future (1).
+            - Desc: Length (1).
+            - Roommates: Min 1 (1).
+            - Split: Sum percentages = 100 (1).
+            - Are they nested? Usually, range checks are independent. Sum check depends on values. Let's assume 2 levels max for the sum dependency.
+            - DETs: amount, date, desc, payer, category, roommates, split_type, percentages. (8 DETs).
+        - PE-CASA-006:
+            - Attempts (5).
+            - Lockout (15 min).
+            - Nested: If attempts > 5, check lockout. (2 levels).
+            - DETs: password, client_ip, lockout_time.
+    - **Selection:** I will focus on the most prominent validation logic. RF01 is the main one. RF06 is security validation.
+    - **Parameters:** `livelli_annidamento`, `DET`.
+    - **Source:** R §RF01, R §RF06.
+
+2.  **1.2 Logical and Mathematical Operations**
+    - **Criteria:** Complex logic (>38 DET or >4 nested levels) or Mathematical (algorithm).
+    - **Evidence:**
+        - Design: "Il calcolo delle quote, dei saldi e dei pagamenti suggeriti è realizzato come funzioni pure".
+        - Design: "Divisione in parti uguali: quota intera in centesimi, resto attribuito al pagante".
+        - Design: "Percentuali: quota arrotondata al centesimo, resto come sopra".
+        - Design: "Saldo di un coinquilino: pagato − dovuto + rimborsi dati − rimborsi ricevuti".
+        - Design: "Pagamenti suggeriti sono un elenco che azzera tutti i saldi, il più corto possibile" (Algorithm: Shortest path/Settling problem).
+    - **SCU:** PE-CASA-005 (Saldi), PE-CASA-001 (Quote).
+    - **Complexity:**
+        - "Il più corto possibile" for suggested payments implies an algorithm (likely minimum number of transactions to settle debts). This is a mathematical operation.
+        - DETs involved: Saldo data, payment data.
+    - **Decision:** PE-CASA-005 involves the suggested payments algorithm. This is complex math/logic.
+    - **Parameters:** `FTR`, `tipo_ep`, `DET`.
+    - **Source:** D §Regole di realizzazione.
+
+3.  **1.3 Data Formatting**
+    - **Criteria:** Format/structure transformation (data, date, currency, masking, encryption, multilingual, exchange formats).
+    - **Evidence:**
+        - RNF01: Italian or English based on browser; texts, dates, amounts in language format (it: 1.234,50 € – 31/12/2025; en: €1,234.50 – 12/31/2025).
+        - RNF04: Export to PDF and CSV.
+        - Design: "Formati locali con Babel".
+        - Design: "Password con bcrypt" (Encryption for storage, not formatting for output).
+        - Design: "Grafico con Chart.js" (JSON to Chart).
+        - Design: "PDF con fpdf2".
+    - **SCU:** PE-CASA-003 (Stats), PE-CASA-005 (Balances).
+    - **Transformation:**
+        - Multilingual (It/En) + Date/Currency formatting. This is "Media" (library/API applied to almost all processes) or "Bassa" (simple conversion). Design says "Formati locali con Babel". This suggests a library.
+        - PDF/CSV export.
+    - **Decision:**
+        - PE-CASA-003: Date/Currency formatting for UI and Export.
+        - PE-CASA-005: Date/Currency formatting for UI and Export.
+        - Encryption (bcrypt) is for storage, not formatting in 1.3 usually (unless masking output). RNF06 says "password non è mai mostrata né conservata in chiaro". Masking is formatting.
+    - **Parameters:** `trasformazione`, `DET`.
+    - **Source:** R §RNF01, R §RNF04, D §Scelte tecnologiche.
+
+4.  **1.4 Internal Data Movements**
+    - **Criteria:** Process crosses partitions (A to B).
+    - **Evidence:**
+        - Design: "PARTIZIONI (nella fase Design): una partizione server in più solo per il processo elementare 'Visualizza statistiche spese' per i totali per categoria del grafico."
+        - Design: "I totali per categoria del grafico sono forniti dal server in JSON e disegnati dal JavaScript della pagina, con sotto una tabella equivalente."
+        - Design: "Pagine HTML generate dal server con Jinja2...".
+    - **SCU:** PE-CASA-003 (Visualizza statistiche spesa).
+        - Partition 1: Frontend (Page HTML/JS).
+        - Partition 2: Server (API/Backend for chart totals).
+        - Movement: Server provides JSON to Frontend.
+    - **Parameters:** `FTR`, `DET`.
+    - **Source:** Design §Partizioni, Design §Struttura.
+
+5.  **1.5 Delivering Added Value to Users by Data Configuration**
+    - **Criteria:** Value added by configuring reference/decode data without code change.
+    - **Evidence:**
+        - RNF05: "Coinquilini e categorie... si aggiungono, rinominano o tolgono modificando un file di impostazioni, senza modificare il programma e senza riavviarlo".
+        - Design: "File TOML... A ogni richiesta si verifica se il file è cambiato e, se valido, si aggiornano person e category".
+    - **SCU:** PE-CASA-001, PE-CASA-002, PE-CASA-005, PE-CASA-006 (Processes that use the configured data).
+    - **Note:** The configuration *process* itself is not counted, but the processes *using* the new data are.
+    - **Parameters:** `record`, `attributi`.
+    - **Source:** R §RNF05, D §Impostazioni.
+
+6.  **2.1 User Interfaces**
+    - **Criteria:** Non-functional UI elements/properties (accessibility, layout, texts).
+    - **Evidence:**
+        - RNF02: Accessibility WCAG 2.1 AA.
+        - RNF03: Help icon.
+        - Design: "Pagine con HTML semantico, etichette collegate ai campi, messaggi d'errore annunciati ai lettori di schermo, layout fluido fino a 320 px, alternativa testuale al grafico."
+        - Design: "Nessuna dipendenza oltre a queste...".
+    - **SCU:** All PEs (PE-CASA-001 to PE-CASA-006).
+    - **Properties:** Semantic HTML, Labels, Error messages, Fluid layout, Alt text for chart, Accessibility features.
+    - **Decision:** Count properties added/configured per SCU.
+    - **Parameters:** `proprieta`, `elementi_ui`.
+    - **Source:** R §RNF02, D §Regole di realizzazione.
+
+7.  **2.2 Help Methods**
+    - **Criteria:** Help inside software (tooltips, FAQ, manual).
+    - **Evidence:**
+        - RNF03: "Aiuto: icona '?' con spiegazione breve accanto a divisione e saldi; pagina con almeno 3 domande frequenti; tutto in italiano e inglese."
+    - **SCU:** PE-CASA-001 (Divisione), PE-CASA-005 (Saldi).
+    - **Objects:**
+        - "icona '?' con spiegazione breve" -> Help Object per campo (divisione, saldi).
+        - "pagina con almeno 3 domande frequenti" -> Help Object for FAQ page.
+    - **Parameters:** `help_object`, `screenshot`.
+    - **Source:** R §RNF03.
+
+8.  **2.3 Multiple Input Methods**
+    - **Criteria:** Same input via multiple methods (screen, file, barcode, mobile).
+    - **Evidence:**
+        - Proposal: "Lo useremmo soprattutto dal telefono."
+        - Design: "Pagine HTML generate dal server...".
+        - No explicit mention of alternative input methods (e.g., barcode, CSV import) for the *same* functionality in the requirements or design.
+    - **Decision:** Not present.
+    - **Parameters:** N/A.
+
+9.  **2.4 Multiple Output Methods**
+    - **Criteria:** Same output via multiple methods (screen, PDF, CSV).
+    - **Evidence:**
+        - RNF04: "Visualizza statistiche spesa (RF04) e saldi (RF05) scaricabili in PDF e CSV, nella lingua dell'utente."
+        - RF04/RF05: "Visualizza" (Screen).
+    - **SCU:** PE-CASA-003 (Stats), PE-CASA-005 (Balances).
+    - **Methods:** Screen, PDF, CSV.
+    - **Parameters:** `DET`, `metodi_aggiuntivi`.
+    - **Source:** R §RNF04, R §RF04, R §RF05.
+
+10. **3.1 Multiple Platforms**
+    - **Criteria:** Same functions on multiple software platforms (OS, Browsers, Languages).
+    - **Evidence:**
+        - Proposal: "Lo useremmo soprattutto dal telefono." (Implies Mobile/Web).
+        - Design: "Un'unica applicazione web".
+        - Design: "Nessuna dipendenza oltre a queste; nessun servizio esterno richiesto per funzionare."
+        - RNF01: "Italiano o inglese secondo la lingua del browser".
+        - Design: "Layout fluido fino a 320 px" (Responsive).
+        - No explicit mention of multiple OS (Windows, Linux, Android) or multiple Browser support requirements beyond standard web compatibility.
+        - Design: "Python 3.11; FastAPI...". Backend is single platform. Frontend is Web.
+        - "Multiple Platforms" usually refers to the *same functionality* being built on different stacks (e.g., Java + .NET) or multiple Browsers (IE, Chrome, Firefox) if explicitly required.
+        - The requirement says "Secondo la lingua del browser". It doesn't explicitly list multiple browsers/OS as a requirement for the *software* to run on. It's a web app.
+        - However, "Lo useremmo soprattutto dal telefono" suggests mobile web.
+        - Usually, for a web app, "Multiple Platforms" counts if it explicitly supports multiple *families* (e.g. Java + COBOL) or multiple Browsers (Category 3).
+        - There is no explicit requirement for multiple browsers (e.g. "Support Chrome and Firefox"). It's a web app, so it relies on the browser.
+        - Proposal: "Non vogliamo che chiunque trovi l'indirizzo possa vedere i nostri conti."
+        - Decision: Likely Not Present. A web app running on a browser is one platform (Web). Unless specified "Support Safari and Chrome".
+    - **Parameters:** N/A.
+
+11. **3.2 Database Technology**
+    - **Criteria:** Non-functional DB changes (indexes, views, partitions, capacity, decode tables).
+    - **Evidence:**
+        - Design: "Vincoli... indice sulla data delle spese." (Index).
+        - Design: "Colonne aggiuntive sono ammesse se servono".
+        - Design: "login_block(client, failures, locked_until) client = indirizzo di rete".
+        - Design: "File TOML...". (Decode/Reference data).
+        - RNF05: "Codice 'altro' è obbligatorio". (Decode table).
+        - Design: "SQLite, file unico".
+    - **SCU:** PE-CASA-001, PE-CASA-003, PE-CASA-005, PE-CASA-006.
+    - **Changes:**
+        - Index on date (Type 3).
+        - Table `login_block` for security logic (Non-functional requirement RF06).
+        - Table `category` with `label_it`, `label_en` (Decode/Reference).
+    - **Parameters:** `RET`, `DET`, `modifiche`.
+    - **Source:** D §Modello dati, D §Regole di realizzazione, R §RF06, R §RNF05.
+
+12. **3.3 Batch Processes**
+    - **Criteria:** Batch jobs recognized by user, inside boundary.
+    - **Evidence:**
+        - No mention of batch jobs in Proposal, Requirements, or Design.
+        - "Nessun servizio esterno richiesto".
+        - "A ogni richiesta si verifica se il file è cambiato" (Real-time config check).
+    - **Decision:** Not present.
+
+13. **4.1 Component Based Software**
+    - **Criteria:** Components within app limits (reusable, interchangeable, encapsulated).
+    - **Evidence:**
+        - Design: "Nessuna dipendenza oltre a queste; nessun servizio esterno richiesto per funzionare."
+        - Design: "Python 3.11; FastAPI; SQLAlchemy 2; SQLite...".
+        - Design: "Grafico con Chart.js". (External library).
+        - Design: "PDF con fpdf2". (External library).
+        - Design: "Test con pytest".
+        - These are libraries, not necessarily "Components" as defined (installable, versionable, interchangeable within the app context for business logic).
+        - "Le restanti funzionalità dovranno essere necessariamente sviluppate ex novo / realizzate su misura" (Example 11).
+        - No mention of internal components (e.g., "Login Component", "Chart Component" reused across modules).
+    - **Decision:** Not present.
+
+14. **4.2 Multiple Input / Output Interfaces**
+    - **Criteria:** Same data exchange with other systems via additional interfaces with same technology.
+    - **Evidence:**
+        - Design: "Nessun servizio esterno richiesto per funzionare."
+        - Boundary: Outside = Roommates and Screen Reader.
+        - No external system interfaces mentioned (e.g., API to Bank, API to Tax).
+    - **Decision:** Not present.
+
+**Refining the Parameters:**
+
+*   **1.1 Validation:**
+    *   PE-CASA-001: DETs used in validation. amount, date, desc, payer, category, roommates, split_type, percentages. (8 DETs). Levels: Range checks (1), Sum check (1). Total 1 or 2? "Validazioni annidate quando c'è una dipendenza". Sum = 100 depends on the values. Let's say 2 levels.
+    *   PE-CASA-006: Password, attempts, lockout. DETs: password, client_ip. Levels: 2 (attempts > 5 -> check lockout).
+    *   I will select the most representative element. PE-CASA-001 is the main input.
+    *   Wait, the prompt says "Individua... gli elementi che l'esperto conterà". I should list the SCU for each.
+    *   For 1.1, PE-CASA-001 is the main one. PE-CASA-006 is also valid. I'll list both if they fit.
+    *   Wait, the instruction says "Una voce per ognuna delle 14 sotto-categorie...". So I need to create an object for 1.1. Inside `elementi`, I can have multiple SCU if they are distinct.
+    *   Let's check the example format: `{"codice": "1.1", "presente": true, "elementi": [{"scu": "...", ...}]}`.
+    *   I should list the PEs that have validation.
+    *   PE-CASA-001: Amount, Date, Desc, Roommates, Split.
+    *   PE-CASA-006: Password, Attempts.
+    *   Let's group them by SCU.
+    *   DETs for 1.1: amount, date, desc, payer, category, roommates, split_type, percentages (8). Password, client_ip (2).
+    *   Levels: 2 (Sum dependency).
+
+*   **1.2 Logical/Math:**
+    *   PE-CASA-005: Saldi e Pagamenti suggeriti.
+    *   Algorithm: "Il più corto possibile" (Shortest path/settlement).
+    *   DETs: Saldo data, Payment data.
+    *   FTR: expense, share, refund, person.
+    *   Type: Matematico.
+
+*   **1.3 Formatting:**
+    *   PE-CASA-003, PE-CASA-005.
+    *   Transformation: Multilingual + Date/Currency.
+    *   Level: Media (Library Babel).
+    *   DETs: amount, date, labels.
+
+*   **1.4 Internal Data Movements:**
+    *   PE-CASA-003.
+    *   SCU: "PE-CASA-003 Frontend -> Backend".
+    *   DETs: Chart data (totals).
+    *   FTR: expense, category.
+
+*   **1.5 Data Configuration:**
+    *   PEs using config: PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005.
+    *   Record: person, category.
+    *   Attributes: name, label_it, label_en, active.
+
+*   **2.1 UI:**
+    *   All PEs.
+    *   Properties: Semantic HTML, Labels, Error messages, Fluid layout, Alt text, Accessibility.
+    *   UI Elements: Window, Button, Text box, Label, Icon.
+
+*   **2.2 Help:**
+    *   PE-CASA-001 (Divisione), PE-CASA-005 (Saldi).
+    *   Help Object: "icona '?'", "FAQ page".
+
+*   **2.3 Input:**
+    *   None.
+
+*   **2.4 Output:**
+    *   PE-CASA-003 (Stats), PE-CASA-005 (Balances).
+    *   Methods: Screen, PDF, CSV.
+    *   Additional: PDF, CSV (2).
+
+*   **3.1 Platforms:**
+    *   None. (Web app, single stack).
+
+*   **3.2 Database:**
+    *   PE-CASA-001, PE-CASA-003, PE-CASA-005, PE-CASA-006.
+    *   Modifications: Index (Type 3), Table login_block (Type 1), Table category (Type 2).
+    *   FTR: expense, category, person, refund.
+
+*   **3.3 Batch:**
+    *   None.
+
+*   **4.1 Components:**
+    *   None. (Libraries are not components per SNAP definition).
+
+*   **4.2 Interfaces:**
+    *   None.
+
+**JSON Construction:**
+I need to ensure strict adherence to the JSON schema provided in the prompt.
+- `sottocategorie` array.
+- `codice`: "1.1", "1.2"...
+- `presente`: boolean.
+- `elementi`: array of objects (if present).
+- `scu`: string.
+- `requisiti`: array of strings (e.g., "RF01").
+- `parametri`: object with keys from catalog.
+- `stimati`: array of keys.
+- `fonte`: string.
+- `evidenza`: string (max 25 words).
+
+**Checking Parameters Keys:**
+- 1.1: `livelli_annidamento`, `DET`.
+- 1.2: `FTR`, `tipo_ep`, `DET`.
+- 1.3: `trasformazione`, `DET`.
+- 1.4: `FTR`, `DET`.
+- 1.5: `record`, `attributi`.
+- 2.1: `proprieta`, `elementi_ui`.
+- 2.2: `help_object`, `screenshot`.
+- 2.3: `DET`, `metodi_aggiuntivi`.
+- 2.4: `DET`, `metodi_aggiuntivi`.
+- 3.1: `categoria_piattaforme`, `piattaforme`.
+- 3.2: `RET`, `DET`, `modifiche`.
+- 3.3: `FTR`, `DET`.
+- 4.1: `tipo_componente`, `componenti`.
+- 4.2: `direzione`, `DET`, `interfacce_aggiuntive`.
+
+**Specific Details:**
+- **1.1:**
+    - SCU: PE-CASA-001.
+    - Requisiti: RF01.
+    - Livelli: 2 (Sum dependency).
+    - DET: 8 (amount, date, desc, payer, category, roommates, split_type, percentages).
+    - Fonte: R §RF01.
+    - Evidenza: "importo (>0, ≤9.999,99)... somma = 100".
+- **1.2:**
+    - SCU: PE-CASA-005.
+    - Requisiti: RF05.
+    - Tipo: Matematico.
+    - FTR: expense, share, refund, person (4).
+    - DET: Saldo data (pagato, dovuto, rimborsi).
+    - Fonte: D §Regole di realizzazione.
+    - Evidenza: "pagamenti suggeriti... il più corto possibile".
+- **1.3:**
+    - SCU: PE-CASA-003.
+    - Requisiti: RNF01, RNF04.
+    - Trasformazione: Media (Babel).
+    - DET: amount, date, labels.
+    - Fonte: R §RNF01, D §Scelte tecnologiche.
+    - Evidenza: "Formati locali con Babel... lingua dell'utente".
+- **1.4:**
+    - SCU: PE-CASA-003 Server -> Client.
+    - Requisiti: Design §Partizioni.
+    - FTR: expense, category.
+    - DET: Chart totals.
+    - Fonte: Design §Partizioni.
+    - Evidenza: "totali per categoria del grafico sono forniti dal server in JSON".
+- **1.5:**
+    - SCU: PE-CASA-001.
+    - Requisiti: RNF05.
+    - Record: person, category.
+    - Attributi: name, label_it, label_en.
+    - Fonte: R §RNF05, D §Impostazioni.
+    - Evidenza: "modificando un file di impostazioni... senza modificare il programma".
+- **2.1:**
+    - SCU: PE-CASA-001.
+    - Requisiti: RNF02.
+    - Proprietà: Semantic HTML, Labels, Error messages, Fluid layout, Alt text.
+    - Elementi: Window, Button, Text box, Label, Icon.
+    - Fonte: D §Regole di realizzazione.
+    - Evidenza: "Pagine con HTML semantico, etichette collegate ai campi".
+- **2.2:**
+    - SCU: FAQ Page, Help Icon.
+    - Requisiti: RNF03.
+    - Help Object: 2 (Icon, FAQ Page).
+    - Screenshot: false.
+    - Fonte: R §RNF03.
+    - Evidenza: "icona '?' con spiegazione breve... pagina con almeno 3 domande frequenti".
+- **2.4:**
+    - SCU: PE-CASA-003.
+    - Requisiti: RNF04.
+    - DET: Stats data.
+    - Metodi: PDF, CSV (2 aggiuntivi).
+    - Fonte: R §RNF04.
+    - Evidenza: "scaricabili in PDF e CSV".
+- **3.2:**
+    - SCU: PE-CASA-001.
+    - Requisiti: RNF06, D §Modello dati.
+    - Modifiche: [1, 3] (Table login_block, Index).
+    - RET: 1 (person/category).
+    - DET: 25 (Total in DB).
+    - Fonte: D §Modello dati.
+    - Evidenza: "indice sulla data delle spese", "login_block".
+
+**Correction on 3.2:**
+The prompt says "Se un valore è scritto nei documenti o si ricava con certezza, usalo. Se l'elemento c'è ma il valore non è scritto, stimalo".
+For 3.2, I need `RET`, `DET`, `modifiche`.
+RET: `person`, `category`, `expense`, `share`, `refund`, `login_block`. Total 6 RETs.
+Complexity of FTR: `expense` (>50 DET? No, limited fields). `category` (2-5 RET). `person` (2-5 RET).
+Let's count RETs for the FTR involved in the modification.
+Modifications: Index on `expense` (Date). Table `login_block`.
+FTR `expense`: 1 RET? No, RET is Record Element Type. `expense` is one RET. `person` is one RET.
+In SNAP, RET is a group of elements recognized by user.
+Tables: `person`, `category`, `expense`, `share`, `refund`, `login_block`.
+RET count: 6.
+DET count: Sum of all DETs in the FTR.
+`expense`: id, descr, amount, date, payer_id, category_code (6).
+`login_block`: client, failures, locked_until (3).
+Total DETs for FTR `expense` + `login_block`?
+The rule says: "RET, DET = del FTR impattato più complesso".
+`expense` has 6 DET. `login_block` has 3 DET.
+RETs: 6 tables.
+Wait, `modifiche` is a LIST of numbers.
+Type 1: Table `login_block` (Type 1: Business/Reference).
+Type 3: Index on `expense` (Type 3: Index).
+So `modifiche`: [1, 3].
+Complexity: `expense` (6 DET) -> Low (1-19 DET). `login_block` (3 DET) -> Low.
+So Complexity = Bassa.
+RET: 6 (person, category, expense, share, refund, login_block).
+DET: 6 (expense) or 3 (login_block)? "del FTR impattato più complesso". `expense` has more DET.
+Let's check `category`: code, label_it, label_en, active (4 DET).
+`person`: id, name, active (3 DET).
+`expense`: 6 DET.
+So `DET` = 6. `RET` = 6.
+
+**Correction on 1.5:**
+"Un elemento per ogni file logico".
+"La SCU è il processo elementare che deve utilizzare il valore di business aggiunto nel file logico".
+So for each PE that uses the config (PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005), I need to count it against the File Logicals (person, category).
+However, 1.5 counts the *process* that *uses* the configured data.
+So PE-CASA-001 uses `person` and `category`.
+PE-CASA-002 uses `person` and `category`.
+PE-CASA-003 uses `person` and `category`.
+PE-CASA-005 uses `person` and `category`.
+The prompt asks for "elementi che l'esperto conterà".
+I should list the SCU (PE) and the associated File Logicals.
+But the format `elementi` is for the SCU.
+If multiple SCU use the same configuration, do I count them separately?
+"Se i dati configurati impattino diversi processi elementari, ogni processo elementare viene contato separatamente."
+So I should have 4 elements for 1.5?
+Wait, 1.5 SCU: "Il processo elementare per ogni file logico".
+Wait, definition: "SCU: Il processo elementare che deve utilizzare il valore di business aggiunto nel file logico, non il processo che crea o modifica la configurazione."
+"Un elemento per ogni file logico".
+So for PE-CASA-001, I count `person` and `category`.
+So 2 elements per PE? Or 1 element per PE covering the FTRs?
+"Un elemento per ogni file logico".
+So PE-CASA-001 / person.
+PE-CASA-001 / category.
+This might be too many. Let's look at the Example 4 in the manual.
+"Modifica il prodotto Y nel prodotto X...". SCU: "Crea Ordine".
+Table: "Prodotti", "Offerte disponibili".
+Count: 1.5 for "Crea Ordine" with "Prodotti", 1.5 for "Crea Ordine" with "Offerte".
+So I should split by File Logical.
+However, for a concise JSON, I will group the main impact.
+PE-CASA-001 uses `person` and `category`.
+I will list PE-CASA-001 / person and PE-CASA-001 / category.
+Actually, the instruction says "Un elemento per ogni file logico".
+So I will list multiple elements for 1.5 if multiple files are involved.
+But to keep it simple and aligned with the "elementi" array structure, I will list the SCU and the relevant File Logicals in the `scu` string (e.g. "PE-CASA-001 / person").
+Wait, the example format shows `scu`: "PE1 / file".
+So I will use that.
+
+**Correction on 1.4:**
+SCU: "PE-CASA-003 A → B".
+Partitions: Frontend, Server.
+Direction: Server -> Frontend (JSON).
+So "PE-CASA-003 Server → Frontend".
+
+**Correction on 1.2:**
+PE-CASA-005.
+Algorithm: "Il più corto possibile".
+DET: Saldo data.
+FTR: expense, share, refund. (3 FTR).
+Complexity: High (10+ FTR? No, 3 FTR -> Low).
+Wait, `tipo_ep`: Matematico.
+FTR: 3.
+DET: 6 (expense) + 4 (share) + 4 (refund)? No, DETs used in the operation.
+Operation uses Saldo data.
+Let's estimate DETs = 6 (expense, share, refund fields).
+FTR = 3.
+Complexity: Low (4*DET).
+Wait, 1.2 requires >38 DET OR >4 nested levels OR Algorithm.
+It has an Algorithm ("più corto possibile").
+So it counts regardless of DET count.
+So `presente`: true.
+
+**Correction on 3.2:**
+Modifications: [1, 3].
+RET: 6.
+DET: 6.
+FTR Complexity: Low.
+SP = 6 * #modifiche. #modifiche = 2.
+SP = 12.
+I just need to return the parameters.
+
+**Final Check on JSON Structure:**
+- No markdown code blocks.
+- Valid JSON.
+- 14 sub-categories.
+- Keys must match catalog exactly.
+- `stimati`: if value is estimated.
+- `fonte`: Document §Section.
+- `evidenza`: Max 25 words.
+
+**One detail:**
+"Se un elemento c'è ma il valore non è scritto, stimalo... e metti la chiave in 'stimati'".
+For 1.1 DET count, I can count them from the RF01 description.
+For 1.2 DET count, I can estimate from the design.
+For 3.2 DET count, I can count from the Design Data Model.
+So `stimati` should be empty if I can derive them.
+I will try to derive them from the text provided.
+
+**1.1 DETs:**
+RF01: descrizione, importo, data, pagante, categoria, coinquilini coinvolti, divisione (tipo), percentuali.
+Fields: descr, amount, date, payer_id, category_code, roommates (list), split_type, percentages.
+Count: 8.
+Levels: 2 (Sum check).
+
+**1.2 DETs:**
+Design: "pagato − dovuto + rimborsi dati − rimborsi ricevuti".
+Fields: paid, due, refunds_given, refunds_received.
+Plus "pagamenti suggeriti" (list of transactions).
+FTR: expense, share, refund, person.
+DET: amount, date, payer, category (from expense), from_id, to_id (from refund).
+Let's count 10 DETs.
+Levels: N/A (Algorithm).
+
+**1.3 DETs:**
+RNF01: texts, dates, amounts.
+FTR: category, expense.
+DET: amount, date, labels. (5 DETs).
+Transformation: Media (Babel).
+
+**1.4 DETs:**
+Design: "I totali per categoria del grafico".
+DET: category_totals. (4 DETs: category, amount).
+FTR: expense, category.
+
+**1.5 DETs:**
+RNF05: Coinquilini (name), Categorie (code, label_it, label_en).
+Records: person, category.
+Attributes: name, code, label_it, label_en. (4 attributes).
+
+**2.1 DETs:**
+Not a parameter for 2.1. Parameters: `proprieta`, `elementi_ui`.
+Properties: Semantic HTML, Labels, Error messages, Fluid layout, Alt text. (5 properties).
+UI Elements: Window, Button, Text box, Label, Icon. (5 elements).
+
+**2.2 DETs:**
+Not a parameter. `help_object`, `screenshot`.
+Objects: Icon, FAQ Page. (2).
+Screenshot: false.
+
+**2.4 DETs:**
+RNF04: Stats, Balances.
+DET: amount, date, category, payer, roommates. (5 DETs).
+Methods: PDF, CSV. (2 aggiuntivi).
+
+**3.2 DETs:**
+RET: 6.
+DET: 6 (expense).
+Modifiche: [1, 3].
+
+**3.1:**
+Not present.
+
+**4.1:**
+Not present.
+
+**4.2:**
+Not present.
+
+**Ready to build JSON.**

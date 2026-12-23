@@ -1,0 +1,723 @@
+The user wants me to act as an IFPUG SNAP expert and analyze the provided project documents to identify elements that would be counted in the final software.
+The project is in the **Requirements** phase.
+I need to output a JSON object containing the analysis for 14 specific sub-categories.
+I must strictly follow the rules in the <catalogo> and <manuale_snap>.
+I cannot count complexity or SNAP Points, just identify the elements and their parameters.
+I need to look at the <proposta> and <requisiti> documents for evidence.
+I need to check the <esempi> for guidance on how to interpret documents into SNAP elements, but I must count based on *this* project's documents.
+
+**Project Details:**
+- Name: P1 SpeseCasa
+- Phase: Requirements
+- Documents: <proposta>, <requisiti>
+- Boundary: Inside: the web application. Outside: flatmates and screen reader.
+- Partitions: Not yet defined.
+- Elementary Processes (PE):
+    - PE-CASA-001 Inserimento spesa (Insert Expense)
+    - PE-CASA-002 Registrazione Rimborso (Register Reimbursement)
+    - PE-CASA-003 Visualizza statistiche spesa (View Expense Statistics)
+    - PE-CASA-005 Saldi (Balances)
+    - PE-CASA-006 Pagina di login (Login Page)
+
+**Analysis by Sub-category:**
+
+**1.1 Data Entry Validation**
+- Rule: Count if requirement adds/modifies controls on input data (format, size, range, code, dependency).
+- Evidence in <requisiti>:
+    - RF01: Importo (>0, ≤9.999,99, max 2 decimali), Data (non futura), Descrizione (1-100), Coinquilini coinvolti (≥1), Percentuale somma = 100.
+    - RF03: Importo (>0).
+    - RF06: Password tentativi errati (5), Blocco (15 min). Password non in chiaro.
+    - RNF05: Coinquilini (nome 2-30 car., unico), Categorie (nome unico).
+- SCU: PE-CASA-001, PE-CASA-002, PE-CASA-006.
+- Parameters: `livelli_annidamento`, `DET`.
+- For RF01:
+    - Importo: >0, <=9999.99, 2 decimals. These are independent checks on the same field (1 level).
+    - Data: non futura. (1 level).
+    - Descrizione: 1-100 chars. (1 level).
+    - Coinquilini: >=1. (1 level).
+    - Percentuale: somma = 100. This depends on individual percentages. If a user enters 30% and 70%, the sum check depends on the values entered. This suggests a dependency.
+    - Annullamento (RF02) is a functional change, but validation is on input.
+    - RF06: 5 attempts, 15 min block. This is a validation logic.
+- Let's group by SCU.
+- PE-CASA-001 (Inserimento spesa):
+    - Importo validation (range, decimals).
+    - Data validation (not future).
+    - Descrizione length.
+    - Coinquilini selection (>=1).
+    - Percentages sum to 100 (dependency).
+    - RNF05: Coinquilini unique, Categorie unique.
+- PE-CASA-002 (Registrazione Rimborso):
+    - Importo (>0).
+- PE-CASA-006 (Login):
+    - Password attempts (5), Lockout (15 min).
+- DETs involved: Importo, Data, Descrizione, Coinquilini (list), Percentuali (list), Password.
+- Levels of nesting:
+    - RF01 Percentages sum check: If I enter 50%, I need to check the others. This is a dependency.
+    - RF06 Lockout: 5 attempts -> lock. This is a dependency (count > 5).
+    - RNF05: Unique names.
+- Let's estimate DETs and levels.
+- DETs: Importo, Data, Descrizione, Coinquilini (1), Percentuali (1).
+- Levels:
+    - RF01 Percentages: 1 level (sum check).
+    - RF06 Lockout: 1 level (counter check).
+- Wait, RNF05 says "Coinquilini e categorie tolti non sono più selezionabili". This implies validation against existing data.
+- Let's look at the example A (PrenotaCampo) for guidance. They counted 1.1 for validations like phone number format, privacy consent checkbox, etc.
+- In this project, RF01 has specific validations.
+- I will count 1.1.
+- SCU: PE-CASA-001, PE-CASA-002, PE-CASA-006.
+- Parameters: `livelli_annidamento`, `DET`.
+- Source: R §3.1 (RF01, RF06), R §4.1 (RNF05).
+
+**1.2 Logical and Mathematical Operations**
+- Rule: 4+ levels of nesting OR >38 DETs OR Mathematical algorithm (PERT, linear programming, etc.).
+- Evidence:
+    - RF05: "elenco breve di pagamenti 'X dà a Y importo' che azzera i saldi". This implies a mathematical algorithm to settle balances (Debt/Assets calculation).
+    - Example B (P5 GiroPalestre) counted 1.2 for the "best path" algorithm.
+    - Here, "suggerimento su chi deve pagare chi per chiudere i conti" in <proposta> and RF05 logic.
+    - Is it complex enough? The requirement doesn't specify an algorithm like Dijkstra, but "chiude i conti" implies a settlement algorithm.
+    - However, usually, simple arithmetic (sums, differences) is not 1.2. RF05 says "pagato − dovuto + rimborsi dati − ricevuti". This is simple math.
+    - The "suggerimento" (suggestion) might imply an algorithm. But the requirement text doesn't specify complexity (e.g., "use algorithm X").
+    - Let's check Example D (FMStock). No 1.2.
+    - Example A (PrenotaCampo). No 1.2.
+    - Example B (P5 GiroPalestre). Counted 1.2 for "best path" (algorithm).
+    - In this project, the settlement algorithm is mentioned in Proposal ("suggerimento su chi deve pagare chi per chiudere i conti") but in Requirements (RF05) it describes the calculation of balances and a short list. It doesn't explicitly demand a complex algorithm. It says "elenco breve... che azzera i saldi". This sounds like a simple matching logic.
+    - Without explicit evidence of a complex algorithm (like >38 DET or >4 nesting), I should be cautious.
+    - However, "chi deve pagare chi per chiudere i conti" often implies a settlement algorithm (like the "Debt Simplification" problem which can be NP-hard, though usually solved simply).
+    - Given the requirement text is high-level, I might not count it unless the "suggerimento" implies a specific algorithm.
+    - Let's look at RNF01: "Italiano o inglese secondo la lingua del browser". This is 1.3.
+    - Let's check 1.2 again. "Operazioni matematiche che usa un algoritmo". Simple sums/diffs are not algorithms. "Calcolo delle imposte" is.
+    - RF05 calculation: Pagato - Dovuto + Rimborsi Dati - Rimborsi Ricevuti. This is simple arithmetic.
+    - The "suggerimento" part is in Proposal. Requirements say "elenco breve... che azzera i saldi".
+    - I will lean towards 0 for 1.2 unless the "settling balances" is clearly an algorithm. In Example B, "best path" was 1.2. Here, it's likely simple logic.
+    - Decision: 1.2 not present (0). Simple math.
+
+**1.3 Data Formatting**
+- Rule: Transform format/structure (conversion, date/time, currency, masking, multi-language).
+- Evidence:
+    - RNF01: Italian or English based on browser. Texts, dates, amounts in language format.
+    - Example A (PrenotaCampo) counted 1.3 for "Italian; hours always in Italian time...".
+    - Here: "Testi, date e importi nel formato della lingua".
+    - SCU: All processes (PE-CASA-001 to PE-CASA-005, PE-CASA-006).
+    - Parameter: `trasformazione`, `DET`.
+    - Transformation: "Bassa" (conversion of date/currency format based on locale) or "Media" (if library/API). Usually, locale detection is standard. Let's assume "Bassa" for format conversion (e.g., 1.234,50 vs 1,234.50).
+    - DETs: Importo, Data, Testo.
+    - Source: R §4.1 (RNF01).
+
+**1.4 Internal Data Movements**
+- Rule: Partitions traversed. Data moves between partitions.
+- Evidence:
+    - Partitions: "non ancora definite" (not yet defined).
+    - Rule: "Conta SOLO SE PARTIZIONI elenca almeno due partizioni... Con 'nessuna' o 'non ancora definite' la 1.4 non si conta."
+    - Source: Catalogo 1.4.
+    - Decision: Not counted. `presente: false`.
+
+**1.5 Delivering Added Value to Users by Data Configuration**
+- Rule: User gets added value by configuring reference/decode data without code change. SCU = Process using the data.
+- Evidence:
+    - RNF05: "Coinquilini... e categorie... si aggiungono, rinominano o tolgono modificando un file di impostazioni, senza modificare il programma e senza riavviarlo".
+    - This fits 1.5 perfectly (Example 4 in Examples section is similar: "Creazione di nuovi prodotti e offerte... modificando un file di impostazioni").
+    - SCU: The processes that *use* the configured data.
+    - Processes: PE-CASA-001 (Inserimento spesa - uses Categorie/Coinquilini), PE-CASA-002 (Rimborso - uses Coinquilini), PE-CASA-003 (Statistiche - uses Categorie), PE-CASA-005 (Saldi - uses Coinquilini).
+    - The SCU is the process element that uses the value.
+    - Parameters: `record`, `attributi`.
+    - Records: Coinquilini (variable), Categorie (variable).
+    - Attributes: Nome (for Coinquilini), Nome (for Categorie).
+    - Example 4 counted "Prodotti" and "Offerte" files.
+    - Here: "Coinquilini" and "Categorie".
+    - Source: R §4.1 (RNF05).
+
+**2.1 User Interfaces**
+- Rule: UI elements/properties added/configured for non-functional purposes (accessibility, layout, texts, etc.).
+- Evidence:
+    - RNF02: Accessibilità WCAG 2.1 AA.
+    - RNF03: Icona "?" con spiegazione breve... pagina con almeno 3 domande frequenti (Help, see 2.2).
+    - RNF04: Scaricabili in PDF e CSV (Output methods, see 2.4/4.2).
+    - Proposal: "Uno di noi vede poco e usa un lettore di schermo".
+    - Example A (PrenotaCampo) counted 2.1 for WCAG 2.1 AA ("font size change", "icons pop-up").
+    - Here: WCAG 2.1 AA implies specific UI properties (contrast, labels, keyboard navigation).
+    - Also, RNF03 mentions "Icona '?' accanto a divisione e saldi". This is a UI element.
+    - SCU: PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005, PE-CASA-006.
+    - Properties: Accessibility properties (contrast, labels, keyboard).
+    - UI Elements: Button (pulsante apposito), Label, Icon (?), Text box.
+    - Source: R §4.1 (RNF02, RNF03).
+
+**2.2 Help Methods**
+- Rule: Help inside software (tool tip, help contextual, FAQ, video).
+- Evidence:
+    - RNF03: "Icona '?' con spiegazione breve... pagina con almeno 3 domande frequenti".
+    - SCU: Help Object.
+    - Help Object 1: Icona "?" (contextual help).
+    - Help Object 2: Pagina FAQ (static page).
+    - Parameters: `help_object`, `screenshot`.
+    - Source: R §4.1 (RNF03).
+
+**2.3 Multiple Input Methods**
+- Rule: Same input with multiple methods (screen, barcode, mobile, etc.).
+- Evidence:
+    - Proposal: "Lo useremmo soprattutto dal telefono".
+    - Requirements: No mention of alternative input methods for the *same* data (e.g., barcode or voice). Just web/app.
+    - Example D (FMStock) counted 2.3 for Barcode vs Keyboard.
+    - Here: No evidence of multiple input methods for the same function.
+    - Decision: 0.
+
+**2.4 Multiple Output Methods**
+- Rule: Same output with multiple methods (screen, PDF, CSV, etc.).
+- Evidence:
+    - RNF04: "Visualizza statistiche spesa... e saldi... scaricabili in PDF e CSV".
+    - Also screen output (RF04, RF05).
+    - SCU: PE-CASA-003 (Statistiche), PE-CASA-005 (Saldi).
+    - Output methods: Screen, PDF, CSV.
+    - Parameters: `DET`, `metodi_aggiuntivi`.
+    - DETs: List of expenses, balances.
+    - Source: R §4.1 (RNF04).
+
+**3.1 Multiple Platforms**
+- Rule: Same functions on more than one software platform (browser, OS, language).
+- Evidence:
+    - RNF01: "Italiano o inglese secondo la lingua del browser".
+    - Proposal: "Lo useremmo soprattutto dal telefono".
+    - RNF01 implies Web Application.
+    - Does it run on multiple OS/Browsers? "secondo la lingua del browser".
+    - Example A (PrenotaCampo) counted 3.1 for "Chrome, Edge e Firefox, su PC e smartphone" (5 platforms: 3 browsers + PC + Mobile? Or 3 browsers + 2 OS?).
+    - In Example A: RNF01 "Funziona con le ultime due versioni di Chrome, Edge e Firefox, su PC e smartphone." Counted 120 SP.
+    - Here: Proposal says "Lo useremmo soprattutto dal telefono". No explicit requirement for specific browsers/OS.
+    - RNF01 mentions "browser".
+    - Without explicit evidence of multiple platforms (e.g., "must run on Chrome, Firefox, Safari on iOS and Android"), I should not count it. Just "web application" is one platform.
+    - Wait, "secondo la lingua del browser" implies browser detection.
+    - Proposal: "Lo useremmo soprattutto dal telefono".
+    - Is "Mobile + Desktop" implied? Usually, web apps are responsive.
+    - However, 3.1 counts software platforms (OS/Browser).
+    - Example A explicitly listed browsers and devices.
+    - Here, no explicit list of supported browsers/OS.
+    - Decision: 0 (No explicit evidence of multiple platforms requirement).
+
+**3.2 Database Technology**
+- Rule: Create/modify tables, columns, indexes, constraints for non-functional reasons (performance, integrity).
+- Evidence:
+    - RNF06: "password non è mai mostrata né conservata in chiaro". Implies encryption/hashing in DB.
+    - RNF05: "Coinquilini e categorie... modificando un file di impostazioni". This is 1.5, but might imply DB structure for settings.
+    - RNF06: "password non è mai mostrata né conservata in chiaro". This implies a specific DB handling (encryption).
+    - Example A (PrenotaCampo) counted 3.2 for "Accesso tramite SSO...".
+    - Example C (OpenMRS) counted 3.2 for "Integrità: un paziente non può avere due allergie...".
+    - Here: RNF06 implies integrity/security on DB.
+    - Also, RNF05 implies a table for settings (Coinquilini/Categorie) that is configurable.
+    - Parameters: `modifiche`, `RET`, `DET`.
+    - Source: R §3.1 (RNF06), R §4.1 (RNF05).
+
+**3.3 Batch Processes**
+- Rule: Work batch recognized by user, runs inside boundary.
+- Evidence:
+    - No mention of batch processes.
+    - Proposal: "ogni mese litighiamo".
+    - Requirements: No batch mentioned.
+    - Decision: 0.
+
+**4.1 Component Based Software**
+- Rule: Use components within boundaries (In-house or Third-party).
+- Evidence:
+    - No mention of components.
+    - Decision: 0.
+
+**4.2 Multiple Input / Output Interfaces**
+- Rule: Same data exchange with other systems via additional interfaces (same tech).
+- Evidence:
+    - Boundary: "Fuori: coinquilini e lettore di schermo".
+    - No mention of external systems interfaces (API, files) other than standard web.
+    - Decision: 0.
+
+**Refining the Counts:**
+
+**1.1 Data Entry Validation**
+- SCU: PE-CASA-001, PE-CASA-002, PE-CASA-006.
+- PE-CASA-001:
+    - Importo (>0, <=9999.99, 2 decimals).
+    - Data (non futura).
+    - Descrizione (1-100).
+    - Coinquilini (>=1).
+    - Percentuali (sum=100).
+    - DETs: Importo, Data, Descrizione, Coinquilini, Percentuali. (5 DETs).
+    - Levels: Percentuali sum check depends on others (1 level). Importo range (1 level). Total nesting: 1 or 2?
+    - If sum=100 is checked against the set, it's 1 level of logic on the set.
+    - Let's count 1 level per validation chain. Max chain: Percentages (1).
+    - Wait, RNF05: Unique names.
+- PE-CASA-002:
+    - Importo (>0). (1 level).
+- PE-CASA-006:
+    - Attempts (5), Block (15 min). (1 level).
+- I need to list elements.
+- I will combine into one entry per SCU.
+- For PE-CASA-001: `livelli_annidamento`: 1 (percentages check is conditional). `DET`: 5.
+- For PE-CASA-002: `livelli_annidamento`: 1. `DET`: 1.
+- For PE-CASA-006: `livelli_annidamento`: 1 (counter). `DET`: 1 (Password).
+- Wait, RNF06 says "password...".
+- Source: R §3.1 (RF01, RF03, RF06), R §4.1 (RNF05).
+
+**1.3 Data Formatting**
+- SCU: All PEs.
+- Transformation: "Bassa" (Date/Currency format).
+- DETs: Importo, Data, Testo (Language).
+- Source: R §4.1 (RNF01).
+
+**1.5 Delivering Added Value to Users by Data Configuration**
+- SCU: PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005. (Processes that use the config).
+- Records: Coinquilini (variable), Categorie (variable).
+- Attributes: Nome (for both).
+- Source: R §4.1 (RNF05).
+
+**2.1 User Interfaces**
+- SCU: PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005, PE-CASA-006.
+- Properties: Accessibility (Contrast, Labels, Keyboard).
+- UI Elements: Button, Label, Text Box, Icon (?), Grid/Chart (for stats).
+- Source: R §4.1 (RNF02, RNF03).
+
+**2.2 Help Methods**
+- SCU: Help Object 1 (Icon "?"), Help Object 2 (FAQ Page).
+- Source: R §4.1 (RNF03).
+
+**2.4 Multiple Output Methods**
+- SCU: PE-CASA-003, PE-CASA-005.
+- Methods: Screen, PDF, CSV.
+- DETs: Expense list, Balance list.
+- Source: R §4.1 (RNF04).
+
+**3.2 Database Technology**
+- SCU: PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005, PE-CASA-006.
+- Modifiche: Type 1 (Integrity - Password hash), Type 1 (Table for settings).
+- Source: R §3.1 (RNF06), R §4.1 (RNF05).
+
+**Wait, check 1.4 again.**
+- "PARTIZIONI (nella fase Requirements): non ancora definite".
+- Catalogo 1.4: "Con 'nessuna' o 'non ancora definite' la 1.4 non si conta."
+- So 1.4 is false.
+
+**Check 3.1 again.**
+- Proposal: "Lo useremmo soprattutto dal telefono".
+- RNF01: "secondo la lingua del browser".
+- No explicit requirement for "Chrome, Firefox, Safari".
+- Example A had explicit requirement.
+- I will set 3.1 to false.
+
+**Check 1.2 again.**
+- RF05: "elenco breve di pagamenti... che azzera i saldi".
+- This is "Balance Calculation".
+- Is it an algorithm? "Debt Simplification" is an algorithm.
+- However, in SNAP, "Logical and Mathematical Operations" requires "4+ nesting levels OR >38 DET OR Algorithm".
+- "Calcolo delle imposte" is an example.
+- Balance calculation is often simple arithmetic (Pay - Due).
+- The "suggestion" (chi deve pagare chi) is the algorithmic part.
+- Requirement text: "elenco breve... che azzera i saldi". It doesn't explicitly demand a complex algorithm.
+- I will treat it as simple math (1.2 = 0) unless there's evidence of complexity.
+- Example B (P5) had "best path" (Traveling Salesman Problem-ish) = 1.2.
+- Here, it's likely simple matching.
+- I will set 1.2 to false.
+
+**Check 1.5 again.**
+- RNF05: "Coinquilini e categorie... modificando un file di impostazioni, senza modificare il programma".
+- This is the definition of 1.5.
+- SCU: Process elements that *use* the configured data.
+- Which PEs use Coinquilini/Categorie?
+- PE-CASA-001 (Inserimento spesa): Selects Category, Coinquilini.
+- PE-CASA-002 (Rimborso): Selects Coinquilini (Da, A).
+- PE-CASA-003 (Statistiche): Filters by Category.
+- PE-CASA-005 (Saldi): Uses Coinquilini.
+- PE-CASA-006 (Login): No.
+- So 4 PEs.
+- Attributes: Nome (Coinquilini), Nome (Categorie).
+- Records: Variable.
+- I will list the SCU as the Process Element.
+
+**Check 2.4 again.**
+- RNF04: "Visualizza statistiche spesa (RF04) e saldi (RF05) scaricabili in PDF e CSV".
+- Also Screen output.
+- SCU: PE-CASA-003, PE-CASA-005.
+- Parameters: `DET`, `metodi_aggiuntivi`.
+- DETs: Expense data, Balance data.
+- Source: R §4.1 (RNF04).
+
+**Check 3.2 again.**
+- RNF06: "password non è mai mostrata né conservata in chiaro".
+- This requires DB changes (hashing/encryption).
+- RNF05: "file di impostazioni". This might be a table.
+- Modifiche: Type 1 (Integrity/Security), Type 1 (Table).
+- Source: R §3.1 (RNF06), R §4.1 (RNF05).
+
+**JSON Structure:**
+- 14 sub-categories.
+- `codice`, `presente`, `elementi`.
+- `elementi` is a list of objects (one per SCU).
+- `parametri` keys must match catalog exactly.
+- `stimati` list for estimated params.
+- `fonte` and `evidenza`.
+
+**Drafting the JSON:**
+
+1.1:
+- PE-CASA-001: `livelli_annidamento`: 1, `DET`: 5. (Importo, Data, Descr, Coinquilini, Percentuali).
+- PE-CASA-002: `livelli_annidamento`: 1, `DET`: 1. (Importo).
+- PE-CASA-006: `livelli_annidamento`: 1, `DET`: 1. (Password).
+- Stimati: DET (exact count might be estimated from text). I will mark DET as estimated if not explicit.
+- RF01 says "max 2 decimali".
+- I will set `stimati`: ["DET"] for some.
+
+1.2:
+- `presente`: false.
+
+1.3:
+- SCU: PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005, PE-CASA-006.
+- `trasformazione`: "Bassa".
+- `DET`: 3 (Importo, Data, Testo).
+
+1.4:
+- `presente`: false (Partitions not defined).
+
+1.5:
+- SCU: PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005.
+- `record`: "variabile" (not specified count).
+- `attributi`: "Nome".
+- Stimati: `record`.
+
+2.1:
+- SCU: PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005, PE-CASA-006.
+- `proprieta`: "Accessibilità WCAG 2.1 AA" (Contrast, Labels, Keyboard).
+- `elementi_ui`: "button", "label", "text box", "icon", "chart".
+- Stimati: `proprieta`, `elementi_ui`.
+
+2.2:
+- SCU: Help Object 1 ("Icona '?'"), Help Object 2 ("Pagina FAQ").
+- `help_object`: "Icona '?'", "Pagina FAQ".
+- `screenshot`: false.
+
+2.3:
+- `presente`: false.
+
+2.4:
+- SCU: PE-CASA-003, PE-CASA-005.
+- `DET`: "Dati spese", "Dati saldi".
+- `metodi_aggiuntivi`: 2 (PDF, CSV).
+
+3.1:
+- `presente`: false.
+
+3.2:
+- SCU: PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005, PE-CASA-006.
+- `modifiche`: [1] (Type 1: Integrity/Security).
+- `RET`, `DET`: Not specified.
+
+3.3:
+- `presente`: false.
+
+4.1:
+- `presente`: false.
+
+4.2:
+- `presente`: false.
+
+**Refining Parameters:**
+- 1.1: `livelli_annidamento`, `DET`.
+- 1.3: `trasformazione`, `DET`.
+- 1.5: `record`, `attributi`.
+- 2.1: `proprieta`, `elementi_ui`.
+- 2.2: `help_object`, `screenshot`.
+- 2.4: `DET`, `metodi_aggiuntivi`.
+- 3.2: `modifiche`, `RET`, `DET`.
+
+**Constraints:**
+- "Non calcolare complessità né SNAP Point".
+- "Rispondi solo con un JSON valido".
+- "Prima di chiudere il JSON controlla di aver scritto tutte le 14 sotto-categorie".
+
+**Final Check on 1.5:**
+- RNF05: "Coinquilini e categorie... si aggiungono, rinominano o tolgono modificando un file di impostazioni".
+- This is 1.5.
+- SCU: Process Element that *uses* the data.
+- PE-CASA-001 uses Coinquilini/Categorie.
+- PE-CASA-002 uses Coinquilini.
+- PE-CASA-003 uses Categorie.
+- PE-CASA-005 uses Coinquilini.
+- So 4 SCU elements.
+
+**Final Check on 1.1:**
+- RF01: "percentuale per cinquilino e somma = 100".
+- This is a validation logic.
+- Levels: 1.
+- DETs: Importo, Data, Descrizione, Coinquilini, Percentuali.
+- RF06: "5 tentativi errati... accesso bloccato".
+- Levels: 1.
+- DETs: Password.
+
+**Final Check on 2.1:**
+- RNF02: "Accessibilità WCAG 2.1 AA".
+- This implies properties like Contrast, Labels, etc.
+- Source: R §4.1 (RNF02).
+
+**Final Check on 2.2:**
+- RNF03: "Icona '?'... pagina con almeno 3 domande frequenti".
+- Help Object 1: Icona "?".
+- Help Object 2: Pagina FAQ.
+- Source: R §4.1 (RNF03).
+
+**Final Check on 3.2:**
+- RNF06: "password non è mai mostrata né conservata in chiaro".
+- This implies DB changes (Type 1: Integrity/Security).
+- Source: R §3.1 (RNF06).
+
+**Final Check on 1.4:**
+- Partitions: "non ancora definite".
+- Rule: "Con 'nessuna' o 'non ancora definite' la 1.4 non si conta."
+- So `presente`: false.
+
+**Final Check on 3.1:**
+- No explicit multiple platforms requirement.
+- `presente`: false.
+
+**Final Check on 4.2:**
+- No external interfaces mentioned.
+- `presente`: false.
+
+**Formatting:**
+- Ensure all 14 codes are in the list.
+- Ensure JSON syntax is correct.
+- No markdown code blocks.
+
+**One detail on 1.5:**
+- "record" = record configured.
+- "attributi" = unique attributes added/modified/cancelled.
+- RNF05: "Coinquilini (nome...)" and "categorie (nome...)".
+- So `attributi`: "Nome".
+- `record`: "variabile".
+
+**One detail on 2.4:**
+- `metodi_aggiuntivi` = methods beyond the first.
+- First is Screen. Additional: PDF, CSV. So 2.
+- `DET`: Data elements in the output.
+
+**One detail on 1.1:**
+- `stimati`: ["DET"] because the exact number of DETs is not explicitly listed as a count (e.g. "5 fields"). I have to infer from text.
+- `livelli_annidamento`: 1.
+
+**One detail on 2.1:**
+- `elementi_ui`: "button", "label", "text box", "icon", "chart".
+- `proprieta`: "accessibilità".
+- `stimati`: ["proprieta", "elementi_ui"].
+
+**One detail on 3.2:**
+- `modifiche`: [1].
+- `RET`, `DET`: null (not specified). `stimati`: ["RET", "DET"].
+
+**One detail on 1.3:**
+- `trasformazione`: "Bassa".
+- `DET`: 3 (Importo, Data, Testo).
+- `stimati`: ["DET"].
+
+**One detail on 2.2:**
+- `help_object`: "Icona '?'", "Pagina FAQ".
+- `screenshot`: false.
+
+**One detail on 1.2:**
+- `presente`: false.
+
+**One detail on 1.4:**
+- `presente`: false.
+
+**One detail on 3.1:**
+- `presente`: false.
+
+**One detail on 3.3:**
+- `presente`: false.
+
+**One detail on 4.1:**
+- `presente`: false.
+
+**One detail on 4.2:**
+- `presente`: false.
+
+**One detail on 2.3:**
+- `presente`: false.
+
+**One detail on 1.5:**
+- `presente`: true.
+- `elementi`: 4 items (one for each PE).
+
+**Wait, 1.5 SCU definition:**
+- "Scu: processo elementare che usa i dati configurati, una per file logico".
+- Wait, "una per file logico".
+- RNF05: "Coinquilini e categorie... modificando un file di impostazioni".
+- Is this one file or two? "file di impostazioni" (singular).
+- Example 4 (OpenMRS in Example C): "1.5... SCU: 'Crea Ordine'... File Logico: Prodotti...".
+- Example 4 counts one SCU per Process Element, for each File Logico used.
+- Here: "file di impostazioni" (singular).
+- But Coinquilini and Categorie are logically separate.
+- RNF05 says "modificando un file di impostazioni".
+- If it's one file containing both, then 1 SCU per PE?
+- Or 2 SCU per PE (one for Coinquilini, one for Categorie)?
+- Example 4: "Modificare il prodotto Y nel prodotto X... SCU: Crea Ordine... File Logico: Prodotti".
+- It seems SCU is Process Element.
+- "Una per file logico".
+- If Coinquilini and Categorie are in the same file, it might be 1 SCU per PE.
+- However, they are logically distinct.
+- Let's assume they are distinct logical files (ILF) even if stored in one config file.
+- But the requirement says "file di impostazioni" (singular).
+- I will treat it as one SCU per PE that uses the config.
+- Wait, "una per file logico". If there are 2 logical files (Coinquilini, Categorie), then 2 SCU per PE.
+- Given "file di impostazioni" (singular), I might count 1 SCU per PE.
+- But logically they are different data sets.
+- Let's look at Example 4 again. "Dieci nuovi prodotti... 3 nuove offerte... File Logico 'Prodotti'... File Logico 'Offerte disponibili'".
+- It counted separate SCU for each File Logico.
+- Here: "Coinquilini e categorie... file di impostazioni".
+- I will assume they are distinct logical entities (ILF) even if in one file.
+- So 2 SCU per PE (one for Coinquilini, one for Categorie).
+- But PE-CASA-002 (Rimborso) uses Coinquilini.
+- PE-CASA-003 (Statistiche) uses Categorie.
+- PE-CASA-001 uses both.
+- PE-CASA-005 uses Coinquilini.
+- I will list them per PE.
+- To be safe and consistent with "una per file logico", I will create an element for each PE and mention the file.
+- Actually, the rule says "Scu: processo elementare che usa i dati configurati, una per file logico".
+- So if a PE uses 2 files, there are 2 SCU for that PE.
+- I will create elements for each PE, grouping the files if I can't distinguish.
+- Given "file di impostazioni" is singular, I'll count 1 SCU per PE that uses the config.
+- Wait, RNF05: "Coinquilini... e categorie... si aggiungono... modificando un file".
+- I will count 1 SCU per PE (PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005).
+- `record`: "variabile".
+- `attributi`: "Nome".
+
+**Wait, 1.1 DETs:**
+- RF01: "descrizione (1-100), importo (>0, ≤9.999,99, max 2 decimali), data (non futura), pagante, categoria, coinquilini coinvolti (≥1), divisione in parti uguali o in percentuali".
+- DETs: Descrizione, Importo, Data, Pagante, Categoria, Coinquilini, Percentuali. (7 DETs).
+- I will estimate DETs as 7. `stimati`: ["DET"].
+
+**Wait, 2.1 UI Elements:**
+- "elementi_ui": "button", "label", "text box", "icon", "chart".
+- `stimati`: ["elementi_ui", "proprieta"].
+
+**Wait, 3.2 Modifiche:**
+- RNF06: "password non è mai mostrata né conservata in chiaro".
+- This is Type 1 (Integrity/Security).
+- RNF05: "file di impostazioni".
+- This is Type 1 (Table/Column).
+- So `modifiche`: [1].
+
+**Wait, 1.3 Transformation:**
+- RNF01: "Italiano o inglese secondo la lingua del browser".
+- This is locale detection.
+- Transformation: "Bassa" (conversion).
+- `stimati`: ["DET"].
+
+**Wait, 1.5 Attributes:**
+- RNF05: "Coinquilini (nome...)" and "categorie (nome...)".
+- `attributi`: "Nome".
+- `stimati`: ["record"].
+
+**Wait, 2.2 Help Object:**
+- RNF03: "Icona '?'... pagina con almeno 3 domande frequenti".
+- Help Object 1: "Icona '?'".
+- Help Object 2: "Pagina FAQ".
+- `screenshot`: false.
+
+**Wait, 2.4 Methods:**
+- RNF04: "scaricabili in PDF e CSV".
+- Methods: Screen, PDF, CSV.
+- `metodi_aggiuntivi`: 2.
+- `stimati`: ["DET"].
+
+**Final check on JSON structure:**
+- Root object with key "sottocategorie".
+- Array of objects.
+- Each object has "codice", "presente", "elementi".
+- "elementi" is an array of objects with "scu", "requisiti", "parametri", "stimati", "fonte", "evidenza".
+- Ensure all 14 codes are present in order.
+
+**One correction on 1.5:**
+- "Scu: processo elementare che usa i dati configurati, una per file logico".
+- If I count 1 SCU per PE, I need to specify the file.
+- I will use "PE-CASA-001 / file impostazioni" as SCU name.
+- But RNF05 mentions "Coinquilini e categorie".
+- I will count 1 SCU per PE that uses the settings.
+- Source: R §4.1 (RNF05).
+
+**One correction on 1.4:**
+- "PARTIZIONI (nella fase Requirements): non ancora definite".
+- Rule: "Con 'nessuna' o 'non ancora definite' la 1.4 non si conta."
+- So `presente`: false.
+
+**One correction on 3.1:**
+- Proposal: "Lo useremmo soprattutto dal telefono".
+- RNF01: "secondo la lingua del browser".
+- No explicit "multiple platforms" requirement like in Example A.
+- So `presente`: false.
+
+**One correction on 1.2:**
+- RF05 "chi deve pagare chi per chiudere i conti".
+- Without explicit algorithm requirement, I won't count it.
+- So `presente`: false.
+
+**One correction on 2.1:**
+- RNF02: "Accessibilità WCAG 2.1 AA".
+- This implies specific UI properties.
+- I will count it.
+- SCU: PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005, PE-CASA-006.
+- `elementi_ui`: "button", "label", "text box", "icon", "chart".
+- `proprieta`: "accessibilità WCAG 2.1 AA".
+- `stimati`: ["proprieta", "elementi_ui"].
+
+**One correction on 2.2:**
+- RNF03: "Icona '?'... pagina con almeno 3 domande frequenti".
+- Help Object 1: "Icona '?'".
+- Help Object 2: "Pagina FAQ".
+- `stimati`: []. (No screenshot).
+
+**One correction on 3.2:**
+- RNF06: "password non è mai mostrata né conservata in chiaro".
+- Modifiche: [1].
+- `RET`, `DET`: null.
+- `stimati`: ["RET", "DET"].
+
+**One correction on 1.1:**
+- PE-CASA-001: `livelli_annidamento`: 1, `DET`: 7.
+- PE-CASA-002: `livelli_annidamento`: 1, `DET`: 1.
+- PE-CASA-006: `livelli_annidamento`: 1, `DET`: 1.
+- `stimati`: ["DET"].
+
+**One correction on 1.3:**
+- SCU: PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005, PE-CASA-006.
+- `trasformazione`: "Bassa".
+- `DET`: 3.
+- `stimati`: ["DET"].
+
+**One correction on 2.4:**
+- SCU: PE-CASA-003, PE-CASA-005.
+- `metodi_aggiuntivi`: 2.
+- `DET`: "Dati spese", "Dati saldi".
+- `stimati`: ["DET"].
+
+**One correction on 1.5:**
+- SCU: PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005.
+- `record`: "variabile".
+- `attributi`: "Nome".
+- `stimati`: ["record"].
+
+**One correction on 4.2:**
+- `presente`: false.
+
+**One correction on 4.1:**
+- `presente`: false.
+
+**One correction on 3.3:**
+- `presente`: false.
+
+**One correction on 2.3:**
+- `presente`: false.
+
+**One correction on 3.1:**
+- `presente`: false.
+
+**One correction on 1.2:**
+- `presente`: false.
+
+**One correction on 1.4:**
+- `presente`: false.
+
+**Order of sub-categories:**
+1.1, 1.2, 1.3, 1.4, 1.5, 2.1, 2.2, 2.3, 2.4, 3.1, 3.2, 3.3, 4.1, 4.2.
+
+**Ready to construct JSON.**

@@ -1,0 +1,411 @@
+The user wants me to act as an IFPUG SNAP expert and analyze a software project based on the provided documents (Proposal and Requirements) in the "Requirements" phase.
+I need to identify elements for each of the 14 SNAP sub-categories.
+I must return the result as a valid JSON object without any markdown code blocks or text outside the JSON.
+
+**Project Details:**
+- **Phase:** Requirements
+- **Documents:** Proposal, Requirements
+- **Boundary:** All functionalities described in the documents.
+- **Partitions:** Server (backend java), Client (frontend angular).
+- **Elementary Processes (PE):**
+    - PE-001 Inserimento nuovo prodotto (Insert new product)
+    - PE-002 Ricerca nuovo prodotto (Search new product)
+    - PE-003 Rimozione prodotto (Remove product)
+
+**Documents Content:**
+- **Proposal:**
+    - Context: Gym management system (actually sports supplements store based on Requirements) for stock management.
+    - Functional Change: Add barcode reading functionality for Insert, Search, Remove phases to facilitate data entry.
+    - Performance Requirement: Remove purchases older than 2 years once a month.
+- **Requirements:**
+    - **RNF01 (PE-001):** User scans barcode via button, fields "Codice Prodotto", "Scadenza", "Nome", "Marca", "Lotto" auto-filled.
+    - **RNF02 (PE-002):** User scans barcode via button, fields "Codice Prodotto", "Scadenza", "Nome", "Marca", "Lotto" auto-filled.
+    - **RNF03 (PE-003):** User scans barcode via button, fields "Codice Prodotto", "Scadenza", "Nome", "Marca", "Lotto" auto-filled.
+    - **RNF04 (Batch):** Remove purchases older than 2 years once a month. Data to remove: codice fiscale, codice prodotto, importo, sconto, importo pagato, tipologia pagamento, data pagamento.
+
+**Sub-categories Analysis:**
+
+1.  **1.1 Data Entry Validation:**
+    - Rule: Count if requirement adds/modifies input data controls.
+    - Evidence: The requirements mention auto-filling fields via barcode scanning. This is primarily an Input Method (2.3), not validation logic (format, range, etc.) described explicitly as validation rules. There is no mention of checking format, ranges, or dependencies between fields.
+    - Result: `presente: false`.
+
+2.  **1.2 Logical and Mathematical Operations:**
+    - Rule: Complex logic (4+ levels, 38+ DET) or complex math (algorithms).
+    - Evidence: No complex logic or math described. Just reading a barcode.
+    - Result: `presente: false`.
+
+3.  **1.3 Data Formatting:**
+    - Rule: Transform data structure/format (encryption, multi-language, exchange formats).
+    - Evidence: No mention of encryption, translation, or format conversion (like XML/EDI) for NFR.
+    - Result: `presente: false`.
+
+4.  **1.4 Internal Data Movements:**
+    - Rule: Data transfer between partitions (Server/Client).
+    - Evidence: Partitions are Server (backend java) and Client (frontend angular). The barcode reading happens on the client (frontend), sends data to backend. The requirements describe the functionality happening across the application. However, SNAP 1.4 counts data movement *between* partitions. The PE is the SCU. Does the PE cross partitions?
+    - Proposal says "lettura del codice a barre... nelle fasi di inserimento, ricerca e rimozione".
+    - Requirements say "utente tramite apposito pulsante...".
+    - Usually, the UI is on the client, processing logic on server. Data moves from Client to Server.
+    - However, 1.4 is counted "SOLO SE PARTIZIONI elenca almeno due partizioni e il processo trasferisce dati da una all'altra".
+    - Partitions are defined: Server and Client.
+    - Do the PEs cross them? Yes, UI (Client) sends request to Backend (Server).
+    - But wait, standard FP/SNAP counting usually treats the transaction as a whole. 1.4 is specific for *internal* movements within the application boundary across partitions.
+    - The PE is the transaction. The transaction involves Client and Server.
+    - Is there a specific requirement for data movement manipulation? "lettura del codice a barre" implies data capture on client, sending to server.
+    - However, usually, standard transactions (EI/EO/EQ) already account for the boundary crossing. 1.4 is for *additional* data movement or specific internal architecture movements (like backend to backend, or specific data sync).
+    - Let's check the definition: "Un attraversamento è l'insieme dei dati che il processo scambia tra le stesse due partizioni...".
+    - If the PE is "Inserimento nuovo prodotto", it involves Client (UI) and Server (Logic/DB).
+    - Is this counted as 1.4? The catalog says "Conta SOLO SE PARTIZIONI elenca almeno due partizioni e il processo trasferisce dati da una all'altra."
+    - In a standard web app (Client/Server), the transaction crosses the boundary. But SNAP 1.4 is often for internal components (e.g., Service Layer to DB Layer, or Microservice A to Microservice B).
+    - The provided Partition definition is "Server: backend java. Client: frontend angular". This looks like a standard n-tier architecture.
+    - Usually, 1.4 is counted when there are distinct partitions *within* the application scope that exchange data explicitly as part of the NFR or architecture requirement.
+    - The requirement text doesn't explicitly describe a data movement NFR, it describes functional requirements (scan barcode to fill fields). The architecture (Client/Server) is implied but not an NFR driving a specific data movement count *beyond* the transaction itself.
+    - However, if the partition definition is explicit in the project data, and the PE crosses them...
+    - Let's look at Example 3 in the manual (Backup). It counts 1.4 for moving data between levels.
+    - Here, the PE *is* the transaction. The movement is inherent to the transaction. 1.4 is often counted *in addition* to FP if there is internal movement.
+    - But for a standard Client/Server transaction, the "Input" is already counted as EI. 1.4 counts the *internal* movement.
+    - Given the text "Partizioni... Server... Client", and "Processi Elementari", usually, the EI/EO/EQ counts the crossing. 1.4 is for *additional* complexity.
+    - Without explicit evidence of *internal* data movement requirements (e.g. "data must be replicated between servers", "sync between client cache and server"), I should probably lean towards `false`. The partitions are just the architecture.
+    - Wait, the prompt instructions say: "Non c'è un conteggio Function Point: i metodi di input e output della 2.3 e della 2.4 si contano oltre al primo."
+    - For 1.4: "Conta SOLO SE PARTIZIONI elenca almeno due partizioni e il processo trasferisce dati da una all'altra."
+    - If I count the PE as crossing Client and Server, then it fits. But does it count as an *additional* SNAP point?
+    - In the manual Example 3 (Backup), 1.4 is counted for "Visualizza ordini" moving data between middleware and UI.
+    - Here, the PE "Inserimento nuovo prodotto" moves data from Client (User input/Barcode) to Server (Save).
+    - Is this 1.4? Usually, standard EI counts the input. 1.4 is for internal movement.
+    - Given the ambiguity and the fact that this is a standard web transaction, I will lean towards `false` unless there is specific evidence of *internal* partition movement distinct from the transaction boundary. The prompt defines partitions explicitly.
+    - However, looking at the instruction: "Il progetto è nella fase indicata... con i documenti disponibili in quella fase...".
+    - The prompt asks me to count what the expert counts in the *final software*.
+    - If the architecture is Client/Server, does every transaction count as 1.4?
+    - Manual 1.4 Note: "La sotto-categoria Internal Data Movements permette il dimensionamento di transazioni all'interno del confine di un'applicazione. Queste transazioni sono valutate nel caso attraversino partizioni."
+    - It says "all'interno del confine". Client/Server is the application boundary.
+    - But 1.4 is usually for *internal* components (e.g. Service to DB, or Service A to Service B).
+    - If I look at the examples, Example 3 counts 1.4 for moving data between "Livello Intermedio" and "Interfaccia Utente".
+    - Here we have Client (UI) and Server (Backend). This matches Example 3 levels.
+    - However, the PE is defined as "Inserimento nuovo prodotto". This is the transaction.
+    - The transaction *is* the movement.
+    - If I don't count it, I might miss the NFR aspect of the architecture.
+    - But usually, 1.4 is for *specific* data movement requirements, not standard transaction flow.
+    - Let's check the instruction: "Non contare: ...". Nothing specific about standard transactions.
+    - "Conta SOLO SE PARTIZIONI elenca almeno due partizioni e il processo trasferisce dati da una all'altra."
+    - I have partitions defined. I have PEs. The PEs definitely transfer data from Client to Server.
+    - But is it "internal data movement" or just the transaction itself?
+    - SNAP 1.4 is often used for SOA or Microservices. Client/Server is the boundary.
+    - I will set `presente: false` because standard transaction crossing (EI/EO) is the baseline. 1.4 is for *additional* internal movements or specific architectural data flows that are non-functional or distinct. The requirements describe functional features (scan barcode). The architecture is implied.
+    - Wait, looking at the "Partizioni" section in the prompt: "PARTIZIONI (nella fase Requirements): Server: backend java. Client: frontend angular". This is explicit.
+    - If the expert sees explicit partitions and a PE that uses both, they *might* count 1.4.
+    - But the definition says "SCU: La porzione di processo elementare che attraversa da una partizione a un'altra."
+    - And "Un processo elementare... è la più piccola unità di attività significativa per l'utente."
+    - If the PE is the transaction, and it crosses partitions...
+    - However, most SNAP counting guidelines suggest 1.4 is for *internal* complexity (like data replication, sync) not just the UI-Server round trip which is standard.
+    - I'll stick with `false` for 1.4 as it's the standard transaction flow, not a specific NFR data movement.
+
+5.  **1.5 Delivering Added Value to Users by Data Configuration:**
+    - Rule: User value via config data (reference/decode) without code change.
+    - Evidence: No mention of configuration data adding business value (like new products defined in config).
+    - Result: `presente: false`.
+
+6.  **2.1 User Interfaces:**
+    - Rule: Non-functional UI elements/properties (accessibility, layout, help, etc.).
+    - Evidence: "utente tramite apposito pulsante di scansione del codice a barre". This is a functional button.
+    - No mention of accessibility, specific layout NFRs, or non-functional UI properties (like colors, font sizes for NFR).
+    - Result: `presente: false`.
+
+7.  **2.2 Help Methods:**
+    - Rule: Help inside software (tooltips, manuals, etc.).
+    - Evidence: No mention of help functionality.
+    - Result: `presente: false`.
+
+8.  **2.3 Multiple Input Methods:**
+    - Rule: Same input (DET + logic) via multiple methods (Screen, Barcode, etc.).
+    - Evidence:
+        - Proposal: "lettura del codice a barre... nelle fasi di inserimento, ricerca e rimozione".
+        - Requirements (RNF01, RNF02, RNF03): "utente tramite apposito pulsante di scansione del codice a barre vede già compilati i campi...".
+        - Implicitly, the original functionality (before this change) was "utente inserisce a mano i campi" (from Proposal: "dipendente inserisce a mano i campi").
+        - So the input is now available via "Screen" (Manual) AND "Barcode Scanner".
+        - The DETs are the same: "Codice Prodotto", "Scadenza", "Nome", "Marca", "Lotto".
+        - The logic (Fill fields) is triggered by the input.
+        - This fits 2.3 perfectly.
+        - PEs: PE-001, PE-002, PE-003.
+        - For each PE:
+            - Input DETs: Codice Prodotto, Scadenza, Nome, Marca, Lotto. (5 DETs).
+            - Methods: Manual (Screen) + Barcode.
+            - Additional Methods: 1 (Barcode).
+            - Complexity: 5 DETs = Low (1-4 DET is Low, 5-15 is Medium). Wait, Table 1.16 in manual says: 1-4 DET = Bassa, 5-15 DET = Media.
+            - So 5 DETs = Media.
+            - Count per PE.
+    - Wait, the prompt says "Non calcolare complessità né SNAP Point: li calcola l'applicazione dai parametri che restituisci." I need to return parameters.
+    - For 2.3:
+        - SCU: PE-001, PE-002, PE-003.
+        - DET: 5 (Codice Prodotto, Scadenza, Nome, Marca, Lotto).
+        - Metodi_aggiuntivi: 1 (Barcode Scanner).
+        - Source: Proposal ("lettura del codice a barre"), Requirements (RNF01, RNF02, RNF03).
+    - Result: `presente: true`.
+
+9.  **2.4 Multiple Output Methods:**
+    - Rule: Same output via multiple methods.
+    - Evidence: No mention of multiple output methods (Screen, PDF, CSV).
+    - Result: `presente: false`.
+
+10. **3.1 Multiple Platforms:**
+    - Rule: Same functions on >1 platform (Browser, OS, Language).
+    - Evidence: "Server: backend java. Client: frontend angular". This is architecture, not deployment platforms for the *same* functionality (e.g. Java app running on Windows AND Linux).
+    - No mention of supporting multiple browsers or OS for the client.
+    - Result: `presente: false`.
+
+11. **3.2 Database Technology:**
+    - Rule: DB changes for NFR (indexes, views, capacity, decode tables).
+    - Evidence: RNF04 "rimuova... dalla relativa base dati". This is a functional deletion.
+    - Is there a specific DB NFR? "Per questioni di performance, rimuovere una volta al mese...". This is a batch process (3.3).
+    - Does it require specific DB changes (index, view)? Proposal says "rimuovere... dalla relativa base dati". No mention of indexes or views for NFR.
+    - Result: `presente: false`.
+
+12. **3.3 Batch Processes:**
+    - Rule: Batch job recognized by user, inside boundary, not functional (NFR).
+    - Evidence:
+        - Proposal: "rimuovere una volta al mese tutti gli acquisti più vecchi di 2 anni".
+        - RNF04: "Rimozione degli acquisti più vecchi di 2 anni, una volta al mese".
+        - This is a scheduled job (Batch).
+        - User sees the result (stock cleaned).
+        - Data removed: codice fiscale, codice prodotto, importo, sconto, importo pagato, tipologia pagamento, data pagamento. (7 DETs).
+        - FTRs: "acquisti" (Purchase file).
+        - SCU: The Batch Process.
+        - DETs: 7.
+        - FTRs: 1 (Purchase).
+        - Source: Proposal, RNF04.
+    - Result: `presente: true`.
+
+13. **4.1 Component Based Software:**
+    - Rule: Reuse of components (In-house or 3rd party) with specific characteristics.
+    - Evidence: No mention of components.
+    - Result: `presente: false`.
+
+14. **4.2 Multiple Input / Output Interfaces:**
+    - Rule: Additional interfaces with same technology for same DET/FTR/Logic.
+    - Evidence: No mention of additional external interfaces (e.g. API to another system) for the same data.
+    - Result: `presente: false`.
+
+**Refining 2.3 (Multiple Input Methods):**
+- DETs: "Codice Prodotto", "Scadenza", "Nome", "Marca", "Lotto". (5 DETs).
+- Methods: Manual Input (Screen) + Barcode Scanner.
+- Additional Methods: 1.
+- SCU: PE-001, PE-002, PE-003.
+- Requirement IDs: RNF01, RNF02, RNF03.
+- Source: Proposal ("lettura del codice a barre"), Requirements (RNF01, RNF02, RNF03).
+- Evidence: "utente tramite apposito pulsante di scansione del codice a barre vede già compilati i campi..."
+
+**Refining 3.3 (Batch Processes):**
+- SCU: Batch "Rimozione acquisti vecchi".
+- DETs: codice fiscale, codice prodotto, importo prodotto, percentuale sconto, importo pagato, tipologia di pagamento, data pagamento. (7 DETs).
+- FTRs: File "Acquisti" (implied).
+- Requirement ID: RNF04.
+- Source: Proposal ("rimuovere una volta al mese"), Requirements (RNF04).
+- Evidence: "Rimozione degli acquisti più vecchi di 2 anni, una volta al mese."
+
+**Checking 1.4 again:**
+- Partitions: Server, Client.
+- Process: PE-001 (Inserimento).
+- Does it count 1.4?
+- Manual: "Un processo elementare... è la più piccola unità di attività significativa per l'utente."
+- "La sotto-categoria Internal Data Movements permette il dimensionamento di transazioni all'interno del confine di un'applicazione. Queste transazioni sono valutate nel caso attraversino partizioni."
+- Example 3 (Backup) counts 1.4 for moving data between "Livello Intermedio" and "Interfaccia Utente".
+- Here we have "Client" and "Server".
+- However, in standard FP/SNAP practice, the transaction itself (EI/EO) covers the input/output. 1.4 is for *internal* data movement *within* the application that is not the transaction itself (e.g. data sync between modules).
+- But the instruction says: "Conta SOLO SE PARTIZIONI elenca almeno due partizioni e il processo trasferisce dati da una all'altra."
+- It does not explicitly exclude standard transactions.
+- However, the "SCU" for 1.4 is "processo elementare e coppia di partizioni attraversate".
+- If I count 1.4 for every transaction crossing Client/Server, the count explodes.
+- Usually, 1.4 is for *internal* partitions like "Service Layer" vs "DB Layer" or "App A" vs "App B".
+- Given the prompt defines "Server: backend java. Client: frontend angular" as partitions, and the PE involves both.
+- But the PE is the "Inserimento" (Functionality).
+- I will follow the strict rule: "Conta SOLO SE PARTIZIONI elenca almeno due partizioni e il processo trasferisce dati da una all'altra."
+- But is this a "Data Movement" NFR? Or just the transaction?
+- The proposal mentions "Per questioni di performance" regarding the batch, not the PE.
+- The PE requirement is about Barcode (2.3).
+- I will not count 1.4 because standard transaction flow is the baseline for EI/EO. 1.4 is for *additional* internal complexity. The prompt asks to count what the expert counts in the *final software*. Standard web apps do not typically count 1.4 for every UI-Server transaction unless there is a specific NFR regarding internal data routing/sync.
+- Decision: `presente: false`.
+
+**Checking 3.2 again:**
+- RNF04 says "rimuove... dalla relativa base dati".
+- Is there a DB change for NFR? No, it's a data deletion (Functional).
+- Does it need an index? No mention.
+- Decision: `presente: false`.
+
+**Checking 1.1 again:**
+- Any validation? "Codice Prodotto", "Scadenza" etc.
+- Is there validation logic described? No, just auto-fill.
+- Decision: `presente: false`.
+
+**Checking 3.1 again:**
+- "Server: backend java. Client: frontend angular".
+- Is this "Multiple Platforms"?
+- Manual: "Piattaforme software: Java, C#, Javascript...".
+- "Categoria 1: Piattaforme software: Stessa famiglia di software".
+- "Categoria 2: Piattaforme software: Differente famiglia".
+- "Non contare: una sola piattaforma".
+- Here we have Java (Server) + Angular (Client). This is architecture (Front-end/Back-end), not "Multiple Platforms" in the sense of deploying the *same* functionality on different OS/Browsers (e.g. Windows and Linux).
+- Manual 3.1 Note: "Se il framework architetturale stesso fosse costituito da piattaforme diverse per fornire parte della funzionalità, questa categoria non dovrebbe essere utilizzata."
+- So Front-end/Back-end architecture does NOT count as 3.1.
+- Decision: `presente: false`.
+
+**Checking 2.3 Details:**
+- DETs: "Codice Prodotto", "Scadenza", "Nome", "Marca", "Lotto". (5 DETs).
+- Are these the same DETs for Manual and Barcode?
+- RNF01: "vede già compilati i campi...".
+- Manual: "dipendente inserisce a mano i campi".
+- So yes, same DETs.
+- Metodi: Manuale (1), Barcode (2).
+- Additional: 1.
+- SCU: PE-001, PE-002, PE-003.
+- I need to create 3 elements for 2.3.
+
+**Checking 3.3 Details:**
+- SCU: Batch Process. Name? "Rimozione acquisti vecchi" or similar.
+- DETs: 7.
+- FTRs: 1 (Acquisti).
+- I need to create 1 element for 3.3.
+
+**JSON Structure:**
+- 14 categories.
+- Fields: `codice`, `presente`, `elementi`.
+- `elementi`: Array of objects.
+- Object fields: `scu`, `requisiti`, `parametri`, `stimati`, `fonte`, `evidenza`.
+- `parametri` keys must match catalog.
+- `stimati`: List of keys if estimated.
+
+**Formatting:**
+- JSON only. No markdown.
+- Ensure valid JSON (escape quotes if needed).
+- Ensure all 14 categories are present.
+- Ensure order matches the question.
+
+**Drafting the JSON:**
+
+1.1: `presente: false`
+1.2: `presente: false`
+1.3: `presente: false`
+1.4: `presente: false`
+1.5: `presente: false`
+2.1: `presente: false`
+2.2: `presente: false`
+2.3: `presente: true`. Elements: PE-001, PE-002, PE-003.
+   - SCU: "PE-001", "PE-002", "PE-003".
+   - Requisiti: "RNF01", "RNF02", "RNF03".
+   - Parametri: `DET`: 5, `metodi_aggiuntivi`: 1.
+   - Fonte: "R §2", "Proposta".
+   - Evidenza: "utente tramite apposito pulsante di scansione del codice a barre".
+3.1: `presente: false`
+3.2: `presente: false`
+3.3: `presente: true`. Element: Batch.
+   - SCU: "Batch Rimozione Acquisti" (or similar). Let's use "Batch Rimozione Acquisti".
+   - Requisiti: "RNF04".
+   - Parametri: `FTR`: 1, `DET`: 7.
+   - Fonte: "R §3", "Proposta".
+   - Evidenza: "rimuovere una volta al mese tutti gli acquisti più vecchi di 2 anni".
+4.1: `presente: false`
+4.2: `presente: false`
+
+Wait, for 2.3, DETs.
+Fields: "Codice Prodotto", "Scadenza", "Nome", "Marca", "Lotto".
+Are these 5 DETs?
+Yes.
+Are there other DETs?
+"utente tramite apposito pulsante di scansione". The button is not a DET.
+So 5 DETs.
+Complexity: 5 DETs -> Media (5-15).
+But I don't calculate points, just parameters.
+`DET`: 5.
+`metodi_aggiuntivi`: 1.
+
+For 3.3, DETs.
+Fields: "codice fiscale dell'acquirente", "codice prodotto", "importo prodotto", "percentuale sconto", "importo pagato", "tipologia di pagamento", "data pagamento".
+Count: 7.
+FTR: 1 (Acquisti).
+
+Let's construct the JSON carefully.
+
+One detail on 2.3: "metodi_aggiuntivi". The base method is Screen (Manual). Additional is Barcode. So 1.
+One detail on 3.3: "FTR". The requirement says "dalla relativa base dati". Implies 1 FTR (Purchase).
+One detail on 1.4: Partitions are defined. But as discussed, standard architecture doesn't count. I'll stick with false.
+
+Check 2.1: "utente tramite apposito pulsante". Is this a UI property?
+It's a functional button to trigger the barcode.
+No NFR UI properties mentioned (colors, accessibility, etc.).
+So 2.1 false.
+
+Check 1.5: "Delivering Added Value". No config data mentioned.
+
+Check 3.2: "Database Technology". No indexes/views mentioned. Just deletion.
+
+Check 4.2: "Multiple Interfaces". No external interfaces mentioned other than the internal ones.
+
+Final check on JSON syntax.
+Keys must be strings.
+No comments.
+No markdown.
+Ensure 14 items in `sottocategorie`.
+
+Order:
+1.1, 1.2, 1.3, 1.4, 1.5, 2.1, 2.2, 2.3, 2.4, 3.1, 3.2, 3.3, 4.1, 4.2.
+
+Wait, 2.3: I need to create 3 elements (one per PE).
+3.3: I need to create 1 element (Batch).
+
+Source references:
+Proposal: "P7 FMStock - Lettura prodotti", "In un gestionale...", "Si è inoltre reso necessario...".
+Requirements: "RNF01", "RNF02", "RNF03", "RNF04".
+I should use "P" for Proposal, "R" for Requirements.
+E.g. "P §1", "R §2".
+I'll approximate section numbers based on the text provided.
+Proposal text is one block. Requirements text has sections.
+I'll use "P" and "R" with the specific requirement ID if available.
+
+For 2.3:
+Element 1: PE-001. Req: RNF01.
+Element 2: PE-002. Req: RNF02.
+Element 3: PE-003. Req: RNF03.
+Source: "R RNF01", "R RNF02", "R RNF03". Or "P + R".
+Proposal says "lettura del codice a barre... nelle fasi di inserimento, ricerca e rimozione".
+Requirements specify RNF01-03.
+I'll use "P + R" or just "R". "R RNF01" is precise.
+Evidenza: "utente tramite apposito pulsante di scansione del codice a barre".
+
+For 3.3:
+Element 1: Batch. Req: RNF04.
+Source: "R RNF04".
+Evidenza: "Rimozione degli acquisti più vecchi di 2 anni, una volta al mese".
+
+Parameters for 2.3:
+`DET`: 5.
+`metodi_aggiuntivi`: 1.
+
+Parameters for 3.3:
+`FTR`: 1.
+`DET`: 7.
+
+Let's verify DET count for 3.3.
+Fields:
+1. codice fiscale dell'acquirente
+2. codice prodotto
+3. importo prodotto
+4. percentuale sconto
+5. importo pagato
+6. tipologia di pagamento
+7. data pagamento
+Total 7.
+
+Let's verify DET count for 2.3.
+Fields:
+1. Codice Prodotto
+2. Scadenza
+3. Nome
+4. Marca
+5. Lotto
+Total 5.
+
+Ready to write JSON.
+Double check keys: `codice`, `presente`, `elementi`.
+Inside `elementi`: `scu`, `requisiti`, `parametri`, `stimati`, `fonte`, `evidenza`.
+Inside `parametri`: `DET`, `metodi_aggiuntivi` (for 2.3); `FTR`, `DET` (for 3.3).
+Make sure `presente` is boolean.
+Make sure `elementi` is array.
+Ensure no extra text.

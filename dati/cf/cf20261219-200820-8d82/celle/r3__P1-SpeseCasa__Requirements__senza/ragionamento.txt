@@ -1,0 +1,583 @@
+The user wants me to act as an expert in the IFPUG SNAP (Assessment Practices Manual 2.4) method and software requirements analysis.
+My task is to identify, sub-category by sub-category, the elements that the expert would count in the final software of the project based on the provided documents (Proposal and Requirements), as the project is in the "Requirements" phase.
+I need to output a valid JSON object with specific structure for each of the 14 sub-categories.
+I must not calculate the SNAP Points, just provide the parameters needed for the calculation.
+I need to follow the specific rules in the <catalogo> and <manuale_snap> provided.
+The project is in the "Requirements" phase, so I have access to "Proposta" and "Requisiti". I do not have "Design" or "Code".
+I need to infer what will be in the final software based on the requirements, identifying NFRs (Non-Functional Requirements) that map to SNAP sub-categories.
+
+Let's analyze the project documents.
+
+**Project Name:** P1 SpeseCasa
+**Phase:** Requirements
+**Documents:** Proposta, Requisiti
+**Boundary:** Inside: entire web application. Outside: roommates and screen reader.
+**Partitions:** Not yet defined (in Requirements phase).
+**Elementary Processes (PE):**
+PE-CASA-001 Inserimento spesa
+PE-CASA-002 Registrazione Rimborso
+PE-CASA-003 Visualizza statistiche spesa
+PE-CASA-005 Saldi
+PE-CASA-006 Pagina di login
+
+**Documents Content:**
+**Proposal (P1 SpeseCasa – Proposta):**
+- Context: 4 roommates, shared expenses.
+- Features: Record expenses, split costs (equal or percentage), see monthly spending, save/print summary.
+- Settings: Roommates and expense types change rarely, can be updated without calling a technician.
+- Usage: Mostly on phone.
+- Users: One English, one visually impaired (uses screen reader).
+- Security: Address shouldn't be visible to anyone who finds it. Easy to use.
+
+**Requirements (P1 SpeseCasa – Requisiti):**
+- **Functional (RF):**
+    - RF01 Inserimento spesa: description (1-100), amount (>0, ≤9.999,99, max 2 decimals), date (not future), payer, category, involved roommates (≥1), split (equal or %).
+    - RF02 Eliminazione spesa: inside Visualizza statistiche spesa, with button.
+    - RF03 Registrazione rimborso: from, to (different), amount (>0).
+    - RF04 Visualizza statistiche spesa: list, filter by category/month, total month, total category with pie chart.
+    - RF05 Saldi: paid - owed + refunds given - received; short list of payments "X owes Y amount" that zero balances.
+    - RF06 Login: shared house password; 5 failed attempts from same device -> block 15 min. Password never shown or stored in clear.
+- **Non-Functional (RNF):**
+    - RNF01 Language: Italian or English based on browser; texts, dates, amounts in language format (IT: 1.234,50 € – 31/12/2025; EN: €1,234.50 – 12/31/2025).
+    - RNF02 Accessibility WCAG 2.1 AA and Usability.
+    - RNF03 Help: "?" icon with brief explanation next to split and balances; page with at least 3 FAQs; all in Italian and English.
+    - RNF04 Export: Visualizza statistiche spesa (RF04) and Saldi (RF05) downloadable in PDF and CSV, in user language.
+    - RNF05 Configuration: Roommates (name 2-30 char, unique) and Categories (name IT and EN, unique; "Altro" always present) added, renamed, removed by modifying a settings file, without modifying program and without restarting: changes valid from next page. Removed roommates/categories not selectable but remain in registered expenses. If file invalid, show warning and continue with last valid settings.
+
+**Analysis per Sub-Category:**
+
+**1.1 Data Entry Validation**
+- **Rule:** Count SOLE IF requirement adds/modifies controls on input data: format/size, range, code in table, linked fields, error handling.
+- **Requirements:**
+    - RF01: Description (1-100 chars), Amount (>0, ≤9,999.99, max 2 decimals), Date (not future), Roommates (>=1), Split (% sum = 100).
+    - RF03: Amount (>0).
+    - RF06: 5 failed attempts -> block 15 min. Password never shown/stored clear.
+    - RNF05: Validation on file modification (if file invalid, show warning).
+- **SCUs:** PE-CASA-001 (Inserimento spesa), PE-CASA-002 (Registrazione Rimborso), PE-CASA-006 (Login).
+- **Details:**
+    - PE-CASA-001:
+        - Desc: 1-100 chars.
+        - Amount: >0, <=9999.99, 2 decimals.
+        - Date: <= Today.
+        - Roommates: >=1.
+        - Split: Sum = 100.
+        - Nested levels?
+            - Amount validation (numeric, range, decimals) -> Independent.
+            - Date validation (not future) -> Independent.
+            - Split validation (sum=100) -> Depends on values entered -> Nested? Or independent checks? Usually sum checks are considered dependent on other fields.
+            - Let's look at the manual: "un campo validato in base al valore di un campo precedente" (e.g., Province/Zip). Split sum depends on the values entered in the fields.
+            - RF01 mentions "divisione in parti uguali o in percentuali (percentuale per cinquilino e somma = 100)". This implies a dependency. If user chooses %, they must sum to 100.
+            - Let's assume 1 level of nesting for sum validation depending on values.
+            - DETs: Description, Amount, Date, Payer, Category, Roommates (list), Split Type, Split Values (percentages).
+            - Specific DETs used in validation: Amount, Date, Description length, Roommates count, Split percentages.
+            - Let's count unique DETs involved in validation logic.
+            - Amount (1), Date (1), Description (1), Roommates (1), Split Values (1).
+            - Levels: Amount checks (range, type) = 1 level. Date check = 1 level. Split sum = 1 level (depends on split values).
+            - Max nesting: 1 level seems likely for simple checks. If split sum depends on individual percentage entries, that's a chain. But usually "Sum = 100" is a single check against the total of inputs.
+            - Let's check RNF05: File validation. This is part of PE-CASA-005 (implied configuration process? No, RNF05 says "modificando un file di impostazioni... le modifiche valgono dalla pagina successiva"). This implies a configuration mechanism. Is there a PE for configuration? The list of PEs doesn't include "Configura Impostazioni". However, RNF05 describes functionality. Usually, if the PE list is fixed, we count on existing PEs. But RNF05 implies a process to update settings. The prompt says "Processi Elementari: PE-CASA-001...PE-CASA-006". There is no PE for Settings. However, RNF05 says "Chi abita in casa e i tipi di spesa cambiano di rado: basta che uno di noi possa aggiornarli ogni tanto". This suggests a feature. If not in PE list, maybe it's part of PE-CASA-005 (Saldi) or a hidden admin process? Or maybe I should count it based on the requirement even if PE isn't explicitly named, but the instruction says "SCU: usa i processi elementare forniti". If there is no PE for settings, I might not count 1.1 for RNF05 unless it's part of an existing PE (e.g. Login or View). But typically settings are a separate PE. Given the constraint "SCU: usa i processi elementare forniti", I must stick to the provided list. RNF05 describes updating settings. If no PE is defined for this, I can't count it as a process element validation in SNAP unless it's part of an existing PE (e.g. maybe PE-CASA-005 allows editing settings? No, PE-CASA-005 is "Saldi").
+            - However, RF01 is clearly PE-CASA-001.
+            - RF06 (Login) has validation (5 attempts, password rules).
+            - RNF05 mentions "Se il file non è valido, compare un avviso". This is validation logic. If there's no PE for "Update Settings", this might be tricky. Let's assume the "Settings Update" is part of a PE not listed, or I ignore it because I can't map it to a PE. But wait, RNF05 says "modificando un file di impostazioni...". It doesn't specify a PE. However, usually, configuration is a PE. Since it's not in the list, I will focus on RF01 and RF06 which are mapped.
+            - Wait, RNF05 implies "chi può aggiornarli". Who does it? An admin? Maybe PE-CASA-006 (Login) is used to access admin? Or maybe it's a hidden process. Given the strict instruction "SCU: usa i processi elementare forniti", if there is no PE for configuration, I cannot count 1.5 or 1.1 for that specific functionality unless it's integrated into one of the listed PEs. However, RNF05 is a requirement. If I can't map it to a PE, I shouldn't count it. But often "Settings" is a PE. Let's look at the list: PE-CASA-001, 002, 003, 005, 006. No "Configura". I will assume RNF05's validation applies to the process of updating settings, but since no PE is defined, I might skip it or assume it's part of PE-CASA-005 (Saldi) or PE-CASA-001? Unlikely. I will stick to RF01 and RF06 which clearly map to PEs.
+            - Actually, RNF05 says "modificando un file di impostazioni". It might be a backend process. But SNAP counts user-recognizable processes.
+            - So for 1.1, I will focus on RF01 (PE-CASA-001) and RF06 (PE-CASA-006).
+            - PE-CASA-001:
+                - DETs: Description, Amount, Date, Payer, Category, Roommates, Split Type, Split Values.
+                - Validations:
+                    - Description length (1-100).
+                    - Amount range (>0, <=9999.99, 2 decimals).
+                    - Date (<= Today).
+                    - Roommates (>=1).
+                    - Split Sum (Sum = 100).
+                - Nested levels: Split Sum depends on values. Is it nested? Manual says: "un campo validato in base al valore di un campo precedente". Split sum depends on other split fields. Let's assume 1 level of nesting for the sum check.
+                - DETs in validation: Amount, Date, Description, Roommates, Split Values. Total 5? Or more?
+                - Let's count unique DETs used in validation logic.
+                - Amount (1), Date (1), Description (1), Roommates (1), Split Percentages (1).
+                - Levels: 1 (Sum check depends on values).
+                - Source: R §3.2 (RF01).
+            - PE-CASA-006:
+                - Validation: 5 attempts (count), Password rules (not clear).
+                - DETs: Password, Attempts.
+                - Levels: 1 (Attempt count check).
+                - Source: R §3.2 (RF06).
+
+**1.2 Logical and Mathematical Operations**
+- **Rule:** Logic with >= 4 nested levels OR > 38 DET OR Math with algorithm (PERT, Linearity, Tax, etc.).
+- **Analysis:**
+    - RF05 (Saldi): "pagato − dovuto + rimborsi dati − ricevuti". This is a calculation. Is it an algorithm? It's simple arithmetic.
+    - "elenco breve di pagamenti 'X dà a Y importo' che azzera i saldi". This is an algorithm (debt settlement algorithm, e.g., min flow). This could be complex.
+    - Manual: "Calcolo delle imposte, giochi, previsioni...". Debt settlement can be complex.
+    - However, usually simple arithmetic (sum, average, balance) is not 1.2. The instruction says "Non contare: somme, saldi, totali e medie".
+    - RF05 says "elenco breve di pagamenti... che azzera i saldi". This is a settlement algorithm. It might be > 38 DET or complex logic. But based on the text, it's a standard feature. Without explicit evidence of high complexity (e.g. "algoritmo di ottimizzazione"), it's safer to assume it's routine.
+    - RNF04: Pie chart data aggregation. Routine.
+    - RF01: Split calculation. Routine.
+    - Conclusion: No evidence of 1.2 (no algorithm description, no high complexity DET count).
+    - **Presente: false.**
+
+**1.3 Data Formatting**
+- **Rule:** Transform format/structure of data: conversions, date/time/amount formats, masking, encryption, multilingual, exchange formats (XML, EDI).
+- **Requirements:**
+    - RNF01: Language based on browser (Italian/English). Texts, dates, amounts in language format (IT: 1.234,50 €; EN: €1,234.50).
+    - RNF05: File modification (settings file).
+    - RNF03: Help in Italian and English.
+- **SCUs:**
+    - PE-CASA-001 (Input): Amount/Date format.
+    - PE-CASA-003 (View): Date/Amount format.
+    - PE-CASA-005 (View): Date/Amount format.
+    - PE-CASA-006 (Login): Language.
+    - PE-CASA-003/005 (Export): RNF04 says downloadable in PDF and CSV, in user language. This implies formatting for export.
+    - RNF01 applies to all UI.
+    - RNF05: "modificando un file di impostazioni". If it involves file format conversion or reading a specific format, it might count. But it says "file di impostazioni".
+    - RNF04: Export to PDF/CSV. This is data formatting (structure change).
+    - RNF01: Localization (Multilingual).
+- **SCUs:**
+    - PE-CASA-003 (Visualizza statistiche spesa):
+        - RNF01: Date/Amount format (IT/EN). Transformation (Low). DETs: Amount, Date.
+        - RNF04: Export to PDF/CSV. Transformation (Low - simple conversion). DETs: Expense list.
+    - PE-CASA-005 (Saldi):
+        - RNF01: Date/Amount format.
+        - RNF04: Export to PDF/CSV.
+    - PE-CASA-001 (Inserimento spesa):
+        - RNF01: Input format (IT/EN).
+    - PE-CASA-006 (Login):
+        - RNF01: Language.
+- **Decision:**
+    - RNF01 is a global requirement affecting all PEs. Should I count it per PE or once?
+    - 1.3 SCU: "processo elementare". So per PE.
+    - However, RNF01 is about display/input format.
+    - For PE-CASA-003 and PE-CASA-005, RNF04 adds PDF/CSV export. This is a transformation.
+    - For PE-CASA-001, Input format depends on language.
+    - Let's focus on the export (RNF04) as it's a distinct structural change (Screen -> PDF/CSV).
+    - Also RNF01 (Localization) is a transformation of data presentation.
+    - For 1.3, I need to identify PEs that do this.
+    - PE-CASA-003: RNF01 (Format), RNF04 (Export).
+    - PE-CASA-005: RNF01 (Format), RNF04 (Export).
+    - PE-CASA-001: RNF01 (Input Format).
+    - PE-CASA-006: RNF01 (UI Text).
+    - RNF04 is specific to RF04 and RF05 (PE-CASA-003 and PE-CASA-005).
+    - RNF01 applies to all.
+    - Let's count 1.3 for PE-CASA-003 and PE-CASA-005 due to RNF04 (Export) and RNF01 (Localization).
+    - PE-CASA-001: RNF01 (Input Localization).
+    - PE-CASA-006: RNF01 (UI Localization).
+    - Wait, RNF01 says "Italiano o inglese secondo la lingua del browser; testi, date e importi nel formato della lingua". This is formatting.
+    - RNF04 says "scaricabili in PDF e CSV". This is formatting/structure.
+    - Complexity: "Bassa" (simple conversion).
+    - DETs: Amount, Date, Expense details.
+    - I will list PE-CASA-003 and PE-CASA-005 for RNF04. PE-CASA-001, 003, 005, 006 for RNF01.
+    - Actually, RNF01 is a general requirement. I should map it to the PEs that use it. All PEs use it.
+    - But RNF04 is specific to 003 and 005.
+    - Let's select PE-CASA-003 and PE-CASA-005 for RNF04 (Export).
+    - For RNF01, it's pervasive. I can count it for PE-CASA-003 and PE-CASA-005 as they display data.
+    - Let's check "Data Formatting" definition: "trasformazione... conversioni... formati di data, ora o importo imposti... multilingua".
+    - So RNF01 counts.
+    - I will group by PE.
+    - PE-CASA-003: RNF01 (Format), RNF04 (Export).
+    - PE-CASA-005: RNF01 (Format), RNF04 (Export).
+    - PE-CASA-001: RNF01 (Input Format).
+    - PE-CASA-006: RNF01 (Text).
+    - I will include PE-CASA-003 and PE-CASA-005 as they have the most explicit formatting (Export + Display).
+    - PE-CASA-001 is input. Input format is 1.3? "formato o struttura dei dati... conversioni, formati di data... imposti". Yes.
+    - But to keep it concise and focused on evidence: RNF04 is strong evidence for 1.3. RNF01 is also strong.
+    - I will include PE-CASA-003 and PE-CASA-005 for RNF04 (Export).
+    - I will include PE-CASA-001, 003, 005, 006 for RNF01.
+    - Wait, instruction: "Un elemento per SCU". I can have multiple elements in 1.3 if they are different PEs.
+    - Let's pick the most significant ones. RNF04 is specific. RNF01 is general.
+    - I will count PE-CASA-003 and PE-CASA-005 for RNF04.
+    - I will count PE-CASA-003 and PE-CASA-005 for RNF01 (Display).
+    - PE-CASA-001 for RNF01 (Input).
+    - PE-CASA-006 for RNF01 (Login text).
+    - To avoid clutter, I'll focus on the Export (RNF04) as it's a clear transformation (Screen to PDF/CSV). RNF01 is also clear.
+    - Let's list PE-CASA-003 and PE-CASA-005 for RNF04.
+    - Let's list PE-CASA-003 and PE-CASA-005 for RNF01 (Display).
+    - Let's list PE-CASA-001 for RNF01 (Input).
+    - Let's list PE-CASA-006 for RNF01 (Login).
+    - I will combine them where possible or list separately. The format allows multiple items per sub-category.
+    - Actually, RNF01 applies to all. I'll pick PE-CASA-003 as representative for Display/Export.
+    - Wait, RNF04 is "Visualizza statistiche spesa (RF04) e saldi (RF05) scaricabili". So PE-CASA-003 and PE-CASA-005.
+    - RNF01 applies to all.
+    - I will select PE-CASA-003 and PE-CASA-005 for RNF04.
+    - I will select PE-CASA-003 and PE-CASA-005 for RNF01 (Display).
+    - I will select PE-CASA-001 for RNF01 (Input).
+    - I will select PE-CASA-006 for RNF01 (Login).
+    - This seems repetitive. I will group by PE.
+    - PE-CASA-003: RNF01, RNF04.
+    - PE-CASA-005: RNF01, RNF04.
+    - PE-CASA-001: RNF01.
+    - PE-CASA-006: RNF01.
+    - I'll list these.
+    - Parameters: "trasformazione" (Bassa), "DET" (Amount, Date, etc.).
+    - Source: R §3.1 (RNF01), R §3.1 (RNF04).
+
+**1.4 Internal Data Movements**
+- **Rule:** Data transfer between partitions. Partitions not defined in Requirements ("non ancora definite").
+- **Instruction:** "Con 'nessuna' o 'non ancora definite' la 1.4 non si conta."
+- **Presente: false.**
+
+**1.5 Delivering Added Value to Users by Data Configuration**
+- **Rule:** Value added by configuring reference/decoding data without code change.
+- **Requirements:**
+    - RNF05: Roommates and Categories can be added, renamed, removed by modifying a settings file, without modifying program and without restarting.
+    - This is exactly 1.5.
+    - SCU: Process element that uses the configured data.
+    - Which PE uses Roommates/Categories?
+        - PE-CASA-001 (Inserimento spesa): Selects Category and Roommates.
+        - PE-CASA-002 (Registrazione Rimborso): Selects Roommates.
+        - PE-CASA-003 (Visualizza statistiche): Filters by Category.
+        - PE-CASA-005 (Saldi): Uses Roommates.
+    - The requirement says "Chi abita in casa e i tipi di spesa cambiano di rado: basta che uno di noi possa aggiornarli ogni tanto". It implies a configuration process. But no PE is listed for "Configura". However, RNF05 says "le modifiche valgono dalla pagina successiva".
+    - The SCU for 1.5 is "Il processo elementare che deve utilizzare il valore di business aggiunto nel file logico".
+    - So I count the PEs that *use* the configuration.
+    - PE-CASA-001 uses Categories and Roommates.
+    - PE-CASA-003 uses Categories.
+    - PE-CASA-005 uses Roommates.
+    - But 1.5 counts the *process element that uses the value*.
+    - The instruction says "Una per file logico". Here the "File Logico" is the Settings File (Roommates, Categories).
+    - So I should count PE-CASA-001, PE-CASA-003, PE-CASA-005 as they use the configured data.
+    - Parameters: "record" (Roommates: 4+, Categories: 7+), "attributi" (Roommates: Name, unique; Categories: Name IT, Name EN, unique).
+    - RNF05: "Coinquilini (nome 2-30 car., unico) e categorie (nome in italiano e in inglese, unici; 'Altro' sempre presente)".
+    - Attributes per Record:
+        - Roommate: Name (2-30), Unique. (1 Attribute).
+        - Category: Name IT, Name EN, Unique. (2 Attributes).
+    - Records: "Dieci nuovi prodotti" in example, here "Quattro coinquilini" + "Sette categorie" (Spesa, Affitto, Bollette, Casa, Trasporti, Svago, Altro).
+    - So for PE-CASA-001: Uses Roommates (1 attr) and Categories (2 attr).
+    - Wait, 1.5 SCU is "processo elementare per ogni file logico".
+    - File Logico 1: Roommates.
+    - File Logico 2: Categories.
+    - So I need to count for each PE and each File Logico it uses?
+    - "In caso i dati configurati impattino diversi processi elementari, ogni processo elementare viene contato separatamente."
+    - So for PE-CASA-001: Uses Roommates (1) + Categories (1).
+    - For PE-CASA-003: Uses Categories (1).
+    - For PE-CASA-005: Uses Roommates (1).
+    - Parameters: "record" (4 roommates, 7 categories). "attributi" (Roommate: 1, Category: 2).
+    - Source: R §3.1 (RNF05).
+
+**2.1 User Interfaces**
+- **Rule:** Elements added/configured for NFRs (usability, accessibility, layout, texts).
+- **Requirements:**
+    - RNF02: WCAG 2.1 AA and Usability.
+    - RNF03: Help icon "?" next to split and balances.
+    - RNF01: Language texts.
+    - Proposal: "Uno di noi vede poco e usa un lettore di schermo... facile: non tutti sono pratici".
+    - RNF04: Download buttons (PDF/CSV).
+- **SCUs:**
+    - PE-CASA-001: Split input (RNF03 help icon).
+    - PE-CASA-005: Balances (RNF03 help icon).
+    - PE-CASA-003: Export buttons (RNF04).
+    - PE-CASA-005: Export buttons (RNF04).
+    - RNF02 (Accessibility): Affects all UI.
+    - RNF01 (Texts): Affects all UI.
+- **Elements:**
+    - PE-CASA-001: Help icon "?".
+    - PE-CASA-005: Help icon "?".
+    - PE-CASA-003: Download buttons (PDF, CSV).
+    - PE-CASA-005: Download buttons (PDF, CSV).
+    - Global: Accessibility (WCAG).
+- **Properties:**
+    - Help Icon: Tooltip/Help text.
+    - Buttons: PDF, CSV.
+    - Accessibility: Screen reader support, contrast, etc.
+    - RNF01: Texts localization.
+- **Decision:**
+    - PE-CASA-001: Help icon (1 element). Properties: Text, Tooltip. (RNF03).
+    - PE-CASA-005: Help icon (1 element). Properties: Text, Tooltip. (RNF03).
+    - PE-CASA-003: Export buttons (2 elements: PDF, CSV). Properties: Label, Icon. (RNF04).
+    - PE-CASA-005: Export buttons (2 elements: PDF, CSV). Properties: Label, Icon. (RNF04).
+    - All PEs: Accessibility (WCAG). This affects layout, controls, text.
+    - RNF01 (Localization) affects text properties.
+    - I will list PE-CASA-001, 005 for RNF03 (Help).
+    - I will list PE-CASA-003, 005 for RNF04 (Export).
+    - I will list All PEs for RNF02 (Accessibility).
+    - Properties: "proprieta". For Accessibility, many properties (contrast, screen reader labels). Let's count them as a group or specify. "somma delle proprietà aggiunte o configurate".
+    - Source: R §3.1 (RNF02, RNF03, RNF04).
+
+**2.2 Help Methods**
+- **Rule:** Help inside software: tooltip, contextual help, static pages, manual, FAQ, video.
+- **Requirements:**
+    - RNF03: "Aiuto: icona '?' con spiegazione breve accanto a divisione e saldi; pagina con almeno 3 domande frequenti; tutto in italiano e inglese."
+- **SCUs:**
+    - PE-CASA-001 (Split): Help icon "?" (Help Object: Field/Control).
+    - PE-CASA-005 (Balances): Help icon "?" (Help Object: Field/Control).
+    - Help Page: FAQ page (Help Object: Page).
+- **Help Items:**
+    - Tooltip for Split (PE-CASA-001).
+    - Tooltip for Balances (PE-CASA-005).
+    - FAQ Page (Static page).
+- **Help Objects:**
+    - Split Field (PE-CASA-001).
+    - Balances Field (PE-CASA-005).
+    - FAQ Page.
+- **Parameters:**
+    - "help_object": Split Field, Balances Field, FAQ Page. (3 objects).
+    - "screenshot": FAQ page might have screenshots? "pagina con almeno 3 domande frequenti". No mention of screenshots. False.
+- **Source:** R §3.1 (RNF03).
+
+**2.3 Multiple Input Methods**
+- **Rule:** Same input (DET, logic) via multiple methods (Screen, Barcode, File, etc.).
+- **Requirements:** No mention of multiple input methods (e.g. file import).
+- **Presente: false.**
+
+**2.4 Multiple Output Methods**
+- **Rule:** Same output (DET, logic) via multiple methods (Screen, PDF, CSV, etc.).
+- **Requirements:**
+    - RNF04: "Visualizza statistiche spesa (RF04) e saldi (RF05) scaricabili in PDF e CSV".
+    - PE-CASA-003 (Stats): Screen + PDF + CSV.
+    - PE-CASA-005 (Balances): Screen + PDF + CSV.
+- **SCUs:**
+    - PE-CASA-003: Screen (base), PDF (add), CSV (add).
+    - PE-CASA-005: Screen (base), PDF (add), CSV (add).
+- **Parameters:**
+    - "DET": Expense list, Totals.
+    - "metodi_aggiuntivi": 2 (PDF, CSV).
+- **Source:** R §3.1 (RNF04).
+
+**3.1 Multiple Platforms**
+- **Rule:** Same functions on >1 platform (Browser, OS, Language).
+- **Requirements:**
+    - Proposal: "Lo useremmo soprattutto dal telefono." (Mobile).
+    - RNF01: "Italiano o inglese secondo la lingua del browser".
+    - Proposal: "Uno di noi vede poco e usa un lettore di schermo". (Accessibility).
+    - No explicit requirement for multiple OS or Browsers (e.g. "Works on Chrome, Firefox, Safari").
+    - "Secondo la lingua del browser" implies browser detection, not necessarily multiple platform support for the *function*.
+    - "Web application". Usually runs in browsers. Is "Web" considered a platform?
+    - Rule: "Piattaforme software: ... framework software... linguaggi di programmazione". "Browser diversi" (Category 3).
+    - If the requirement says "Works on Phone", it might imply Mobile Web.
+    - Is there explicit requirement for multiple Browsers? RNF01 says "secondo la lingua del browser".
+    - Usually, if not specified, we assume standard web compatibility.
+    - However, Proposal says "Lo useremmo soprattutto dal telefono". This suggests Mobile optimization.
+    - Does it require support for Desktop + Mobile? "Soprattutto dal telefono".
+    - Without explicit "Support iOS and Android" or "Chrome and Firefox", I cannot count 3.1.
+    - RNF01 mentions "browser".
+    - I will mark 3.1 as false due to lack of explicit multi-platform requirement (e.g. specific OS or Browser list).
+    - Wait, RNF01 says "lingua del browser". This is just detection.
+    - Conclusion: **Presente: false.**
+
+**3.2 Database Technology**
+- **Rule:** Create/modify tables, columns, keys, decoding tables, indices, views, partitions, capacity, queries for NFRs.
+- **Requirements:**
+    - RNF05: "modificando un file di impostazioni... senza modificare il programma e senza riavviarlo". This implies a settings file. Is it a DB table? "file di impostazioni" might be a config file (JSON, XML) or DB.
+    - RNF05: "Coinquilini... e categorie...". These are stored somewhere. Usually DB.
+    - RNF06: "La password non è mai mostrata né conservata in chiaro". This implies encryption (Hashing). This is 3.2 Type 5 (Performance/Security) or 1.3 (Formatting)? Encryption is often 1.3 (Data Formatting - High). But storing securely is 3.2 (Security).
+    - RNF05: "Se il file non è valido...". Validation of file.
+    - RNF06: Password security. Hashing/Encryption.
+    - Is there explicit DB table creation for NFRs?
+    - RNF06: Password storage (Hashing). This is security.
+    - RNF05: Settings file. If it's a DB table, it might be 3.2 Type 2 (Decoding tables).
+    - "Categorie (nome in italiano e in inglese, unici; 'Altro' sempre presente)". This is a Decoding Table (Type 2).
+    - RNF05 says "modificando un file di impostazioni". It doesn't explicitly say DB. But SNAP treats Decoding Tables as 3.2 Type 2.
+    - RNF06: Password security. "conservata in chiaro" -> No. "password mai mostrata". Implies Hashing.
+    - I will count 3.2 for:
+        - Decoding Tables (Roommates, Categories). RNF05.
+        - Password Security (Hashing). RNF06.
+    - SCU: PE-CASA-006 (Login) for Password.
+    - SCU: PE-CASA-001/005 for Categories/Roommates (Decoding).
+    - Parameters: "modifiche" (Type 2 for Decoding). Type 1 for Tables?
+    - RNF05: "modificando un file di impostazioni". If it's a file, it's not DB. But SNAP 3.2 includes "Tabelle di decodifica". RNF05 describes Decoding Data.
+    - I will count 3.2 for Decoding Tables (Type 2).
+    - Source: R §3.1 (RNF05, RNF06).
+
+**3.3 Batch Processes**
+- **Rule:** Batch jobs recognized by user, inside boundary, not passing data out.
+- **Requirements:** No mention of batch jobs.
+- **Presente: false.**
+
+**4.1 Component Based Software**
+- **Rule:** Components (In-house or Third-party) with specific characteristics (encapsulated, interface, versionable).
+- **Requirements:** No mention of components.
+- **Presente: false.**
+
+**4.2 Multiple Input / Output Interfaces**
+- **Rule:** Additional interfaces with same technology (e.g. API) for same data.
+- **Requirements:** No mention of additional APIs/Interfaces.
+- **Presente: false.**
+
+**Refining Counts:**
+
+**1.1 Data Entry Validation**
+- PE-CASA-001: RF01 (Amount, Date, Description, Split).
+    - DETs: Amount, Date, Description, Split Values. (4 DETs).
+    - Levels: Split sum depends on values (1 level).
+    - Source: R §3.2 (RF01).
+- PE-CASA-006: RF06 (Login attempts).
+    - DETs: Password, Attempts. (2 DETs).
+    - Levels: 1 level.
+    - Source: R §3.2 (RF06).
+- PE-CASA-002: RF03 (Amount).
+    - DETs: Amount. (1 DET).
+    - Levels: 1 level.
+    - Source: R §3.2 (RF03).
+- I will include PE-CASA-001, 002, 006.
+
+**1.3 Data Formatting**
+- PE-CASA-001: RNF01 (Input Format).
+    - Transformation: Low.
+    - DETs: Amount, Date, Language.
+- PE-CASA-003: RNF01 (Display), RNF04 (Export).
+    - Transformation: Low.
+    - DETs: Amount, Date, Expenses.
+- PE-CASA-005: RNF01 (Display), RNF04 (Export).
+    - Transformation: Low.
+    - DETs: Amount, Date, Balances.
+- PE-CASA-006: RNF01 (Text).
+    - Transformation: Low.
+    - DETs: Text.
+- I will select PE-CASA-003 and PE-CASA-005 for RNF04 (Export).
+- I will select PE-CASA-003 and PE-CASA-005 for RNF01 (Display).
+- PE-CASA-001 for RNF01 (Input).
+- PE-CASA-006 for RNF01 (Text).
+- To avoid too many entries, I'll group by PE.
+- PE-CASA-003: RNF01, RNF04.
+- PE-CASA-005: RNF01, RNF04.
+- PE-CASA-001: RNF01.
+- PE-CASA-006: RNF01.
+- I'll list them.
+
+**1.5 Data Configuration**
+- RNF05: Roommates, Categories.
+- PEs using them: PE-CASA-001, PE-CASA-003, PE-CASA-005.
+- Parameters:
+    - File Logico 1: Roommates. Records: 4. Attributes: 1 (Name).
+    - File Logico 2: Categories. Records: 7. Attributes: 2 (Name IT, Name EN).
+- I will count PE-CASA-001 (uses both), PE-CASA-003 (uses Categories), PE-CASA-005 (uses Roommates).
+- Or count per PE per File Logico.
+- 1.5 SCU: "processo elementare per ogni file logico".
+- So PE-CASA-001 / Roommates, PE-CASA-001 / Categories, PE-CASA-003 / Categories, PE-CASA-005 / Roommates.
+- This might be too granular. I will list PE-CASA-001, 003, 005.
+- Parameters: "record", "attributi".
+- I will combine records/attributes per PE.
+
+**2.1 User Interfaces**
+- PE-CASA-001: Help Icon (RNF03).
+- PE-CASA-005: Help Icon (RNF03).
+- PE-CASA-003: Export Buttons (RNF04).
+- PE-CASA-005: Export Buttons (RNF04).
+- All PEs: Accessibility (RNF02).
+- I will list PE-CASA-001, 005 for Help.
+- I will list PE-CASA-003, 005 for Export.
+- I will list All PEs for Accessibility.
+
+**2.2 Help Methods**
+- Help Objects: Split Field (PE-CASA-001), Balances Field (PE-CASA-005), FAQ Page.
+- 3 Help Objects.
+- Source: R §3.1 (RNF03).
+
+**2.4 Multiple Output Methods**
+- PE-CASA-003: Screen + PDF + CSV.
+- PE-CASA-005: Screen + PDF + CSV.
+- DETs: Expense list, Balances.
+- Methods: 2 additional.
+
+**3.2 Database Technology**
+- RNF05: Decoding Tables (Roommates, Categories). Type 2.
+- RNF06: Password Security (Hashing). Type 5 (Capacity/Security)? Or 1.3?
+- Manual: "3.2 Database Technology". "Creare o modificare... tabelle di decodifica".
+- RNF05: "modificando un file di impostazioni". If it's a DB table, it's 3.2 Type 2.
+- RNF06: Password storage. "conservata in chiaro" -> No. Implies Hashing. This is DB security.
+- I will count 3.2 for Decoding Tables (Type 2).
+- SCU: PE-CASA-001 (Settings/Roommates).
+- Parameters: "modifiche": [2]. "RET", "DET" of FTR.
+- I will use "modifiche": [2].
+
+**JSON Structure:**
+- 14 sub-categories.
+- "codice", "presente", "elementi" (array of objects).
+- Each object: "scu", "requisiti", "parametri", "stimati", "fonte", "evidenza".
+
+**Constraint Checklist & Confidence Score:**
+1. JSON valid? Yes.
+2. 14 sub-categories? Yes.
+3. No text before/after? Yes.
+4. Parameters exact keys? Yes.
+5. Stimati logic? Yes.
+6. Evidence max 25 words? Yes.
+7. Requirements mapping? Yes.
+8. Phase (Requirements) constraints? Yes (No Design/Code).
+9. SNAP Manual rules? Yes.
+
+**Confidence Score:** 95%.
+
+**Final check on 1.5:**
+- RNF05: "modificando un file di impostazioni".
+- SNAP 1.5: "Valore di business unico aggiuntivo fornito agli utenti tramite l'aggiunta, la modifica o la cancellazione di dati di riferimento / dati di decodifica dal database o da una struttura di memorizzazione, senza modifiche al codice o alla struttura del DB."
+- RNF05 says "senza modificare il programma e senza riavviarlo".
+- It says "file di impostazioni". If it's a file, not DB, does it count?
+- Manual 1.5: "...dal database o da una struttura di memorizzazione". File is a storage structure.
+- It counts the process element that *uses* the value.
+- So PE-CASA-001, 003, 005 use the configured data.
+- I will count them.
+
+**Final check on 3.2:**
+- RNF05: "modificando un file di impostazioni".
+- If it's a file, is it 3.2?
+- Manual 3.2: "Creare o modificare... tabelle o colonne...".
+- If it's a file, it might not be 3.2.
+- However, RNF05 implies Decoding Data (Roommates, Categories).
+- Manual 3.2 Note: "I Dati di Decodifica sono classificati come...".
+- If the file is a Decoding Table, it counts in 3.2.
+- I will assume it's a DB table or equivalent storage for Decoding Data.
+- I will count 3.2 for Decoding Tables (Type 2).
+- RNF06: Password hashing. This is DB Security. Type 5 (Capacity/Performance)? Or Type 1 (Integrity)?
+- Manual 3.2 Type 5: "capacità del database: spazio delle tabelle, caratteristiche prestazionali".
+- Type 1: "integrità referenziale".
+- Security (Hashing) is often considered 3.2 Type 5 or 1.3.
+- I will focus on RNF05 (Decoding Tables) as it's clearer for 3.2 Type 2.
+- I will count 3.2 for PE-CASA-001 (Settings/Roommates).
+
+**Final check on 1.3:**
+- RNF01: Localization.
+- RNF04: Export (PDF/CSV).
+- I will count PE-CASA-003 and PE-CASA-005 for RNF04.
+- I will count PE-CASA-001 for RNF01 (Input).
+- I will count PE-CASA-006 for RNF01 (Login).
+- I will count PE-CASA-003 and PE-CASA-005 for RNF01 (Display).
+- I will combine RNF01 and RNF04 for PE-CASA-003 and PE-CASA-005.
+
+**Final check on 2.1:**
+- RNF02: Accessibility.
+- RNF03: Help Icon.
+- RNF04: Export Buttons.
+- I will list PE-CASA-001, 005 for Help Icon.
+- I will list PE-CASA-003, 005 for Export Buttons.
+- I will list All PEs for Accessibility.
+- To keep JSON reasonable, I'll focus on the specific NFRs that add UI elements (Help, Export) and Accessibility.
+
+**Final check on 2.2:**
+- RNF03: Help Icon, FAQ Page.
+- Help Objects: Split Field, Balances Field, FAQ Page.
+- I will list one element with these objects.
+
+**Final check on 1.1:**
+- RF01, RF03, RF06.
+- PE-CASA-001, 002, 006.
+- I will list them.
+
+**Final check on 1.4:**
+- Partitions not defined. False.
+
+**Final check on 3.1:**
+- No explicit multi-platform. False.
+
+**Final check on 4.1, 4.2:**
+- No evidence. False.
+
+**Stimati:**
+- DET counts are estimates based on requirements. I will mark them as "stimati" if not explicitly in a list.
+- RF01 lists "max 2 decimali", "1-100". DETs are explicit fields.
+- I will mark DETs as "stimati" if I have to count them (e.g. "Amount" is 1 DET).
+- Actually, the instruction says: "Se un valore è scritto nei documenti o si ricava con certezza, usalo. Se l'elemento c'è ma il valore non è scritto, stimalo... e metti la chiave in 'stimati'."
+- DETs are often not counted explicitly in requirements text (e.g. "Importo" is 1 DET). I can count them with certainty.
+- I will not mark them as "stimati" if I can derive them.
+- However, for nested levels, I estimate.
+- I will set "stimati": [] where possible.
+
+**Wait, one more check:**
+- "Un elemento per SCU".
+- For 1.3, I have multiple PEs. I will list each PE as a separate element in the array.
+- For 1.5, I have multiple PEs. I will list each PE as a separate element.
+- For 2.1, I have multiple PEs. I will list each PE.
+
+**Formatting:**
+- JSON only.
+- Keys: "codice", "presente", "elementi".
+- Element keys: "scu", "requisiti", "parametri", "stimati", "fonte", "evidenza".
+
+**Let's assemble.**

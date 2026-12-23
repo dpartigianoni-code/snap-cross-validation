@@ -1,0 +1,529 @@
+The user wants me to act as an IFPUG SNAP expert and analyze the provided project documents (Proposal and Requirements) to identify elements that would be counted in the final software for each of the 14 SNAP sub-categories.
+I need to follow the specific rules in the `<catalogo>` and `<manuale_snap>`.
+The project is in the **Requirements** phase.
+I must output a JSON object with a specific structure, listing all 14 sub-categories in order.
+For each sub-category, I need to determine if it's present (`presente`: true/false) and if so, list the elements (SCUs) with their parameters (`livelli_annidamento`, `DET`, etc.), `requisiti`, `fonte`, `evidenza`.
+I must not calculate the SNAP Points, just identify the elements and parameters.
+
+**Project Analysis:**
+- **Phase:** Requirements.
+- **Documents:** Proposal (P2), Requirements (P2).
+- **Boundary:** Inside: Web application. Outside: Login/Registration (handled by site), Roles (Client/Manager).
+- **Partitions:** Not yet defined in Requirements.
+- **Elementary Processes (PE):**
+    - PE-001 Consultare il calendario
+    - PE-002 Prenotare un turno
+    - PE-003 Consultare le mie prenotazioni
+    - PE-004 Annullare prenotazione - cliente
+    - PE-005 Consultazione elenco gestore
+    - PE-006 Annullare prenotazione - gestore
+
+**Sub-category Analysis based on Documents:**
+
+1.  **1.1 Data Entry Validation**
+    - Rules: Count if requirement adds/modifies controls on input data (format, size, range, code in table, linked fields, error handling).
+    - Look for RFs with validation rules.
+    - RF02 (Prenotazione):
+        - Data (oggi..+14 gg): Validation on date range.
+        - Turno libero: Validation logic (availability).
+        - Cellulare (+39 e 9-10 cifre): Validation on format/length.
+        - Max 2 prenotazioni future: Validation on count.
+        - Non si può prenotare se penale non saldata: Validation on status.
+        - Consenso privacy: Checkbox validation.
+    - RF04 (Annullamento Cliente):
+        - Penalità > 24h: Validation on time.
+        - Conferma se penale: Validation on logic.
+    - RF06 (Annullamento Gestore):
+        - Motivo: Selection validation.
+    - RF07 (Promemoria email): Not input validation.
+    - RNF05 (CSRF): Validation on source.
+    - RNF07 (Concurrency): Validation on conflict.
+    - RNF06 (Privacy): Checkbox.
+    - RNF01 (Browser versions): Not input validation.
+    - **Decision:** Yes, present.
+    - **SCUs:** PE-002 (Prenotazione) is the main one with complex validation (phone, dates, count, penalty status, privacy). PE-004 (Annullamento) also has validation (time check, confirmation). PE-001, PE-003, PE-005, PE-006 are mostly inquiries/consultations, less input validation (PE-005 has date range filters).
+    - **Focus:** PE-002 has the most complex input validation (RF02).
+    - **Parameters:** `livelli_annidamento`, `DET`.
+    - **Evidence:** RF02 requirements on phone format, date range, max bookings, penalty check, privacy checkbox.
+    - **Source:** R §RF02, R §RF04.
+
+2.  **1.2 Logical and Mathematical Operations**
+    - Rules: Count if logical op >= 4 levels nested OR > 38 DET, OR mathematical op uses algorithm (PERT, etc.).
+    - Look for complex calculations or logic.
+    - RF02: Price calculation (12€, 16€, +20% after 18:00). This is a simple calculation (Mathematical, but "simple" = routine).
+    - RF04: Penalty calculation (50% of price). Simple math.
+    - RF06: Penalty calculation (50% of price). Simple math.
+    - RNF07: Concurrency control (locking). This is logic, but is it >= 4 nested levels or > 38 DET? Likely not.
+    - RNF01: Browser versions.
+    - **Decision:** No. The math is simple (percentage, addition). No complex algorithms like PERT or linear programming mentioned. No complex logical chains described as >= 4 levels.
+    - **Wait:** Check RNF01 "Funziona con le ultime due versioni...". Not logic inside the process.
+    - **Check Example A:** They counted 1.2 (36 SP) for "divisione in parti uguali o in percentuali". This implies percentage logic might be complex enough or they counted it. In Example A, RF01 had "percentuale per cinquilino e somma = 100". Here RF02 has "turni dalle 18:00 +20%". This is simple arithmetic.
+    - **Decision:** False. No complex algorithm.
+
+3.  **1.3 Data Formatting**
+    - Rules: Count if requirement asks to transform format/structure (data types, date/time/amount formats, masking, multilingual, exchange formats).
+    - RNF01: "Funziona con le ultime due versioni di Chrome, Edge e Firefox, su PC e smartphone." (Platforms/Compatibility).
+    - RNF02: "Italiano; orari sempre in ora italiana (schermo, email, ricevuta, calendario del telefono)." -> Date/Time formatting. "ricevuta PDF".
+    - RNF04: "SSO... simulato".
+    - RNF12: "Elenco del Gestore è scaricabile in Excel (.xlsx)".
+    - **Decision:** Yes, present.
+    - **SCUs:** PE-002 (PDF receipt, email), PE-005 (Excel export).
+    - **Parameters:** `trasformazione` (Bassa, Media, Alta), `DET`.
+    - **Evidence:** RNF02 (Italiano, orari), RNF12 (Excel).
+    - **Source:** R §RNF02, R §RNF12.
+    - **Complexity:** RNF02 (Italiano, ora italiana) -> Low (conversion). RNF12 (Excel) -> Low (format conversion).
+    - **DET:** Date, time, price, etc.
+
+4.  **1.4 Internal Data Movements**
+    - Rules: Count if process transfers data between partitions. Partitions not yet defined in Requirements ("non ancora definite").
+    - **Decision:** False. The catalog says "Conta SOLO SE PARTIZIONI elenca almeno due partizioni e il processo trasferisce dati da una all'altra. Con 'nessuna' o 'non ancora definite' la 1.4 non si conta."
+    - **Source:** Progetto -> PARTIZIONI (nella fase Requirements): non ancora definite.
+
+5.  **1.5 Delivering Added Value to Users by Data Configuration**
+    - Rules: Count if value is obtained by configuring reference/decode data without code changes.
+    - RNF01: Tariffe orarie fisse (12€, 16€, +20% after 18:00). Fixed in requirements.
+    - RF01: Campi (Tennis 1-2, Padel 1). Fixed.
+    - RF02: Date range (+14 gg). Fixed.
+    - RF03: Max 2 prenotazioni. Fixed.
+    - RF04: Penalty logic (50%). Fixed.
+    - RF05: Filter range (default today to +7, last 6 months). Fixed.
+    - RNF04: SSO roles (Cliente/Gestore).
+    - RNF06: Privacy consent.
+    - Is there a configuration screen or data setup that allows users to change rules without code?
+    - Proposal: "I clienti usano telefoni e computer di ogni tipo... deve essere semplice". No mention of configuration screens.
+    - Requirements: "Tariffe orarie fisse". "Campi: Tennis 1-2, Padel 1". These seem hard-coded or static data, not configurable via UI for business value addition without code.
+    - Example A had "Coinquilini e categorie... si aggiungono, rinominano o tolgono modificando un file di impostazioni, senza modificare il programma". This project does not mention such flexibility for fields or tariffs.
+    - **Decision:** False. No mention of configuration screens for business rules (tariffs, fields) without code change.
+
+6.  **2.1 User Interfaces**
+    - Rules: Count if requirement adds/configures UI elements/properties for non-functional purposes (accessibility, layout, texts, etc.).
+    - RNF02: "Italiano... orari sempre in ora italiana". UI text formatting.
+    - RNF03: "Accessibilità WCAG 2.1 AA: tutte le funzioni utilizzabili solo con la tastiera, con elemento attivo sempre visibile; testi con contrasto sufficiente; ogni campo con etichetta." -> Accessibility properties.
+    - RNF04: SSO redirection.
+    - RNF10: "Icona '?' accanto ai prezzi del calendario, con la spiegazione delle tariffe e della maggiorazione serale." -> UI element (icon).
+    - RF01: "Calendario settimanale per campo". UI layout.
+    - RF02: "Consenso all'informativa privacy... casella non preselezionata". UI property.
+    - RNF05: "Protezione CSRF".
+    - RNF06: Privacy consent checkbox.
+    - RNF12: Excel export.
+    - **Decision:** Yes, present.
+    - **SCUs:** PE-001, PE-002, PE-003, PE-004, PE-005, PE-006.
+    - **Parameters:** `proprieta` (sum of properties), `elementi_ui` (types).
+    - **Evidence:** RNF03 (Accessibility), RNF10 (Icon), RNF06 (Checkbox behavior).
+    - **Source:** R §RNF03, R §RNF10, R §RNF06.
+
+7.  **2.2 Help Methods**
+    - Rules: Count if requirement asks for help inside software (tooltips, contextual, FAQ, user manual).
+    - RNF10: "Icona '?' accanto ai prezzi del calendario, con la spiegazione delle tariffe e della maggiorazione serale." -> Contextual help.
+    - RNF03: "ogni campo con etichetta". Not help.
+    - RNF04: SSO.
+    - Proposal: "I clienti usano telefoni e computer di ogni tipo; molti sono anziani o hanno difficoltà con la tecnologia: deve essere semplice e usabile da tutti." -> Usability, not explicit help method requirement like FAQ or Manual.
+    - **Decision:** Yes, present.
+    - **SCU:** PE-001 (Calendario) / PE-002 (Prenotazione).
+    - **Parameters:** `help_object`, `screenshot`.
+    - **Evidence:** RNF10 "Icona '?'... spiegazione delle tariffe".
+    - **Source:** R §RNF10.
+
+8.  **2.3 Multiple Input Methods**
+    - Rules: Count if same input (same DET/logic) arrives via multiple methods (screen, file, barcode, mobile).
+    - RF02: "cellulare (+39 e 9-10 cifre; precompilato se presente nel profilo del sito)". Input via screen (form).
+    - RNF01: "su PC e smartphone". This is platform/browser, not input method (like barcode vs screen).
+    - **Decision:** False. Same input (form submission) on different devices is considered platform/browser (3.1) or just responsive design, not multiple input methods (2.3) unless specified (e.g., barcode, file upload, voice). No mention of barcode or file upload for input.
+
+9.  **2.4 Multiple Output Methods**
+    - Rules: Count if same output (same DET/logic) produced via multiple methods (screen, PDF, CSV, Excel).
+    - RNF12: "L'elenco del Gestore è scaricabile in Excel (.xlsx), con gli stessi filtri e le stesse colonne mostrate a schermo."
+    - RF02: "Email di conferma con codice di prenotazione, ricevuta PDF e file da aggiungere al calendario del telefono." -> Output to Email (PDF/ICS).
+    - RF04: "Email di conferma annullamento."
+    - **Decision:** Yes, present.
+    - **SCUs:** PE-002 (PDF Receipt, Email, Calendar File), PE-005 (Excel Export).
+    - **Parameters:** `DET`, `metodi_aggiuntivi`.
+    - **Evidence:** RNF12 (Excel), RF02 (PDF, Email).
+    - **Source:** R §RNF12, R §RF02.
+
+10. **3.1 Multiple Platforms**
+    - Rules: Count if functions run on >1 platform (browser, OS, language).
+    - RNF01: "Funziona con le ultime due versioni di Chrome, Edge e Firefox, su PC e smartphone." -> 3 Browsers + 2 Devices (PC/Smartphone).
+    - **Decision:** Yes, present.
+    - **SCUs:** All PEs.
+    - **Parameters:** `categoria_piattaforme`, `piattaforme`.
+    - **Evidence:** RNF01 "Chrome, Edge e Firefox, su PC e smartphone".
+    - **Source:** R §RNF01.
+    - **Note:** Browser support counts as Category 3 (Browsers).
+
+11. **3.2 Database Technology**
+    - Rules: Count if creates/modifies tables, columns, integrity, keys, decode tables, indices, views, partitions, capacity, queries (non-functional).
+    - RNF04: "SSO... simulato (vedi architettura)".
+    - RNF06: "Data e ora del consenso sono registrate con la prenotazione." -> DB storage.
+    - RNF07: "una sola prenotazione va a buon fine; l'altra riceve un messaggio". -> Integrity/Concurrency.
+    - RNF08: "l'errore è scritto nel log". -> Log table.
+    - RNF09: "I promemoria partono automaticamente... controllo ogni ora". -> Batch/Scheduler table?
+    - Proposal: "Nessun estraneo deve poter entrare...". Security.
+    - **Decision:** Yes, present.
+    - **SCUs:** PE-002, PE-004, PE-005, PE-006 (DB interactions).
+    - **Parameters:** `RET`, `DET`, `modifiche` (list of types).
+    - **Evidence:** RNF07 (Integrity/Concurrency), RNF08 (Log), RNF09 (Scheduler).
+    - **Source:** R §RNF07, R §RNF08, R §RNF09.
+    - **Types:** Type 1 (Tables/Columns for NFR), Type 3 (Indices for performance?), Type 4 (Views/Partitions?). RNF07 implies integrity constraints. RNF09 implies a log or scheduler table.
+    - Wait, Example A counted 3.2 (30 SP). Example B (0). Example C (12). Example D (0).
+    - Here we have specific NFRs impacting DB (Integrity RNF07, Logging RNF08, Scheduler RNF09).
+    - RNF09 "controllo ogni ora" implies a batch job (3.3) or a scheduler process.
+    - RNF07 "Integrità" -> Type 1 (Integrity) or Type 6 (Query modified).
+    - RNF08 "log" -> Type 1 (Table).
+    - RNF09 "automaticamente" -> Might be 3.3 Batch.
+    - I will count 3.2 for the DB changes required by NFRs.
+
+12. **3.3 Batch Processes**
+    - Rules: Count if batch runs inside boundary, user recognizes it as batch, not 3.2, 1.1, 1.2.
+    - RNF09: "I promemoria partono automaticamente, con un controllo ogni ora, senza intervento del Gestore; ogni prenotazione riceve al massimo un promemoria." -> This sounds like a batch process (scheduled check).
+    - Proposal: "Ogni mattina ci servirebbe vedere chi ha prenotato...". Not a batch output, just a report.
+    - RNF09 is the key. It runs automatically, hourly check.
+    - **Decision:** Yes, present.
+    - **SCU:** "Gestione promemoria automatica".
+    - **Parameters:** `FTR`, `DET`.
+    - **Evidence:** RNF09 "controllo ogni ora, senza intervento del Gestore".
+    - **Source:** R §RNF09.
+
+13. **4.1 Component Based Software**
+    - Rules: Count if process uses components (encapsulated, interchangeable, versionable, defined interfaces).
+    - RNF04: "SSO... simulato (vedi architettura)".
+    - Proposal: "I clienti hanno già un account sul sito del circolo... entrando con lo stesso account".
+    - **Decision:** False. No specific mention of using internal/external components for building the system logic in a modular way. SSO is an integration, not necessarily a "Component Based Software" count unless specified as a reusable component within the project (e.g., "Login Component"). The requirement says "SSO is simulated (see architecture)".
+    - Example B counted 4.1 (3 SP) because they reused a "Registro ordini" component. Here, the SSO is external ("sito del circolo").
+    - **Decision:** False.
+
+14. **4.2 Multiple Input / Output Interfaces**
+    - Rules: Count if same data exchange with other systems via additional interfaces with same technology.
+    - RNF04: SSO (external).
+    - RF02: Email confirmation.
+    - RNF12: Excel download.
+    - **Decision:** False. This is for *additional* interfaces to the *same* external system or process without changing functionality (e.g. A1, A2, A3 in Example 12). Here we have Email (one interface), SSO (one interface). No "multiple interfaces" to the same external entity described as replication.
+
+**Refining Parameters:**
+
+1.1 **Data Entry Validation**
+- SCU: PE-002 (Prenotazione).
+- Requisiti: RF02.
+- Livelli annidamento: Phone validation (format), Date (range), Count (max 2), Penalty status (check), Privacy (checkbox).
+- DET: Phone, Date, Turno, Cliente, Prezzo, Penale, Consenso.
+- Fonte: R §RF02.
+
+1.3 **Data Formatting**
+- SCU: PE-002 (Prenotazione/Email), PE-005 (Excel).
+- Requisiti: RNF02 (Italiano), RNF12 (Excel).
+- Trasformazione: Bassa (formatting).
+- DET: Date, Time, Price, Amount.
+- Fonte: R §RNF02, R §RNF12.
+
+2.1 **User Interfaces**
+- SCU: PE-001, PE-002, PE-003, PE-004, PE-005, PE-006.
+- Requisiti: RNF03 (Accessibility), RNF10 (Icon), RNF06 (Checkbox).
+- Proprietà: Accessibility (keyboard, contrast, labels), Icon tooltip, Checkbox default.
+- Elementi UI: Button, Checkbox, Label, Icon, Table/Grid.
+- Fonte: R §RNF03, R §RNF10, R §RNF06.
+
+2.2 **Help Methods**
+- SCU: PE-001 (Calendario).
+- Requisiti: RNF10.
+- Help Object: Icona "?".
+- Screenshot: false.
+- Fonte: R §RNF10.
+
+2.4 **Multiple Output Methods**
+- SCU: PE-002 (Prenotazione), PE-005 (Lista).
+- Requisiti: RF02 (PDF, Email, Calendar File), RNF12 (Excel).
+- DET: Prenotazione details.
+- Metodi aggiuntivi: PDF, Email, Calendar, Excel.
+- Fonte: R §RF02, R §RNF12.
+
+3.1 **Multiple Platforms**
+- SCU: All PEs.
+- Requisiti: RNF01.
+- Categoria: 3 (Browser).
+- Piattaforme: Chrome, Edge, Firefox (3). PC/Smartphone (OS/Hardware).
+- Source: R §RNF01.
+- Note: Example A counted 3.1 as 0. Example B as 0. Example C as 0. Example D as 0.
+- Wait, RNF01 says "Funziona con le ultime due versioni di Chrome, Edge e Firefox, su PC e smartphone." This implies support for 3 browsers.
+- Why did examples count 0? Example A: "Funziona con le ultime due versioni di Chrome, Edge e Firefox, su PC e smartphone." -> Wait, Example A didn't have this requirement. Example A had "Chi abita in casa e i tipi di spesa cambiano di rado...". Example A had 0 for 3.1.
+- Example D had 0 for 3.1.
+- Is "support for browsers" considered "Multiple Platforms"?
+- Catalog 3.1: "Conta SOLO SE le stesse funzioni devono girare su più di una piattaforma software: più browser...".
+- If the requirement explicitly states support for multiple browsers, it counts.
+- In Example A (Requirements phase), RNF01 was "Funziona con le ultime due versioni di Chrome, Edge e Firefox, su PC e smartphone." -> Wait, I need to check Example A text.
+- Example A text: "I clienti usano telefoni e computer di ogni tipo...". No explicit browser list.
+- Example D text: "I clienti usano telefoni e computer di ogni tipo...". No explicit browser list.
+- My Project text: "RNF01 Funziona con le ultime due versioni di Chrome, Edge e Firefox, su PC e smartphone." -> This is explicit.
+- So 3.1 should be True.
+- Parameters: `categoria_piattaforme` (3 for browsers), `piattaforme` (3).
+- Wait, PC/Smartphone implies OS. Category 1 (Same family) or 3 (Browsers).
+- Catalog: "Categoria 3: Browser diversi".
+- So 3.1 is Present.
+
+3.2 **Database Technology**
+- SCU: PE-002, PE-004, PE-005, PE-006.
+- Requisiti: RNF07 (Integrity), RNF08 (Log), RNF09 (Scheduler).
+- Modifiche: Type 1 (Integrity/Tables), Type 6 (Query).
+- Fonte: R §RNF07, R §RNF08, R §RNF09.
+
+3.3 **Batch Processes**
+- SCU: "Gestione promemoria automatica".
+- Requisiti: RNF09.
+- FTR: Prenotazioni, Log.
+- DET: Data, Ora, Prenotazione ID.
+- Fonte: R §RNF09.
+
+**Constraint Check:**
+- JSON format only.
+- 14 sub-categories in order.
+- `presente`: true if `elementi` is not empty.
+- `stimati`: keys of estimated parameters.
+- `fonte`: Document and section (R = Requisiti).
+- `evidenza`: Exact words from doc (max 25 words).
+
+**Drafting the JSON:**
+
+1.1: PE-002. RF02. Phone, Date, Count, Penalty, Privacy.
+1.2: False.
+1.3: PE-002, PE-005. RNF02 (Italiano), RNF12 (Excel).
+1.4: False (Partitions not defined).
+1.5: False (No config screens).
+2.1: PE-001 to PE-006. RNF03 (Accessibility), RNF10 (Icon), RNF06 (Checkbox).
+2.2: PE-001. RNF10 (Icon help).
+2.3: False.
+2.4: PE-002, PE-005. RF02 (PDF, Email), RNF12 (Excel).
+3.1: All PEs. RNF01 (Chrome, Edge, Firefox).
+3.2: PE-002, etc. RNF07 (Integrity), RNF08 (Log), RNF09 (Scheduler).
+3.3: Batch Reminder. RNF09.
+4.1: False.
+4.2: False.
+
+**Refining 3.1:**
+RNF01: "Funziona con le ultime due versioni di Chrome, Edge e Firefox, su PC e smartphone."
+This specifies 3 Browsers.
+Catalog 3.1: "Categoria 3: Browser diversi".
+So `categoria_piattaforme`: 3. `piattaforme`: 3.
+Is PC/Smartphone enough for "Hardware"?
+Catalog 3.1: "Piattaforme hardware: ...".
+Usually, if Browser is specified, count Browser category.
+I will count 3.1 as Present.
+
+**Refining 3.2:**
+RNF07: "una sola prenotazione va a buon fine; l'altra riceve un messaggio". (Concurrency/Integrity).
+RNF08: "l'errore è scritto nel log". (Log table).
+RNF09: "controllo ogni ora". (Scheduler).
+These are NFRs requiring DB changes.
+So 3.2 is Present.
+
+**Refining 3.3:**
+RNF09: "I promemoria partono automaticamente...".
+This is a batch process (scheduled).
+So 3.3 is Present.
+
+**Refining 2.1:**
+RNF03: "Accessibilità WCAG 2.1 AA...".
+Properties: Keyboard navigation, Contrast, Labels.
+Elements: Buttons, Checkboxes, Labels, Grids.
+Present: True.
+
+**Refining 2.2:**
+RNF10: "Icona '?' accanto ai prezzi... spiegazione".
+Help Object: Icona "?".
+Present: True.
+
+**Refining 1.3:**
+RNF02: "Italiano... orari sempre in ora italiana". (Time formatting).
+RNF12: "scaricabile in Excel (.xlsx)". (Format conversion).
+Present: True.
+
+**Refining 1.1:**
+RF02: "cellulare (+39 e 9-10 cifre)". (Format).
+"Max 2 prenotazioni future". (Count).
+"Non si può prenotare se... penale". (Status).
+"Consenso... casella non preselezionata". (Validation).
+Present: True.
+
+**Refining 2.4:**
+RF02: "Email di conferma... ricevuta PDF e file da aggiungere al calendario". (Output methods).
+RNF12: "scaricabile in Excel". (Output method).
+Present: True.
+
+**Refining 4.1:**
+No specific component reuse mentioned for building the app logic (SSO is external).
+Present: False.
+
+**Refining 4.2:**
+No multiple interfaces to same external system described as replication.
+Present: False.
+
+**Refining 1.4:**
+Partitions not defined.
+Present: False.
+
+**Refining 1.5:**
+No configuration of data for business value without code change mentioned.
+Present: False.
+
+**Refining 1.2:**
+No complex math/logic.
+Present: False.
+
+**Final check on 3.1:**
+Does "PC e smartphone" count as platforms?
+Catalog: "Piattaforme software... Piattaforme hardware".
+If I count Browsers (3), I don't need to count Hardware unless it's a separate requirement.
+I will use Category 3 (Browsers).
+Number of platforms: 3 (Chrome, Edge, Firefox).
+Wait, "ultime due versioni". Does that mean 2 versions of each?
+"Chrome, Edge e Firefox". Usually counted as 3 browsers.
+I will use `categoria_piattaforme`: 3, `piattaforme`: 3.
+
+**Final check on 3.3:**
+RNF09: "controllo ogni ora".
+Is it a batch? "I promemoria partono automaticamente...".
+Yes, scheduled batch.
+SCU: "Gestione promemoria".
+FTR: Prenotazioni.
+DET: Data, Ora, ID Prenotazione.
+
+**Final check on 3.2:**
+RNF07 (Integrity), RNF08 (Log), RNF09 (Scheduler).
+Modifiche: 1 (Integrity/Tables), 6 (Query/Log).
+FTR: Prenotazioni, Log.
+DET: Prenotazione details.
+
+**Formatting:**
+JSON structure strictly.
+Keys: `codice`, `presente`, `elementi` (array).
+Inside `elementi`: `scu`, `requisiti`, `parametri`, `stimati`, `fonte`, `evidenza`.
+
+One detail: `stimati` should be an array of keys.
+If I don't know the exact number of DETs, I might need to estimate or set to null.
+I will estimate based on requirements text where possible, or set to null if not clear.
+For 1.1: DETs are Phone, Date, Turno, Cliente, Prezzo, Penale, Consenso. ~7 DETs.
+For 1.3: DETs are Date, Time, Price. ~3 DETs.
+For 2.1: Properties count is hard to estimate exactly (Accessibility has many properties). I will list `null` in `stimati` for `proprieta` or estimate based on WCAG groups. Catalog says "somma delle proprietà aggiunte o configurate". Example A didn't count 2.1. Example D counted 2.1 (12 SP).
+I will try to be specific.
+For 2.1: Properties (Keyboard, Contrast, Labels). Elements (Button, Checkbox, Label, Grid).
+I will set `stimati` to `["proprieta"]` if I can't count exactly.
+Actually, the instruction says: "Se un valore è scritto nei documenti o si ricava con certezza, usalo. Se l'elemento c'è ma il valore non è scritto, stimalo nel modo più probabile... e metti la chiave in 'stimati'. Se non riesci nemmeno a stimarlo, usa null e mettilo in 'stimati'."
+For 2.1 `proprieta`, I can't count exactly. I will estimate ~5 properties per element type? Or just put `null`.
+Let's put `null` for properties count as it's hard to quantify from text.
+For 2.1 `elementi_ui`, I can list types: "bottone, checkbox, etichetta, griglia".
+For 2.4 `metodi_aggiuntivi`: RF02 (PDF, Email, Calendar), RNF12 (Excel). 4 methods. Base is Screen. So 3 or 4 additional?
+Catalog 2.4: "metodi_aggiuntivi = metodi oltre al primo (di norma lo schermo)".
+So if Screen + PDF + Email + Calendar, that's 3 additional.
+If Screen + Excel, that's 1 additional.
+
+For 3.1 `piattaforme`: 3 (Chrome, Edge, Firefox).
+For 3.2 `modifiche`: [1, 6].
+For 3.3 `FTR`, `DET`: Hard to count exactly. I will use `null`.
+
+Let's assemble the JSON.
+
+One correction on 3.1:
+RNF01 says "ultime due versioni di Chrome, Edge e Firefox".
+Does "ultime due versioni" mean 2 versions of Chrome, 2 of Edge, 2 of Firefox?
+Usually "Supports Chrome, Edge, Firefox" counts as 3 browsers.
+"Last two versions" implies compatibility with current + previous.
+If I count 3 browsers, is it 3 platforms?
+Catalog 3.1 Example 8: "2 (XML, JAVA)".
+Example 12: "3 (XML, JAVA)".
+Here I have 3 Browsers.
+I will use `categoria_piattaforme`: 3, `piattaforme`: 3.
+
+One correction on 1.1:
+Livelli annidamento.
+RF02: Phone format (1 level). Date range (1 level). Max bookings (1 level). Penalty status (1 level). Privacy (1 level).
+Are they nested?
+"Se è prevista una penale, prima di annullare si mostra l'importo e si chiede conferma". (RF04).
+RF02: "Non si può prenotare se il cliente ha una penale non saldata."
+This implies a check.
+I will estimate 3 levels of annidamento (Check penalty -> Check max bookings -> Check date range). Or just 1 level (Validation rules).
+Example A counted 1.1 with 6 levels.
+Here, the validation is mostly independent checks on input.
+I will set `livelli_annidamento` to 1 or 2. Let's say 2 (Check status -> Check input).
+`stimati` will include `livelli_annidamento` if I'm not sure.
+Actually, I can derive "Max 2 prenotazioni" from RF02.
+I will estimate `livelli_annidamento`: 2. `stimati`: ["livelli_annidamento"].
+DET: Phone, Date, Turno, Cliente, Prezzo, Consenso. (6 DET).
+
+One correction on 2.1:
+`elementi_ui`: "bottone, checkbox, etichetta, griglia, icona".
+`proprieta`: "accessibilità, contrasto, etichetta, tooltip".
+`stimati`: ["proprieta"].
+
+One correction on 3.2:
+`modifiche`: [1, 6].
+`RET`, `DET`: Hard to count. `stimati`: ["RET", "DET"].
+
+One correction on 3.3:
+`FTR`, `DET`. `stimati`: ["FTR", "DET"].
+
+Let's build the JSON.
+Ensure all 14 codes are present.
+Ensure `presente` is true only if `elementi` is not empty.
+
+Wait, check 1.4 again.
+"Non ancora definite".
+Catalog: "Con 'nessuna' o 'non ancora definite' la 1.4 non si conta."
+So 1.4 is False.
+
+Check 4.1 again.
+"SSO... simulato".
+Is SSO a component?
+Example B: "Registro ordini (componente esistente)". Counted 4.1.
+Here, SSO is external ("sito del circolo").
+So 4.1 is False.
+
+Check 2.3 again.
+"cellulare... precompilato se presente nel profilo".
+This is input from screen.
+No barcode, no file upload.
+So 2.3 is False.
+
+Check 2.4 again.
+RF02: "Email di conferma... ricevuta PDF e file da aggiungere al calendario del telefono."
+RNF12: "scaricabile in Excel".
+Output methods: Screen (RF02), PDF, Email, Calendar File, Excel (RNF12).
+Base: Screen.
+Additional: PDF, Email, Calendar, Excel.
+So 2.4 is True.
+
+Check 3.1 again.
+RNF01: "Chrome, Edge e Firefox".
+3 Browsers.
+3.1 is True.
+
+Check 3.2 again.
+RNF07 (Integrity), RNF08 (Log), RNF09 (Scheduler).
+3.2 is True.
+
+Check 3.3 again.
+RNF09 (Batch Reminder).
+3.3 is True.
+
+Check 1.2 again.
+No complex algorithm.
+1.2 is False.
+
+Check 1.5 again.
+No configuration UI.
+1.5 is False.
+
+Check 2.2 again.
+RNF10: "Icona '?'... spiegazione".
+2.2 is True.
+
+Check 1.3 again.
+RNF02 (Italiano/Time), RNF12 (Excel).
+1.3 is True.
+
+Check 2.1 again.
+RNF03 (Accessibility), RNF10 (Icon), RNF06 (Checkbox).
+2.1 is True.
+
+Check 1.1 again.
+RF02 (Validation).
+1.1 is True.
+
+Let's finalize the JSON content.

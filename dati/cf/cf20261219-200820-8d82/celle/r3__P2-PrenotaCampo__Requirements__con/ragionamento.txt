@@ -1,0 +1,792 @@
+The user wants me to act as an expert in the IFPUG SNAP (Assessment Practices Manual 2.4) method and software requirements analysis.
+My task is to identify, sub-category by sub-category, the elements that the expert would count in the final software of the project provided, with the parameters needed to measure them.
+The project is in the "Requirements" phase. I only have the documents available in that phase (Proposal, Requirements). I do not know the documents of subsequent phases.
+I must not calculate complexity or SNAP Points; I must return the parameters that the application will use to calculate them.
+
+**Input Data:**
+1.  **Catalogo:** Rules for counting each sub-category, when to count ("Conta SOLO SE"), what the SCU is, and which parameters to return.
+2.  **Manuale SNAP:** Detailed definitions for sub-categories and handling cases not covered by the catalog. If there's a conflict, the manual prevails.
+3.  **Esempi:** Completed projects with their documents and the SNAP Points counted by the expert in the final software. These help understand how to translate documents into SNAP elements.
+4.  **Progetto:** The project to count, in the Requirements phase. Documents available: Proposal (<proposta>), Requirements (<requisiti>).
+    -   **Confine:** Inside: the web application. Outside: login and user registration with roles client and manager.
+    -   **Partizioni:** Not yet defined in this phase.
+    -   **Processi Elementari (PE):** PE-001 Consultare il calendario, PE-002 Prenotare un turno, PE-003 Consultare le mie prenotazioni, PE-004 Annullare prenotazione - cliente, PE-005 Consultazione elenco gestore, PE-006 Annullare prenotazione - gestore.
+
+**Constraints & Rules:**
+1.  **Reference:** Final expert count. Count elements that the documents of the phase say or make necessary in the final software, according to the catalog rules.
+2.  **Evidence:** Insert an element only with clear evidence in the project documents. Do not add elements by hypothesis. "presente": false if no evidence.
+3.  **Requisiti:** Read from <proposta> (Proposal) in Proposal phase and <requisiti> (Requirements) in other phases, with identifiers (e.g., RF01). If missing, use section/position. A requirement can impact multiple SCU and sub-categories. Measure only the non-functional part of a requirement.
+4.  **Performance/Accuracy/Throughput:** Count only if the phase documents describe the solution (e.g., an index -> 3.2; additional checks -> 1.1).
+5.  **SCU:** Use the provided elementary processes with their names, without adding others. Exceptions for 1.4, 1.5, 2.2, 3.3 which have specific SCU identification rules.
+6.  **Parameters:** Use EXACT keys from the catalog. If a value is written or can be derived with certainty, use it. If the element exists but the value is not written, estimate it in the most probable way, coherent with the documents, and put the key in "stimati". If I can't estimate it, use null and put it in "stimati". Estimation is only for quantities of an element that has evidence, never for the presence.
+7.  **Construction:** (Not applicable here, phase is Requirements).
+8.  **Examples:** Use to understand how expert translates documents into SNAP elements (which sub-categories, granularity, order of magnitude). Do not copy elements or values. Count only what the project documents justify.
+9.  **DET:** Unique attribute, not repeated, of business, reference, or decoding data.
+10. **Decoding Data:** Creation counted in 3.2, usage in the sub-category of its purpose (e.g., 1.1 if used for validation). Regardless of number of tables, they form 1 FTR, with a RET for type of occurrence (substitutes, static, valid values).
+11. **No Function Point Count:** Input/Output methods of 2.3 and 2.4 are counted in addition to the first.
+
+**Output Format:**
+Valid JSON only. No text before or after. No code blocks.
+Structure: `{"sottocategorie": [ {"codice": "...", "presente": true/false, "elementi": [...] }, ... ]}`
+Order: 1.1 to 4.2.
+One element per SCU.
+"requisiti": identifiers of all requirements motivating the element.
+"stimati": keys of estimated or null parameters.
+"fonte": brief reference to document point (P = proposal, R = requirements, D = design, E = examples).
+"evidenza": exact words from document/code motivating the element, max 25 words.
+
+**Analysis of the Project (P2 PrenotaCampo):**
+
+**Phase:** Requirements.
+**Documents:** <proposta>, <requisiti>.
+**PEs:** PE-001, PE-002, PE-003, PE-004, PE-005, PE-006.
+
+**Sub-category 1.1 Data Entry Validation:**
+- **Rule:** Count SOLO IF the requirement adds or modifies controls on input data: format or size of a field, value in a range, code present in a table, field linked to a previous field (Province, City, ZIP), error handling.
+- **Evidence Search:**
+    -   RF02 Prenotazione: cellulare (+39 e 9-10 cifre; precompilato se presente nel profilo del sito), consenso all'informativa privacy (obbligatorio, checkbox).
+    -   RF02: data (oggi..+14 gg).
+    -   RF02: Max 2 prenotazioni future confermate per cliente.
+    -   RF02: Non si può prenotare se il cliente ha una penale non saldata.
+    -   RF04: Annullamento... gratis fino a 24 h prima... dopo, anche a turno iniziato, penale del 50%... prima di annullare si mostra l'importo e si chiede conferma.
+    -   RF06: Gestore sceglie il motivo tra "cliente non presentato" (selezionabile solo dall'inizio del turno in poi) e "annullata dal gestore".
+    -   RNF05: Protezione CSRF (moduli accettano solo invii dalle pagine del servizio).
+    -   RNF06: Casella consenso non preselezionata.
+    -   RNF07: Se due persone confermano lo stesso turno... una sola prenotazione va a buon fine; l'altra riceve un messaggio. (Concurrency control/Validation).
+    -   RNF08: Invio email non riesce... errore scritto nel log. (Error handling).
+    -   RF01: Turni passati non prenotabili.
+    -   RF02: Data (oggi..+14 gg).
+    -   Validation logic: Phone number format, Date range, Max bookings limit, Penalty status check, Penalty calculation logic (50%), SSO role check (RNF04), CSRF token (RNF05), Checkbox validation (RNF06).
+- **SCU:** Each PE is a process element.
+- **Level of nesting:** Depends on logic.
+    -   RF02 Phone format: Simple check.
+    -   RF02 Date range: Simple check.
+    -   RF02 Max 2 bookings: Check list.
+    -   RF02 Penalty status: Check table.
+    -   RF04 Penalty calc: If > 24h -> 0, else -> 50%. This is conditional logic.
+    -   RF06 Motivo selection: If time < start -> "cliente non presentato" disabled.
+    -   RNF07 Concurrency: Check availability before saving.
+    -   RNF05 CSRF: Check token.
+    -   RNF06 Checkbox: Check if checked.
+- **Parameters:** "livelli_annidamento", "DET".
+- **Estimation:** I need to estimate DETs and levels based on requirements text.
+    -   RF02: Phone number (1 DET), Date (1 DET), Consents (1 DET).
+    -   RF04: Penalty check (1 DET), Confirm action (1 DET).
+    -   RF06: Time check (1 DET).
+    -   RNF07: Turn status (1 DET).
+    -   RNF06: Privacy checkbox (1 DET).
+    -   Nesting: RF04 (Penalty logic): If date > start - 24h -> 50%, else 0. Then if penalty -> show amount -> confirm. This looks like nesting.
+    -   RNF07: Check availability -> if occupied -> reject.
+    -   Levels: Simple validations are 1 level. Conditional chains increase levels.
+    -   Let's identify specific validations per PE.
+    -   PE-002 (Prenotare): Phone format, Date range, Max 2 bookings, Penalty check, Privacy checkbox.
+    -   PE-004 (Annullare - cliente): Penalty check logic (24h rule), Confirmation prompt.
+    -   PE-005/006 (Gestore): Time check for "cliente non presentato".
+    -   RNF05 (CSRF): Global validation.
+    -   RNF07 (Concurrency): Global validation.
+    -   RNF06 (Checkbox): Validation.
+    -   DETs involved: Phone, Date, Max bookings limit, Penalty status, Privacy consent, Time, Turn status, Reason for cancellation.
+    -   Let's group by PE.
+    -   PE-002: Phone (format), Date (range), Max bookings (count), Penalty status (check), Privacy (checkbox).
+    -   PE-004: Penalty logic (24h), Confirmation.
+    -   PE-006: Time check (start time).
+    -   RNF05: CSRF.
+    -   RNF07: Concurrency.
+    -   RNF06: Consent checkbox.
+    -   Wait, RNF05 and RNF06 are global. Do they apply to specific PEs? RNF05 applies to "moduli" (PE-002). RNF06 applies to "modulo di prenotazione" (PE-002).
+    -   RNF07 applies to "confermare lo stesso turno" (PE-002).
+    -   So PE-002 has the most validations.
+    -   PE-004 has penalty logic validation.
+    -   PE-006 has time validation for reason selection.
+    -   PE-001, PE-003, PE-005 are consultations (Read). Usually no input validation for Read operations unless filtering. RF01 (Read calendar), RF03 (Read my bookings), RF05 (Read list). Filtering might involve validation of input parameters (RF05: intervallo di date).
+    -   Let's focus on Input validations primarily.
+    -   PE-002: Phone format, Date range, Max bookings limit, Penalty status, Privacy checkbox.
+    -   PE-004: Penalty calculation logic (validation of eligibility), Confirmation.
+    -   PE-006: Reason selection logic (validation of time).
+    -   DETs: Phone number, Date, Max limit value, Penalty status value, Privacy consent value, Time, Turn status, Reason value.
+    -   Levels:
+        -   Phone format: 1 level.
+        -   Date range: 1 level.
+        -   Max bookings: 1 level.
+        -   Penalty status: 1 level.
+        -   Privacy: 1 level.
+        -   Penalty calc in PE-004: If > 24h -> 0, else -> 50%. This is a condition. Is it nested? "Se è prevista una penale, prima di annullare si mostra l'importo e si chiede conferma". This implies a dependency. If penalty exists -> show amount -> confirm. This could be 2 levels (Check penalty -> Show/Confirm).
+        -   PE-006: If time < start -> disable reason. 1 level dependency.
+        -   RNF07: Check availability -> if occupied -> reject. 1 level.
+    -   I need to provide parameters "livelli_annidamento" and "DET".
+    -   For PE-002: DETs: Telefono, Data, Max Prenotazioni, Stato Penale, Consenso. (5 DETs). Levels: Phone (1), Date (1), Max (1), Penalty (1), Consenso (1). Are they nested? "Se il cliente ha una penale non saldata. Non si può prenotare". This is a dependency. "Se è prevista una penale... si chiede conferma".
+    -   Let's estimate "livelli_annidamento" for the PE. Usually, the longest chain.
+    -   Chain: Check Penalty Status -> If Penalty -> Show Amount -> Confirm. (2 levels).
+    -   Chain: Check Date -> If Future -> If > 14 days -> Reject. (2 levels).
+    -   Chain: Check Max Bookings -> If > 2 -> Reject. (1 level).
+    -   Chain: Check Phone Format -> If Invalid -> Reject. (1 level).
+    -   Chain: Check Consent -> If Unchecked -> Reject. (1 level).
+    -   So levels = 2.
+    -   DETs: Telefono, Data, Max Bookings, Penalty Status, Consent. (5 DETs).
+    -   For PE-004: DETs: Data Turno, Data Annullo, Prezzo, Penale.
+    -   Chain: Check Time Diff -> If < 24h -> Penale 0, Else -> Penale 50%. If Penale > 0 -> Show Amount -> Confirm.
+    -   Levels: 2. DETs: 4.
+    -   For PE-006: DETs: Data Turno, Data Selezione.
+    -   Chain: Check Time Diff -> If < Start -> Disable Reason.
+    -   Levels: 1. DETs: 2.
+    -   Wait, RNF05 (CSRF) and RNF07 (Concurrency) are global. Do they count per PE or generally? Usually per SCU (PE).
+    -   RNF05: CSRF. Applied to "moduli" (PE-002).
+    -   RNF07: Concurrency. Applied to "confermare lo stesso turno" (PE-002).
+    -   So PE-002 has additional validations.
+    -   Let's consolidate. I will list elements per PE where validation exists.
+    -   PE-002: Validations for input (Phone, Date, Max, Penalty, Consent, CSRF, Concurrency).
+    -   PE-004: Validations for input (Penalty logic, Confirm).
+    -   PE-006: Validations for input (Time check).
+    -   PE-001, PE-003, PE-005: Read only. No input validation except maybe filter validation (RF05: intervallo date).
+    -   RF05: "intervallo di date (predefinito da oggi a +7 gg, modificabile, non oltre gli ultimi 6 mesi)". This implies validation of the date range input.
+    -   So PE-005 has validation.
+
+    -   I will group by PE.
+    -   PE-002: DETs: Telefono, Data, Max Prenotazioni, Stato Penale, Consenso, Token CSRF, Turno Status. (7 DETs). Levels: 2 (Penalty/Confirm chain).
+    -   PE-004: DETs: Data Turno, Data Annullo, Prezzo, Penale. (4 DETs). Levels: 2 (Penalty/Confirm chain).
+    -   PE-006: DETs: Data Turno, Data Selezione. (2 DETs). Levels: 1 (Time check).
+    -   PE-005: DETs: Data Inizio, Data Fine. (2 DETs). Levels: 1 (Range check).
+    -   PE-001, PE-003: No input.
+    -   Wait, RNF05 is CSRF. "I moduli accettano solo invii provenienti dalle pagine del servizio stesso". This is a validation.
+    -   RNF07 is Concurrency. "Se due persone confermano lo stesso turno... una sola prenotazione va a buon fine". This is a validation check.
+    -   RNF06 is Checkbox. "casella non preselezionata". Validation.
+    -   So PE-002 is the main one.
+    -   Let's refine DETs for PE-002:
+        -   Telefono (RF02)
+        -   Data (RF02)
+        -   Max Prenotazioni (RF02)
+        -   Stato Penale (RF02)
+        -   Consenso (RNF06)
+        -   CSRF Token (RNF05)
+        -   Turno Status (RNF07)
+        -   Total DETs: 7.
+        -   Levels: Check Penalty -> If Penalty -> Show Amount -> Confirm. (2 levels). Check Date -> If > 14 days -> Reject. (2 levels).
+        -   So Levels = 2.
+    -   PE-004:
+        -   Data Turno (RF04)
+        -   Data Annullo (RF04)
+        -   Prezzo (RF04)
+        -   Penale (RF04)
+        -   Total DETs: 4.
+        -   Levels: Check Time -> If < 24h -> 0, Else -> 50%. If > 0 -> Show Amount -> Confirm. (2 levels).
+    -   PE-006:
+        -   Data Turno (RF06)
+        -   Data Selezione (RF06)
+        -   Total DETs: 2.
+        -   Levels: Check Time -> If < Start -> Disable Reason. (1 level).
+    -   PE-005:
+        -   Data Inizio (RF05)
+        -   Data Fine (RF05)
+        -   Total DETs: 2.
+        -   Levels: Check Range (Today to +7, max 6 months). (1 level).
+
+    -   Wait, DETs definition: "Un attributo unico, non ripetuto, di dati di business, di riferimento o di decodifica. I DET di un processo elementare sono quelli dei suoi input e output più quelli letti o aggiornati dentro il confine."
+    -   For validation, DETs are the ones used in the validation.
+    -   I will estimate "livelli_annidamento" = 2 for PE-002 and PE-004. 1 for PE-005 and PE-006.
+    -   I will estimate DETs based on the fields mentioned in requirements.
+    -   PE-002: Telefono, Data, Max, Stato Penale, Consenso, CSRF, Turno. (7).
+    -   PE-004: Data Turno, Data Annullo, Prezzo, Penale. (4).
+    -   PE-006: Data Turno, Data Selezione. (2).
+    -   PE-005: Data Inizio, Data Fine. (2).
+    -   Source: R (Requirements).
+    -   Evidence: Quotes from RF02, RNF05, RNF06, RNF07, RF04, RF05, RF06.
+
+**Sub-category 1.2 Logical and Mathematical Operations:**
+- **Rule:** Count SOLO IF logical op >= 4 levels nesting OR > 38 DET, OR math op with algorithm (PERT, linear programming, shortest path, tax calculation).
+- **Evidence Search:**
+    -   RF02: Max 2 prenotazioni future. (Simple count).
+    -   RF02: Tariffe orarie fisse: tennis 12 €, padel 16 €; turni dalle 18:00 +20%. (Simple math: price * 1.2).
+    -   RF04: penale del 50% del prezzo. (Simple math).
+    -   RF06: penale del 50% del prezzo. (Simple math).
+    -   RNF07: Concurrency check (Locking).
+    -   Is there any complex algorithm? "trovare il percorso migliore" is in Example B (GiroPalestre), not here. Here it's just booking.
+    -   RF02: "turni dalle 18:00 +20%". This is a conditional calculation.
+    -   RF04: "gratis fino a 24 h prima... dopo... penale del 50%". Conditional calculation.
+    -   Are these "Mathematical Operations" with algorithms? The manual says "somme, saldi, totali e medie, anche se ripetuti molte volte" are NOT counted. "Calcolo delle imposte" IS counted.
+    -   Penalty calculation (50%) and Price calculation (120%) are standard business rules, likely not complex algorithms like tax or PERT.
+    -   Manual: "Operazioni matematiche semplici o di routine... sono considerate operazioni matematiche semplici". "Somme, saldi, totali e medie". "Calcolo delle imposte" is complex.
+    -   Here it's simple percentage calculation based on time. Likely 1.2 not counted.
+    -   Is there any logic with 4 levels nesting?
+    -   RF02: Date check -> Max bookings -> Penalty check -> Consent check. This is validation (1.1).
+    -   RF04: Time check -> Penalty calc -> Confirm.
+    -   No complex algorithm found.
+    -   Conclusion: "presente": false.
+
+**Sub-category 1.3 Data Formatting:**
+- **Rule:** Count SOLO IF requirement asks to transform format/structure of data: conversions, date/time/amount formats imposed, masking, encryption, multilingual, exchange formats (XML, EDI).
+- **Evidence Search:**
+    -   RNF01: Funziona con le ultime due versioni di Chrome, Edge e Firefox, su PC e smartphone. (Platform support, not formatting).
+    -   RNF02: Italiano; orari sempre in ora italiana (schermo, email, ricevuta, calendario del telefono). (Localization/Formatting).
+    -   RF02: Email di conferma con codice di prenotazione, ricevuta PDF e file da aggiungere al calendario del telefono. (Output formats).
+    -   RNF12: L'elenco del Gestore è scaricabile in Excel (.xlsx). (Output format).
+    -   RNF02: "orari sempre in ora italiana (schermo, email, ricevuta, calendario del telefono)". This implies conversion of time format for output.
+    -   RNF02: "Italiano".
+    -   RF02: "file da aggiungere al calendario del telefono". iCal format?
+    -   RNF12: "scaricabile in Excel (.xlsx)".
+    -   Are these "Data Formatting"?
+    -   RNF02: "orari sempre in ora italiana". Time zone conversion/formatting.
+    -   RF02: "ricevuta PDF". Format conversion (Screen to PDF).
+    -   RF02: "file da aggiungere al calendario". Format conversion (Screen to iCal).
+    -   RNF12: "scaricabile in Excel". Format conversion (Screen to Excel).
+    -   Manual: "Conversioni, formati di data, ora o importo imposti, mascheramento, cifratura, multilingua, formati di scambio (XML, EDI)."
+    -   RNF02: Localization (Italiano) + Time format. (Multilingual/Date format).
+    -   RF02: PDF, iCal. (Exchange formats).
+    -   RNF12: Excel. (Exchange format).
+    -   SCU: Process Element.
+    -   Which PE?
+    -   PE-002 (Prenotare): Generates PDF, iCal. (RF02).
+    -   PE-005 (Consultazione elenco gestore): Generates Excel. (RNF12).
+    -   PE-001, PE-003, PE-004: No specific output format mentioned other than screen/email.
+    -   PE-006: No specific output format.
+    -   RNF02 applies to "schermo, email, ricevuta, calendario".
+    -   So PE-002, PE-005.
+    -   Parameters: "trasformazione" (Bassa, Media, Alta), "DET".
+    -   Transformation:
+        -   PDF: Simple generation from data. (Bassa).
+        -   iCal: Simple generation. (Bassa).
+        -   Excel: Simple generation. (Bassa).
+        -   Time format: Conversion to Italian time zone. (Bassa).
+        -   Multilingual: "Italiano". (Bassa - text display).
+    -   DETs: Data of the booking (Codice, Prezzo, Data, Ora, Campo, Cliente).
+    -   For PE-002: DETs: Prenotazione data. (e.g. Codice, Data, Ora, Prezzo).
+    -   For PE-005: DETs: Elenco prenotazioni. (e.g. Data, Ora, Campo, Cliente, Prezzo).
+    -   I will group by PE.
+    -   PE-002: PDF, iCal, Time format. DETs: Prenotazione (5-6 fields).
+    -   PE-005: Excel, Time format. DETs: Elenco (8-10 fields).
+    -   Wait, RNF02 says "orari sempre in ora italiana". This affects all outputs.
+    -   So PE-002, PE-003, PE-004, PE-005, PE-006 might have time formatting.
+    -   But 1.3 is "Data Formatting" of the data itself.
+    -   I will count PE-002 and PE-005 as they have specific file format requirements (PDF, iCal, Excel).
+    -   PE-002: "ricevuta PDF e file da aggiungere al calendario".
+    -   PE-005: "scaricabile in Excel".
+    -   DETs: For PE-002 (Prenotazione): Codice, Data, Ora, Campo, Prezzo, Cliente. (6 DETs).
+    -   For PE-005 (Elenco): Data, Ora, Campo, Codice, Cliente, Email, Prezzo, Penale, Stato. (9 DETs).
+    -   Transformation: "Bassa" (Conversion to PDF/Excel/iCal).
+    -   Source: R (Requirements).
+
+**Sub-category 1.4 Internal Data Movements:**
+- **Rule:** Count SOLO IF PARTITIONS list at least two and process transfers data from one to another.
+- **Evidence Search:**
+    -   <progetto> says: "PARTIZIONI (nella fase Requirements): non ancora definite".
+    -   Rule: "Con 'nessuna' o 'non ancora definite' la 1.4 non si conta."
+    -   Conclusion: "presente": false.
+
+**Sub-category 1.5 Delivering Added Value to Users by Data Configuration:**
+- **Rule:** Count SOLO IF user value obtained only by configuring reference/decoding data, without code modification.
+- **Evidence Search:**
+    -   RNF05: "I moduli accettano solo invii provenienti dalle pagine del servizio stesso (protezione CSRF)." (Security).
+    -   RNF09: "I promemoria partono automaticamente, con un controllo ogni ora". (Batch).
+    -   RF01: "Campi: Tennis 1-2, Padel 1. Turni da 60 min, 08:00-22:00. Tariffe orarie fisse: tennis 12 €, padel 16 €; turni dalle 18:00 +20%."
+    -   Are these configurable? "Tariffe orarie fisse". "Campi: Tennis 1-2, Padel 1". "Turni da 60 min".
+    -   Usually, fields like Tennis/Padel are hardcoded or DB configured.
+    -   Proposal: "Gestiamo un piccolo circolo con due campi da tennis e uno da padel."
+    -   Requirements: "Campi: Tennis 1-2, Padel 1."
+    -   If they are in the DB and configurable, they count.
+    -   RNF05 in Example A (SpeseCasa) counts "Coinquilini e categorie... si aggiungono, rinominano o tolgono modificando un file di impostazioni, senza modificare il programma".
+    -   Here: "Campi... Tariffe...". "Nessun'altra maggiorazione."
+    -   Is it configurable? "Tariffe orarie fisse". "Nessun'altra maggiorazione". This suggests they might be fixed in code.
+    -   However, RNF05 in Example A explicitly mentions "file di impostazioni". Here, it doesn't explicitly say "configurable".
+    -   But "Campi: Tennis 1-2, Padel 1". Usually sports courts are configurable in such systems.
+    -   RNF09: "I promemoria partono automaticamente...". (Batch).
+    -   RF04: "penale del 50%". Fixed.
+    -   Let's check if there is explicit mention of configuration without code.
+    -   In Example A (SpeseCasa), it says "modificando un file di impostazioni".
+    -   In this project, no explicit "configurabile senza modifiche al codice" text for Courts/Prices.
+    -   However, RNF05 in Project Proposal: "Nessun estraneo deve poter entrare nella parte riservata a noi: anche noi entriamo con il nostro account del sito." (Login).
+    -   Let's look for "configurabile".
+    -   RF01: "Campi: Tennis 1-2, Padel 1."
+    -   RF02: "Tariffe orarie fisse: tennis 12 €, padel 16 €".
+    -   If they are "fisse" (fixed), they might not be configurable.
+    -   But often "fisse" means fixed for this release, but stored in DB.
+    -   Without explicit evidence of "configurazione dati di riferimento", I should not count it.
+    -   Wait, RNF05 in Example A is the key. "Coinquilini e categorie... si aggiungono... modificando un file di impostazioni".
+    -   Here: No such text.
+    -   So "presente": false.
+    -   Wait, RNF09: "I promemoria partono automaticamente...". This is a Batch (3.3).
+    -   Wait, RNF09: "ogni prenotazione riceve al massimo un promemoria".
+    -   This is logic, not configuration.
+    -   So 1.5: "presente": false.
+
+**Sub-category 2.1 User Interfaces:**
+- **Rule:** Count SOLO IF requirement adds or configures UI elements/properties for non-functional purposes (layout, text, accessibility).
+- **Evidence Search:**
+    -   RNF02: Accessibilità WCAG 2.1 AA: tutte le funzioni utilizzabili solo con la tastiera, con elemento attivo sempre visibile; testi con contrasto sufficiente; ogni campo con etichetta.
+        -   Properties: Keyboard access, Focus visibility, Contrast, Labels.
+    -   RNF03: "Accessibilità WCAG 2.1 AA". (Same as RNF02, wait RNF02 is Accessibilità).
+    -   Wait, RNF01: "Funziona con le ultime due versioni di Chrome, Edge e Firefox, su PC e smartphone." (Responsive/Platform).
+    -   RNF04: "Icona '?' accanto ai prezzi del calendario, con la spiegazione delle tariffe". (UI Element).
+    -   RNF06: "La casella non è preselezionata." (Property of checkbox).
+    -   RNF07: "l'altra riceve un messaggio che il turno non è più disponibile." (UI Message).
+    -   RF02: "Email di conferma con codice di prenotazione, ricevuta PDF e file da aggiungere al calendario del telefono." (Output).
+    -   RF04: "un'icona '?' spiega che la penale si paga in sede...". (UI Element).
+    -   RF06: "Il Gestore sceglie il motivo tra...". (Dropdown/Select).
+    -   RNF01: "su PC e smartphone". (Responsive layout).
+    -   SCU: PE-001, PE-002, PE-003, PE-004, PE-005, PE-006.
+    -   Properties:
+        -   Keyboard (RNF02)
+        -   Focus (RNF02)
+        -   Contrast (RNF02)
+        -   Labels (RNF02)
+        -   Icon "?" (RNF04, RF04)
+        -   Checkbox (RNF06 - not pre-selected)
+        -   Message (RNF07)
+        -   Responsive (RNF01)
+    -   Elements: Text box, Button, Label, Icon, Checkbox, Dropdown, Message.
+    -   I need to count "proprieta" (sum of properties) and "elementi_ui" (types).
+    -   SCU: PE-002 (Prenotare): Has most UI elements.
+        -   Fields: Telefono, Data, Campo, Consenso (Checkbox).
+        -   Buttons: Invio.
+        -   Icon: "?" (RNF04).
+        -   Message: Confirmation/Error (RNF07).
+        -   Properties: Keyboard, Focus, Contrast, Labels, Checkbox pre-selection. (5 properties).
+        -   Elements: Text box, Date picker, Dropdown (Campo), Checkbox, Button, Icon, Message. (7 types).
+    -   SCU: PE-004 (Annullare):
+        -   Button: Annulla.
+        -   Message: Penalty confirmation (RNF04).
+        -   Icon: "?" (RNF04).
+        -   Properties: Keyboard, Focus, Contrast, Labels. (4 properties).
+    -   SCU: PE-005 (Gestore):
+        -   Table/Griglia.
+        -   Filters (Date).
+        -   Export (Excel).
+        -   Properties: Keyboard, Focus, Contrast, Labels. (4 properties).
+    -   SCU: PE-001, PE-003:
+        -   Calendar/List.
+        -   Properties: Keyboard, Focus, Contrast, Labels. (4 properties).
+    -   RNF01: Responsive (PC/Smartphone). This affects layout properties.
+    -   I will group by PE.
+    -   PE-002: Properties: Keyboard, Focus, Contrast, Labels, Checkbox pre-selection, Responsive. (6 properties). Elements: Text box, Date picker, Dropdown, Checkbox, Button, Icon, Message. (7 types).
+    -   PE-004: Properties: Keyboard, Focus, Contrast, Labels. (4 properties). Elements: Button, Message, Icon. (3 types).
+    -   PE-005: Properties: Keyboard, Focus, Contrast, Labels, Responsive. (5 properties). Elements: Griglia, Text box, Button, Icon. (4 types).
+    -   PE-001, PE-003: Properties: Keyboard, Focus, Contrast, Labels. (4 properties). Elements: Text box, Icon. (2 types).
+    -   PE-006: Properties: Keyboard, Focus, Contrast, Labels. (4 properties). Elements: Button, Dropdown, Message. (3 types).
+    -   Wait, "elementi_ui" = types of elements impacted (window, menu, icon, text box, button, drop-down list, grid, tab, label...), each type counted once.
+    -   So for PE-002: Text box, Date picker, Dropdown, Checkbox, Button, Icon, Message. (7 types).
+    -   I will estimate properties based on WCAG (Contrast, Labels, Focus, Keyboard) + specific ones (Checkbox pre-selection, Icon).
+    -   Source: R (Requirements).
+
+**Sub-category 2.2 Help Methods:**
+- **Rule:** Count SOLO IF requirement asks for help inside software: tooltip, context help, static pages, user manual, FAQ, video.
+- **Evidence Search:**
+    -   RNF03 (Wait, RNF03 is in Example A, here RNF03 is "Icona '?' accanto ai prezzi del calendario...").
+    -   RNF04: "Icona '?' accanto ai prezzi del calendario, con la spiegazione delle tariffe e della maggiorazione serale."
+    -   RNF04 (RF04): "un'icona '?' spiega che la penale si paga in sede e che, finché non è saldata, non si possono fare altre prenotazioni."
+    -   So there is context help (Icon with explanation).
+    -   SCU: Help Object. "Help Item".
+    -   Help Object: Icon "?" on Calendar (RNF04). Icon "?" on Annullamento (RF04).
+    -   Help Item: Explanation text.
+    -   Parameters: "help_object", "screenshot".
+    -   Help Objects:
+        -   Icon "?" on Calendar (RNF04).
+        -   Icon "?" on Annullamento (RF04).
+        -   Are they the same Help Item? "un'icona '?' spiega...". Likely same type of help item (Tooltip/Modal).
+        -   But different Help Objects (Calendar Icon, Annullamento Icon).
+    -   Parameters: "help_object" = number of help objects. "screenshot" = false (no screenshot mentioned).
+    -   Count: 2 Help Objects (Calendar, Annullamento).
+    -   Wait, RNF04 says "Icona '?' accanto ai prezzi del calendario". RF04 says "un'icona '?' spiega che la penale...".
+    -   So 2 Help Objects.
+    -   Source: R (Requirements).
+
+**Sub-category 2.3 Multiple Input Methods:**
+- **Rule:** Count SOLO IF same input (same DET and logic) arrives with more methods: screen, file, barcode, mobile, etc.
+- **Evidence Search:**
+    -   RF02: "prenotare online da soli". "cellulare... precompilato se presente nel profilo del sito".
+    -   No mention of barcode, file, SMS input for booking.
+    -   RF02: "telefono e computer". (Device types, not input methods).
+    -   No evidence of multiple input methods for the same function.
+    -   Conclusion: "presente": false.
+
+**Sub-category 2.4 Multiple Output Methods:**
+- **Rule:** Count SOLO IF same output (same DET and logic) produced with more methods: screen, PDF, CSV, Excel.
+- **Evidence Search:**
+    -   RF02: "ricevuta PDF e file da aggiungere al calendario del telefono".
+    -   RNF12: "L'elenco del Gestore è scaricabile in Excel (.xlsx), con gli stessi filtri e le stesse colonne mostrate a schermo."
+    -   PE-002 (Prenotare): Output is Confirmation Email (Screen/Email), PDF Receipt, iCal File.
+        -   Methods: Screen (Email/Screen), PDF, iCal.
+        -   DETs: Prenotazione details.
+        -   Additional methods: PDF, iCal.
+    -   PE-005 (Gestore): Output is List (Screen), Excel.
+        -   Methods: Screen, Excel.
+        -   Additional methods: Excel.
+    -   Parameters: "DET", "metodi_aggiuntivi".
+    -   PE-002: DETs: Codice, Data, Ora, Campo, Prezzo, Cliente. (6 DETs). Additional: PDF, iCal. (2 methods).
+    -   PE-005: DETs: Data, Ora, Campo, Codice, Cliente, Prezzo, Penale, Stato. (8 DETs). Additional: Excel. (1 method).
+    -   Source: R (Requirements).
+
+**Sub-category 3.1 Multiple Platforms:**
+- **Rule:** Count SOLO IF same functions must run on more than one software platform: more browsers, OS, languages.
+- **Evidence Search:**
+    -   RNF01: "Funziona con le ultime due versioni di Chrome, Edge e Firefox, su PC e smartphone."
+    -   This implies Browser support (Chrome, Edge, Firefox).
+    -   OS: PC, Smartphone (iOS/Android).
+    -   Parameters: "categoria_piattaforme" (1, 2, 3), "piattaforme".
+    -   Category: Browsers (3). Platforms: Chrome, Edge, Firefox. (3 platforms).
+    -   Category: OS (Mobile vs PC). But usually counted as Browsers if Web App.
+    -   Manual: "Piattaforme software: La piattaforma software è una struttura utilizzata per lo sviluppo di applicazioni software... Piattaforme software: Java, C#, Javascript...".
+    -   RNF01 says "Chrome, Edge e Firefox". This is Browser support (Category 3: Different Browsers).
+    -   Number of platforms: 3 (Chrome, Edge, Firefox).
+    -   Wait, "ultime due versioni". Does it mean 2 versions per browser? Or just 2 versions total? "ultime due versioni di Chrome, Edge e Firefox". Means support latest 2 versions of each.
+    -   Count as 3 platforms (Browsers).
+    -   Category: 3 (Different Browsers).
+    -   Platforms: 3.
+    -   SCU: PE-001 to PE-006 (All functions).
+    -   I will count per PE.
+    -   Parameters: "categoria_piattaforme" = 3, "piattaforme" = 3.
+    -   Source: R (Requirements).
+
+**Sub-category 3.2 Database Technology:**
+- **Rule:** Count SOLO IF, for non-functional purpose (performance, capacity, integrity), create/modify tables, columns, integrity, keys, decoding tables, indices, views, partitions, capacity, queries without changing functionality.
+- **Evidence Search:**
+    -   RNF07: "Se due persone confermano lo stesso turno nello stesso istante, una sola prenotazione va a buon fine; l'altra riceve un messaggio che il turno non è più disponibile."
+        -   This implies Concurrency Control (Locking/Row Versioning). This is a DB Technology change (Integrity/Capacity).
+    -   RNF08: "Se l'invio di un'email... non riesce, l'errore è scritto nel log e non viene ritentato". (Logging).
+    -   RNF06: "Data e ora del consenso sono registrate con la prenotazione." (Additional column).
+    -   RNF05: "protezione CSRF". (Security, not DB).
+    -   RNF11: "L'elenco del Gestore su un intervallo di 6 mesi si apre entro 2 s." (Performance).
+        -   Implies Indexing or Optimization.
+    -   RNF09: "I promemoria partono automaticamente, con un controllo ogni ora". (Batch).
+    -   RNF07 implies DB locking.
+    -   RNF06 implies adding "Data e ora del consenso" column to Prenotazione table.
+    -   RNF11 implies Index on Date/Status for performance.
+    -   Parameters: "RET", "DET" of FTR, "modifiche" (List of types 1-6).
+    -   Types:
+        -   Type 1: Business tables. (Add column "Data e ora del consenso").
+        -   Type 3: Indices (For performance RNF11).
+        -   Type 6: Queries modified (For locking RNF07).
+    -   FTR: Prenotazione.
+    -   DETs/RETs: Prenotazione has DETs (Codice, Data, Ora, Campo, Prezzo, Cliente, Penale, Stato, Consenso_Data, Consenso_Ora).
+    -   Modifications: [1, 3, 6].
+    -   SCU: PE-002 (Prenotare), PE-005 (Gestore), PE-006 (Annullare).
+    -   I will count per PE where DB changes are required.
+    -   PE-002: Adds Consenso columns (Type 1). Performance Index (Type 3). Concurrency Lock (Type 6).
+    -   PE-005: Performance Index (Type 3).
+    -   PE-006: Concurrency Lock (Type 6).
+    -   Parameters: "modifiche" = [1, 3, 6]. "DET", "RET" of Prenotazione.
+    -   DETs: ~10. RETs: 1 (Prenotazione).
+    -   Complexity: High (>50 DET, >5 RET).
+    -   Source: R (Requirements).
+
+**Sub-category 3.3 Batch Processes:**
+- **Rule:** Count SOLO IF batch runs inside boundary without data crossing, not in 3.2, 1.1, 1.2.
+- **Evidence Search:**
+    -   RNF09: "I promemoria partono automaticamente, con un controllo ogni ora, senza intervento del Gestore; ogni prenotazione riceve al massimo un promemoria."
+    -   This is a Batch Process (Scheduled job).
+    -   SCU: "Promemoria".
+    -   Parameters: "FTR", "DET".
+    -   FTR: Prenotazione.
+    -   DETs: Data Turno, Cliente, Email.
+    -   Source: R (Requirements).
+
+**Sub-category 4.1 Component Based Software:**
+- **Rule:** Count SOLO IF process uses components within app limits to integrate with pre-existing software or build components.
+- **Evidence Search:**
+    -   Proposal: "I nostri clienti hanno già un account sul sito del circolo. Vorremmo che, entrando con lo stesso account...".
+    -   RNF04: "Accesso tramite SSO con il sito del circolo... In questo rilascio l'SSO è simulato (vedi architettura)."
+    -   This implies integration with an external system (Site del circolo).
+    -   Is it a component? "SSO è simulato".
+    -   RNF04: "In questo rilascio l'SSO è simulato".
+    -   Example B (GiroPalestre) counts "Registro ordini (componente esistente)" in 4.1.
+    -   Here: "sito del circolo". Is it a component?
+    -   RNF04: "SSO è simulato".
+    -   If it's an external system integration, it might be 4.2 (Interfaces) or 1.4 (Movements).
+    -   4.1 is "Component Based Software". "Integrarsi con software pre-esistente".
+    -   "sito del circolo" is pre-existing software.
+    -   But "SSO è simulato".
+    -   Example B: "Registro ordini (componente esistente)... Usare il Registro ordini così com'è". This was counted in 4.1.
+    -   Here: "sito del circolo".
+    -   Is it a component? "componente software... eseguibile... incapsulato".
+    -   SSO is a protocol, not a component per se.
+    -   However, "Registro ordini" in Example B was a component.
+    -   Here, "sito del circolo" is an external system.
+    -   Usually, external system integration is 4.2 (Interfaces).
+    -   4.1 is for internal components.
+    -   I will count "presente": false unless there's an internal component.
+    -   Wait, "sito del circolo" is outside the boundary ("Fuori: login e registrazione utenti...").
+    -   So it's an external interface.
+    -   Conclusion: "presente": false.
+
+**Sub-category 4.2 Multiple Input / Output Interfaces:**
+- **Rule:** Count SOLO IF same data exchange with other systems passes through additional interfaces with same technology, without changing functionality.
+- **Evidence Search:**
+    -   RNF04: "Accesso tramite SSO con il sito del circolo".
+    -   Is there more than one interface? "sito del circolo".
+    -   No mention of multiple interfaces (A1, A2, A3 in Example B).
+    -   Conclusion: "presente": false.
+
+**Summary of Counts:**
+1.1: PE-002, PE-004, PE-006, PE-005. (Validation).
+1.2: False.
+1.3: PE-002, PE-005. (PDF, Excel, iCal).
+1.4: False (Partitions not defined).
+1.5: False (No explicit config).
+2.1: PE-001 to PE-006. (UI Properties/Elements).
+2.2: 2 Help Objects (Icon?).
+2.3: False.
+2.4: PE-002, PE-005. (PDF, Excel, iCal).
+3.1: PE-001 to PE-006. (Browsers).
+3.2: PE-002, PE-005, PE-006. (DB Changes).
+3.3: PE-002 (Promemoria).
+4.1: False.
+4.2: False.
+
+**Refining Parameters:**
+- 1.1: "livelli_annidamento", "DET".
+- 1.3: "trasformazione", "DET".
+- 2.1: "proprieta", "elementi_ui".
+- 2.2: "help_object", "screenshot".
+- 2.4: "DET", "metodi_aggiuntivi".
+- 3.1: "categoria_piattaforme", "piattaforme".
+- 3.2: "RET", "DET", "modifiche".
+- 3.3: "FTR", "DET".
+
+**Estimation:**
+- 1.1:
+    -   PE-002: Levels 2, DET 7.
+    -   PE-004: Levels 2, DET 4.
+    -   PE-005: Levels 1, DET 2.
+    -   PE-006: Levels 1, DET 2.
+- 1.3:
+    -   PE-002: Trasf "Bassa", DET 6.
+    -   PE-005: Trasf "Bassa", DET 9.
+- 2.1:
+    -   PE-002: Prop 6, UI 7.
+    -   PE-004: Prop 4, UI 3.
+    -   PE-005: Prop 5, UI 4.
+    -   PE-001, PE-003, PE-006: Prop 4, UI 2/3.
+- 2.2:
+    -   Help Object 2, Screenshot false.
+- 2.4:
+    -   PE-002: DET 6, Methods 2.
+    -   PE-005: DET 9, Methods 1.
+- 3.1:
+    -   PE-001 to PE-006: Cat 3, Platforms 3.
+- 3.2:
+    -   PE-002: RET 1, DET 10, Mods [1, 3, 6].
+    -   PE-005: RET 1, DET 10, Mods [3].
+    -   PE-006: RET 1, DET 10, Mods [6].
+- 3.3:
+    -   PE-002 (Promemoria): FTR 1, DET 3.
+
+**JSON Structure:**
+- 14 sub-categories.
+- "presente": true if elements list not empty.
+- "elementi": list of objects with scu, requisiti, parametri, stimati, fonte, evidenza.
+
+**Check on 3.1:**
+- RNF01: "Chrome, Edge e Firefox".
+- Category 3: Different Browsers.
+- Platforms: 3.
+- SCU: All PEs.
+- Parameters: "categoria_piattaforme" = 3, "piattaforme" = 3.
+
+**Check on 3.2:**
+- "modifiche" = List of numbers.
+- Type 1: Add columns (Consenso).
+- Type 3: Index (Performance).
+- Type 6: Query (Concurrency).
+- FTR: Prenotazione.
+- RET: 1.
+- DET: ~10.
+
+**Check on 2.2:**
+- Help Objects: 2 (Icon Calendar, Icon Annullamento).
+- Screenshot: false.
+- SCU: Help Item name? "Icona '?'".
+- Wait, SCU for 2.2 is "Help Object". "scu" = "Help Object name".
+- I will use "Icona '?' Calorie" and "Icona '?' Annullamento".
+
+**Check on 1.4:**
+- Partitions not defined. "presente": false.
+
+**Check on 1.5:**
+- No explicit config. "presente": false.
+
+**Check on 4.1:**
+- "sito del circolo" is external. "presente": false.
+
+**Check on 4.2:**
+- No multiple interfaces. "presente": false.
+
+**Check on 2.3:**
+- No multiple input methods. "presente": false.
+
+**Check on 1.2:**
+- No complex logic. "presente": false.
+
+**Final check on "stimati":**
+- "livelli_annidamento", "DET", "proprieta", "elementi_ui", "help_object", "screenshot", "metodi_aggiuntivi", "categoria_piattaforme", "piattaforme", "RET", "modifiche", "FTR".
+- If I estimate DETs, put in "stimati".
+- If I know them, don't.
+- Since I don't have DB schema, DETs are estimated. So DETs in "stimati".
+- Levels are estimated. So "livelli_annidamento" in "stimati".
+- Properties/Elements in 2.1 are estimated based on text. "proprieta", "elementi_ui" in "stimati".
+- "categoria_piattaforme", "piattaforme" are known from RNF01. Not estimated.
+- "modifiche" are known from text. Not estimated.
+- "FTR" is known.
+- "help_object" is known (2).
+- "screenshot" is known (false).
+- "metodi_aggiuntivi" is known (2, 1).
+- "trasformazione" is known (Bassa).
+
+**Wait, one detail:**
+- 3.1: "categoria_piattaforme" key is "categoria_piattaforme". "piattaforme" key is "piattaforme".
+- 3.2: "RET", "DET", "modifiche".
+- 1.1: "livelli_annidamento", "DET".
+- 1.3: "trasformazione", "DET".
+- 2.1: "proprieta", "elementi_ui".
+- 2.2: "help_object", "screenshot".
+- 2.4: "DET", "metodi_aggiuntivi".
+- 3.3: "FTR", "DET".
+
+**Re-evaluating 3.2:**
+- RNF06: "Data e ora del consenso sono registrate con la prenotazione." -> Type 1 (Add columns).
+- RNF11: "L'elenco del Gestore... si apre entro 2 s." -> Type 3 (Index).
+- RNF07: "Se due persone confermano... una sola prenotazione va a buon fine". -> Type 6 (Query/Logic).
+- So "modifiche": [1, 3, 6].
+- RET: 1 (Prenotazione).
+- DET: Estimated ~10.
+
+**Re-evaluating 3.3:**
+- RNF09: "I promemoria partono automaticamente...".
+- SCU: "Promemoria".
+- FTR: Prenotazione.
+- DET: Data, Ora, Cliente. (3).
+
+**Re-evaluating 2.1:**
+- RNF02: WCAG 2.1 AA.
+- Properties: Keyboard, Focus, Contrast, Labels. (4).
+- Plus specific: Checkbox pre-selection (1), Icon (1).
+- Total 6 for PE-002.
+- Elements: Text box, Date picker, Dropdown, Checkbox, Button, Icon, Message. (7).
+- I will list elements for each PE.
+
+**Re-evaluating 1.1:**
+- PE-002: DET 7 (Telefono, Data, Max, Penalty, Consent, CSRF, Turno). Levels 2.
+- PE-004: DET 4 (Data Turno, Data Annullo, Prezzo, Penale). Levels 2.
+- PE-005: DET 2 (Data Inizio, Data Fine). Levels 1.
+- PE-006: DET 2 (Data Turno, Data Selezione). Levels 1.
+- Stimati: DET, Livelli.
+
+**Re-evaluating 1.3:**
+- PE-002: PDF, iCal. DET 6. Trasf "Bassa".
+- PE-005: Excel. DET 9. Trasf "Bassa".
+- Stimati: DET.
+
+**Re-evaluating 2.4:**
+- PE-002: PDF, iCal. DET 6. Methods 2.
+- PE-005: Excel. DET 9. Methods 1.
+- Stimati: DET.
+
+**Re-evaluating 2.2:**
+- Help Object: "Icona '?'".
+- Count: 2.
+- Screenshot: false.
+- Stimati: None.
+
+**Re-evaluating 3.1:**
+- Cat 3. Platforms 3.
+- Not estimated.
+
+**Re-evaluating 4.1:**
+- False.
+
+**Re-evaluating 4.2:**
+- False.
+
+**Re-evaluating 1.4:**
+- False.
+
+**Re-evaluating 1.5:**
+- False.
+
+**Re-evaluating 1.2:**
+- False.
+
+**Re-evaluating 2.3:**
+- False.
+
+**Re-evaluating 3.2:**
+- PE-002: RET 1, DET 10, Mods [1, 3, 6].
+- PE-005: RET 1, DET 10, Mods [3].
+- PE-006: RET 1, DET 10, Mods [6].
+- Stimati: DET.
+
+**Re-evaluating 3.3:**
+- PE-002: FTR 1, DET 3.
+- Stimati: DET.
+
+**Ordering:**
+1.1, 1.2, 1.3, 1.4, 1.5, 2.1, 2.2, 2.3, 2.4, 3.1, 3.2, 3.3, 4.1, 4.2.
+
+**JSON Keys:**
+- "codice"
+- "presente"
+- "elementi": list of { "scu", "requisiti", "parametri", "stimati", "fonte", "evidenza" }
+
+**Constraint:** "Una voce per ognuna delle 14 sotto-categorie elencate nella <domanda>, nello stesso ordine".
+**Constraint:** "Un elemento per SCU; più elementi nella stessa sotto-categoria solo quando il catalogo li separa".
+**Constraint:** "stimati": le chiavi dei parametri stimati o null; altrimenti [].
+**Constraint:** "fonte": riferimento breve.
+**Constraint:** "evidenza": max 25 words.
+
+**Final check on 3.1:**
+- "categoria_piattaforme" = 3 (Different Browsers).
+- "piattaforme" = 3.
+- Source: RNF01.
+
+**Final check on 2.1:**
+- "elementi_ui": list of strings? No, the parameter key is "elementi_ui". The value should be the count?
+- Catalog: "elementi_ui" = types of element impatti. "ogni tipo contato una volta".
+- Wait, "parametri: "elementi_ui" = tipi di elemento impattati... ogni tipo contato una volta."
+- Is it a number or a list?
+- Example A: "2.1 User Interfaces: 86".
+- Catalog: "parametri: "elementi_ui" = tipi di elemento impattati... ogni tipo contato una volta."
+- Usually it's a count. "2*# UI element unici".
+- So "elementi_ui" should be a number.
+- "proprieta" = sum of properties.
+- So parameters: "proprieta": 6, "elementi_ui": 7.
+
+**Final check on 1.1:**
+- "livelli_annidamento": number.
+- "DET": number.
+
+**Final check on 1.3:**
+- "trasformazione": string ("Bassa", "Media", "Alta").
+- "DET": number.
+
+**Final check on 2.2:**
+- "help_object": number.
+- "screenshot": boolean.
+
+**Final check on 2.4:**
+- "DET": number.
+- "metodi_aggiuntivi": number.
+
+**Final check on 3.2:**
+- "RET": number.
+- "DET": number.
+- "modifiche": list of numbers.
+
+**Final check on 3.3:**
+- "FTR": number.
+- "DET": number.
+
+**Final check on 4.1:**
+- "presente": false.
+
+**Final check on 4.2:**
+- "presente": false.
+
+**Final check on 1.4:**
+- "presente": false.
+
+**Final check on 1.5:**
+- "presente": false.
+
+**Final check on 1.2:**
+- "presente": false.
+
+**Final check on 2.3:**
+- "presente": false.
+
+**Ready to construct JSON.**

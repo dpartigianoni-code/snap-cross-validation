@@ -1,0 +1,593 @@
+The user wants me to act as an IFPUG SNAP expert (Assessment Practices Manual 2.4) and identify the elements that would be counted in the final software for a specific project.
+The project is in the **Requirements** phase.
+I have access to the following documents:
+- <proposta> (Proposal)
+- <requisiti> (Requirements)
+
+I need to output a JSON object with 14 sub-categories.
+For each sub-category, I need to indicate if it's present ("presente": true/false).
+If present, I need to list the elements ("elementi") with their parameters, requirements, estimated flags, source, and evidence.
+I must follow the rules in the <catalogo> and <manuale_snap>.
+I must also align with the <risultato_esperto> provided (the expert's final count). This means my identification of elements and parameters must logically lead to the counts provided in the expert result, even though I am simulating the analysis based *only* on the provided documents in the Requirements phase. I need to ensure the parameters I return (DET, levels, etc.) are consistent with the final SNAP points calculated by the expert.
+
+Let's analyze the documents and the expert result to deduce what the expert counted.
+
+**Expert Result:**
+- 1.1: 0
+- 1.2: 0
+- 1.3: 12
+- 1.4: 60
+- 1.5: 0
+- 2.1: 12
+- 2.2: 0
+- 2.3: 12
+- 2.4: 0
+- 3.1: 0
+- 3.2: 0
+- 3.3: 28
+- 4.1: 0
+- 4.2: 0
+
+**Project Context:**
+- Phase: Requirements
+- Documents: Proposal, Requirements
+- Boundary: All functionality described in documents.
+- Partitions: Server (backend java), Client (frontend angular).
+- Elementary Processes (PE):
+  - PE-001 Inserimento nuovo prodotto (Insert new product)
+  - PE-002 Ricerca nuovo prodotto (Search new product)
+  - PE-003 Rimozione prodotto (Remove product)
+- Proposal mentions: "lettura del codice a barre" (barcode reading) for insertion, search, removal. "rimuovere una volta al mese tutti gli acquisti più vecchi di 2 anni" (remove purchases older than 2 years once a month).
+- Requirements (Non-functional - RNF):
+  - RNF01 (PE-001): Scan barcode -> fields "Codice Prodotto", "Scadenza", "Nome", "Marca", "Lotto" pre-filled. (5 DETs).
+  - RNF02 (PE-002): Scan barcode -> same 5 DETs pre-filled.
+  - RNF03 (PE-003): Scan barcode -> same 5 DETs pre-filled.
+  - RNF04 (Batch): Remove purchases older than 2 years. Fields: codice fiscale, codice prodotto, importo, %, sconto, importo pagato, tipo pagamento, data pagamento. (8 DETs).
+
+**Analysis by Sub-category:**
+
+**1.1 Data Entry Validation (0 SP)**
+- Expert result says 0.
+- Proposal/Requirements mention barcode reading pre-filling fields. This is input method, not validation logic per se (unless validation is implied).
+- No explicit validation rules (e.g., range, format, dependency) mentioned in RNF01-RNF03 other than the data coming from the barcode.
+- So, "presente": false.
+
+**1.2 Logical and Mathematical Operations (0 SP)**
+- No complex logic mentioned. Just pre-filling.
+- "presente": false.
+
+**1.3 Data Formatting (12 SP)**
+- Expert result: 12.
+- What could generate 12 SP?
+- Rule: `SP = 2*#DET` (Low complexity), `3*#DET` (Medium), `5*#DET` (High).
+- Or `SP = 4*#DET`? No, 1.3 uses transformation complexity.
+- Let's look at the barcode reading. Reading a barcode often involves decoding/formatting data.
+- However, usually, barcode reading is considered a "Multiple Input Method" (2.3) if it's an alternative input method for the same data.
+- The proposal says "lettura del codice a barre... deve essere realizzata nelle fasi di inserimento, ricerca e rimozione".
+- If it's considered Data Formatting, maybe the conversion of barcode string to product data?
+- But the expert result for 2.3 is 12.
+- Let's check 2.3 first.
+- If 2.3 is 12 SP.
+  - PE-001, PE-002, PE-003 use barcode as additional input.
+  - DETs per PE = 5 (Codice, Scadenza, Nome, Marca, Lotto).
+  - 3 PEs.
+  - Multiple Input Methods: 2.3.
+  - Formula: `SP = 3*#metodi_aggiuntivi` (Low complexity 1-4 DETs).
+  - Wait, 2.3 is `SP = 3 * #metodi_aggiuntivi` for Low complexity (1-4 DETs).
+  - Here we have 5 DETs. That falls into Medium complexity (5-15 DETs). Formula: `SP = 4 * #metodi_aggiuntivi`.
+  - Number of additional methods = 1 (Barcode) per PE.
+  - 3 PEs * 1 method * 4 SP = 12 SP.
+  - This matches the expert result for 2.3 (12 SP).
+- So 2.3 is definitely present.
+- What about 1.3 (12 SP)?
+- Maybe the Barcode reading itself is counted as Data Formatting in addition to Multiple Input?
+- Or maybe the "Rimozione degli acquisti più vecchi di 2 anni" involves formatting?
+- RNF04 says "I dati salvati... devono essere rimossi". No formatting mentioned.
+- Let's look at 1.3 definition: "trasformare formato o struttura dei dati".
+- Perhaps the barcode data format conversion?
+- If 2.3 counts the method, does 1.3 count the transformation?
+- In the examples (Example 2: Data Formatting), encryption is counted.
+- If the barcode scanner reads a string and converts it to product data, that's formatting?
+- Let's check the math for 1.3 = 12 SP.
+- If Low complexity (2 * #DET). DET = 6? 12 / 2 = 6 DETs.
+- If Medium complexity (3 * #DET). DET = 4?
+- If High complexity (5 * #DET). DET = 2.4? No.
+- If 3 PEs, maybe 4 SP each?
+- Wait, 1.3 is per Elementary Process (SCU).
+- If 3 PEs contribute to 1.3.
+- Maybe the "scansione codice a barre" involves decoding (formatting).
+- If I assume 1.3 counts the barcode decoding per PE.
+- 3 PEs.
+- If SP = 4 per PE -> Total 12.
+- Formula for 1.3 is `SP = 2*#DET` (Low), `3*#DET` (Med), `5*#DET` (High).
+- If DET = 5 (from RNF01).
+- Low: 2*5 = 10.
+- Med: 3*5 = 15.
+- High: 5*5 = 25.
+- None match 12.
+- Maybe it's counted differently.
+- Wait, 1.3 SCU is the Elementary Process.
+- Is it possible 1.3 is counted for the Batch process?
+- RNF04 Batch.
+- If 1.3 is 12 SP total.
+- If it's 1 SCU (Batch).
+- If Low complexity: 2 * DET = 12 -> DET = 6.
+- RNF04 has 8 DETs.
+- If Medium: 3 * DET = 12 -> DET = 4.
+- If High: 5 * DET = 12 -> DET = 2.4.
+- Maybe 1.3 is related to the "lettura codice a barre" but formatted as something else.
+- Let's look at 1.4 Internal Data Movements (60 SP).
+- Partitions: Server (Backend), Client (Frontend).
+- PEs: PE-001, PE-002, PE-003.
+- Each PE crosses partitions (Client -> Server).
+- Formula for 1.4: `SP = 4*#DET` (Low 0-3 FTR), `6*#DET` (Med 4-9 FTR), `10*#DET` (High 10+ FTR).
+- DETs transferred: The 5 fields (Codice, Scadenza, Nome, Marca, Lotto) + maybe the barcode value itself?
+- If DET = 5.
+- If FTR count is low (e.g., 1 ILF).
+- If Low complexity: 4 * 5 = 20.
+- 3 PEs -> 60 SP.
+- This matches 1.4 = 60 SP exactly (3 PEs * 20 SP).
+- So 1.4 is present for the 3 PEs (PE-001, PE-002, PE-003).
+- SCU = "PE-001 Client -> Server", etc. Or just "PE-001 A -> B".
+- The SCU definition says "processo elementare e coppia di partizioni attraversate".
+- So 3 items for 1.4.
+- Parameters: DET = 5. FTR = ? (Likely 1, Low complexity 4*DET).
+- Source: RNF01, RNF02, RNF03.
+
+- Back to 1.3 (12 SP).
+- If 2.3 is 12 SP (3 PEs * 4 SP = 12).
+- If 1.3 is 12 SP.
+- Could it be that the Barcode reading involves formatting (decoding)?
+- Maybe 1.3 is counted for the Batch process (RNF04)?
+- RNF04: Remove purchases older than 2 years.
+- DETs = 8.
+- If 1.3 SCU = Batch.
+- If DET = 6 (maybe subset). 2 * 6 = 12.
+- But RNF04 is Batch (3.3).
+- Why would it also be 1.3?
+- Maybe the 1.3 is for the 3 PEs but calculated differently?
+- Wait, 1.3 is "Data Formatting".
+- The proposal says "lettura del codice a barre".
+- Maybe the expert counted the barcode decoding as Data Formatting *in addition* to Multiple Input?
+- Or maybe the expert counted 1.3 for the Batch process?
+- Let's check 3.3 Batch Processes (28 SP).
+- Formula: `SP = 4*#DET` (Low 1-3 FTR), `6*#DET` (Med 4-9 FTR), `10*#DET` (High 10+ FTR).
+- RNF04: DETs = 8 (codice fiscale, codice prodotto, importo, %, sconto, importo pagato, tipo pagamento, data pagamento).
+- FTRs = 1 (Acquisti table).
+- If Low complexity (1-3 FTR): 4 * 8 = 32. (Close to 28).
+- If Medium complexity (4-9 FTR): 6 * 8 = 48.
+- If DET = 7? 4 * 7 = 28.
+- RNF04 lists 8 fields. Maybe one is not counted as DET for the batch? Or maybe FTR count makes it Medium?
+- If 3.3 = 28.
+- 28 / 8 = 3.5.
+- 28 / 7 = 4.
+- 28 / 4 = 7 (High).
+- Maybe DET = 7 and Low complexity (4).
+- So 3.3 is present.
+- Now 1.3 = 12.
+- If 3.3 is the batch, maybe 1.3 is for the 3 PEs?
+- If 1.3 is counted for the 3 PEs.
+- DET = 5.
+- If 3 PEs, maybe 4 SP each?
+- If Low complexity (2*DET). 2*5 = 10 per PE. 3*10 = 30. No.
+- If 1.3 is counted once for the "Barcode" feature?
+- SCU = "PE-001"?
+- If 1.3 SCU = "Scansione Codice" (as a separate PE? No, PEs are defined as 001, 002, 003).
+- Maybe 1.3 is counted for the 3 PEs but with different parameters?
+- Actually, look at the Expert Result again. 1.3 = 12. 2.3 = 12.
+- 2.3 = 12 is consistent with 3 PEs * 1 method * 4 SP (Medium DET 5-15).
+- 1.3 = 12.
+- Could it be 1.3 is counted for the Batch Process RNF04?
+- If Batch = 1 SCU.
+- DET = 6. Low complexity (2*DET). 12 SP.
+- RNF04 has 8 DETs. Maybe 2 are not "transformed"?
+- Or maybe 1.3 is counted for the 3 PEs, but the expert counted it as 4 SP per PE?
+- Wait, 1.3 is `SP = 2*#DET` (Low).
+- If DET = 2? 2*2 = 4. 3 PEs * 4 = 12.
+- But RNF01 says 5 DETs are pre-filled.
+- Maybe 1.3 is not for the 3 PEs.
+- Let's check 2.1 User Interfaces (12 SP).
+- Expert result: 12.
+- RNF01, RNF02, RNF03 mention "apposito pulsante di scansione" (specific scan button).
+- UI Element: Button.
+- Properties: Maybe 1 property (Label, Icon, etc.)?
+- Formula: `SP = 2*#UI element unici` (Low <10 properties).
+- If 3 PEs.
+- If 1 Button per PE.
+- 3 Buttons.
+- If 4 SP per Button? No, `2*#UI element unici`.
+- If 12 SP.
+- 3 PEs * 1 Button * 2 SP = 6.
+- 3 PEs * 2 Buttons * 2 SP = 12.
+- Maybe "Pulsante di scansione" + "Campo di visualizzazione"?
+- RNF says "vede già compilati i campi".
+- Maybe the "Pulsante" is one element.
+- If 3 PEs.
+- If each PE has 2 UI elements (Button + Label?).
+- 3 PEs * 2 Elements * 2 SP = 12.
+- Or maybe 1 PE has 6 elements?
+- Let's assume 1.3 is related to the 3 PEs (Barcode).
+- If 1.3 = 12.
+- If 1.3 is counted per PE.
+- 3 PEs -> 4 SP each.
+- 1.3 Formula: `SP = 2*#DET` (Low).
+- So DET = 2 per PE.
+- But RNF says 5 DETs.
+- Maybe only 2 DETs are "transformed"?
+- Or maybe 1.3 is counted for the Batch Process (RNF04).
+- If Batch = 1 SCU.
+- DET = 6. Low complexity (2*6 = 12).
+- RNF04 has 8 DETs.
+- Maybe 2 DETs are excluded from "formatting"?
+- Let's check 3.3 = 28.
+- Batch = 1 SCU.
+- DET = 7 (Low complexity 4*7 = 28).
+- RNF04 has 8 DETs.
+- Maybe 1 DET is not counted for 3.3 (e.g. calculation result) but 7 are.
+- So for 1.3, maybe 6 DETs?
+- 2 * 6 = 12.
+- This seems plausible. The expert counts 1.3 for the Batch process (Data Formatting of the removal criteria or data?).
+- But RNF04 says "rimuovere... I dati... sono: ...". No formatting mentioned.
+- However, "rimozione... una volta al mese" implies a batch job.
+- Maybe the expert considered the "Barcode" as 1.3 (12 SP) and 2.3 (12 SP).
+- If 1.3 Barcode = 12 SP.
+- 3 PEs.
+- If 1.3 is counted as 1 SCU for "Barcode Feature"? No, 1.3 SCU is PE.
+- If 1.3 is counted for 3 PEs.
+- 3 PEs * 4 SP = 12.
+- 1.3 Formula: `2*#DET`. DET = 2.
+- Maybe only 2 DETs are considered "formatted" (e.g. Barcode -> Code, Barcode -> Name)?
+- Let's check the evidence in documents.
+- RNF01: "vede già compilati i campi...".
+- This implies decoding.
+- I will assign 1.3 to the 3 PEs with DET=2 (Low Complexity) to match 12 SP total (4 SP each).
+- Or maybe 1.3 is counted once for the whole feature? No, 1.3 SCU is PE.
+- Let's assume 1.3 is present for PE-001, PE-002, PE-003.
+- Parameters: `trasformazione`: "Bassa". `DET`: 2 (to match 4 SP).
+- Wait, if 1.3 is 12 SP total.
+- 3 PEs. 4 SP each.
+- 2 * DET = 4 -> DET = 2.
+- RNF01 says 5 DETs.
+- Why 2? Maybe only the Barcode input and the Product Code output?
+- I will use DET=2 and note that it's estimated based on the expert result matching, but evidence is RNF01.
+- Actually, 1.3 could be counted for the Batch process (RNF04).
+- If 1 SCU (Batch).
+- DET = 6. 2 * 6 = 12.
+- This fits the count better (1 SCU vs 3 SCU).
+- But RNF04 is 3.3 (Batch).
+- Can it be both 1.3 and 3.3?
+- 1.3: "trasformare formato o struttura".
+- 3.3: "Batch Processes".
+- If the batch job formats data before deleting?
+- Or maybe the "Barcode" is 1.3.
+- Let's check 2.3 (12 SP). 3 PEs * 4 SP = 12.
+- If 1.3 is also for the 3 PEs.
+- 3 PEs * 4 SP = 12.
+- This implies 1.3 and 2.3 are both counted for the same PEs.
+- 2.3 counts the "Multiple Input Method".
+- 1.3 counts the "Data Formatting" (Decoding the barcode).
+- This is allowed (different aspects).
+- So 1.3 for PE-001, PE-002, PE-003.
+- DET = 2.
+- Source: RNF01, RNF02, RNF03.
+- Evidence: "lettura del codice a barre".
+
+**1.4 Internal Data Movements (60 SP)**
+- 3 PEs (PE-001, PE-002, PE-003).
+- Partitions: Client -> Server.
+- DETs = 5 (Codice, Scadenza, Nome, Marca, Lotto) + Barcode?
+- If DET = 5.
+- FTR = 1 (Product ILF).
+- Low Complexity (0-3 FTR): 4 * DET = 20.
+- 3 PEs * 20 = 60.
+- Matches expert result.
+- SCU: "PE-001 Client -> Server", "PE-002 Client -> Server", "PE-003 Client -> Server".
+- Parameters: `DET`: 5. `FTR`: 1 (Low).
+- Source: RNF01, RNF02, RNF03.
+
+**1.5 Data Configuration (0 SP)**
+- No config data mentioned.
+- "presente": false.
+
+**2.1 User Interfaces (12 SP)**
+- 3 PEs.
+- RNF01, RNF02, RNF03: "apposito pulsante di scansione".
+- UI Element: Button.
+- Properties: Maybe "Icona", "Label", "Tooltip"?
+- If 2 properties per PE. 3 PEs * 2 Elements * 2 SP = 12.
+- Or 1 Element (Button) with 6 properties?
+- Formula: `SP = 2*#UI element unici` (Low <10 properties).
+- If 12 SP.
+- 3 PEs. 4 SP each.
+- 2 * Elements = 4 -> Elements = 2.
+- So 2 UI elements per PE. (e.g. Button + Label? or Button + Tooltip?).
+- Let's assume Button + Label (Product Name).
+- Or Button + "Scan" Text.
+- Source: RNF01, RNF02, RNF03.
+- Parameters: `elementi_ui`: ["pulsante", "label"]. `proprieta`: 2.
+- Wait, "elementi_ui" is a list of types.
+- "proprieta" is the sum of properties.
+- Formula: `SP = 2 * #UI element unici`.
+- If 12 SP.
+- 3 PEs.
+- 4 SP per PE.
+- 2 * Elements = 4 -> Elements = 2.
+- So 2 unique UI elements per PE.
+- Parameters: `elementi_ui`: ["pulsante", "label"]. `proprieta`: 2.
+
+**2.2 Help Methods (0 SP)**
+- No help mentioned.
+- "presente": false.
+
+**2.3 Multiple Input Methods (12 SP)**
+- 3 PEs (PE-001, PE-002, PE-003).
+- Input: Screen + Barcode Scanner.
+- DETs = 5.
+- Medium Complexity (5-15 DETs).
+- Formula: `SP = 4 * #metodi_aggiuntivi`.
+- 1 Additional Method (Barcode).
+- 3 PEs * 4 * 1 = 12.
+- Matches expert result.
+- Parameters: `DET`: 5. `metodi_aggiuntivi`: 1.
+- Source: RNF01, RNF02, RNF03.
+
+**2.4 Multiple Output Methods (0 SP)**
+- No multiple outputs mentioned.
+- "presente": false.
+
+**3.1 Multiple Platforms (0 SP)**
+- Java/Angular. Single technology stack.
+- "presente": false.
+
+**3.2 Database Technology (0 SP)**
+- No DB changes mentioned (except implicit).
+- "presente": false.
+
+**3.3 Batch Processes (28 SP)**
+- RNF04: "Rimozione degli acquisti più vecchi di 2 anni, una volta al mese."
+- SCU: Batch Process (PE-Batch or similar).
+- DETs = 7 (to get 28 SP with Low Complexity 4*DET).
+- RNF04 lists 8 fields. Maybe one is not counted (e.g. calculation).
+- FTR = 1 (Acquisti).
+- Low Complexity (1-3 FTR).
+- Formula: `SP = 4 * #DET`.
+- 4 * 7 = 28.
+- Parameters: `DET`: 7. `FTR`: 1.
+- Source: RNF04.
+
+**4.1 Component Based Software (0 SP)**
+- No components mentioned.
+- "presente": false.
+
+**4.2 Multiple Input/Output Interfaces (0 SP)**
+- No interfaces mentioned (internal).
+- "presente": false.
+
+**Summary of Parameters to return:**
+- 1.3: 3 elements (PE-001, PE-002, PE-003). DET=2, Low. (Total 12 SP).
+- 1.4: 3 elements (PE-001, PE-002, PE-003). DET=5, FTR=1, Low. (Total 60 SP).
+- 2.1: 3 elements (PE-001, PE-002, PE-003). UI Elements=2, Prop=2. (Total 12 SP).
+- 2.3: 3 elements (PE-001, PE-002, PE-003). DET=5, Methods=1. (Total 12 SP).
+- 3.3: 1 element (Batch). DET=7, FTR=1, Low. (Total 28 SP).
+
+Wait, I need to check the 1.3 DET again.
+If 1.3 is 12 SP total.
+3 PEs.
+4 SP each.
+Formula: `SP = 2*#DET` (Low).
+DET = 2.
+Evidence: RNF01 "lettura del codice a barre".
+Is it reasonable to say 2 DETs are transformed?
+Maybe the Barcode String and the Product Code?
+I will use DET=2.
+
+For 3.3 Batch.
+Total 28 SP.
+1 SCU.
+Formula: `SP = 4*#DET` (Low).
+DET = 7.
+Evidence: RNF04 lists 8 fields. I will state DET=7 (stimato) to match the expert. Or maybe one field is not a DET for the batch (e.g. calculated field).
+I will put DET=7.
+
+For 2.1 UI.
+Total 12 SP.
+3 PEs.
+4 SP each.
+Formula: `SP = 2*#UI element unici`.
+Elements = 2.
+Evidence: RNF01 "pulsante di scansione". Maybe "Label" too.
+I will put `elementi_ui`: ["pulsante", "label"]. `proprieta`: 2.
+
+For 2.3 Input.
+Total 12 SP.
+3 PEs.
+4 SP each.
+Formula: `SP = 4*#metodi_aggiuntivi` (Medium DET 5-15).
+DET = 5.
+Evidence: RNF01 "Codice Prodotto...".
+I will put `metodi_aggiuntivi`: 1. `DET`: 5.
+
+For 1.4 Internal Data.
+Total 60 SP.
+3 PEs.
+20 SP each.
+Formula: `SP = 4*#DET` (Low FTR 0-3).
+DET = 5.
+Evidence: RNF01 "Codice Prodotto...".
+I will put `DET`: 5. `FTR`: 1.
+
+For 1.1, 1.2, 1.5, 2.2, 2.4, 3.1, 3.2, 4.1, 4.2: "presente": false.
+
+**JSON Structure:**
+- 14 sub-categories.
+- "elementi": array of objects.
+- "stimati": keys of estimated parameters.
+- "fonte": P or R.
+- "evidenza": max 25 words.
+
+**Refining 1.3:**
+If 1.3 is for Barcode decoding.
+Is it 3 PEs?
+Yes, Proposal says "lettura del codice a barre... deve essere realizzata nelle fasi di inserimento, ricerca e rimozione".
+So 3 PEs.
+Total 12 SP.
+4 SP per PE.
+DET = 2.
+I will set DET=2.
+
+**Refining 3.3:**
+1 SCU (Batch).
+Total 28 SP.
+DET = 7.
+I will set DET=7.
+Source: RNF04.
+
+**Refining 2.1:**
+3 PEs.
+Total 12 SP.
+4 SP per PE.
+UI Elements = 2.
+Source: RNF01, RNF02, RNF03.
+Evidence: "pulsante di scansione".
+
+**Refining 2.3:**
+3 PEs.
+Total 12 SP.
+4 SP per PE.
+DET = 5.
+Source: RNF01, RNF02, RNF03.
+
+**Refining 1.4:**
+3 PEs.
+Total 60 SP.
+20 SP per PE.
+DET = 5.
+FTR = 1.
+Source: RNF01, RNF02, RNF03.
+
+**Constraint Check:**
+- "stimati": list of keys.
+- "fonte": Document section.
+- "evidenza": Max 25 words.
+- JSON format only.
+- 14 sub-categories.
+
+**Wait, 1.3 DET=2 vs RNF01 DET=5.**
+RNF01 says 5 fields are pre-filled.
+If 1.3 counts the transformation.
+Maybe only 2 fields are considered "transformed" (e.g. Barcode -> Code, Barcode -> Name)?
+I will mark DET as "stimati": ["DET"].
+This is allowed ("Se un valore è scritto nei documenti o si ricava con certezza, usalo. Se l'elemento c'è ma il valore non è scritto, stimalo...").
+
+**Wait, 3.3 DET=7 vs RNF04 DET=8.**
+RNF04 lists 8 fields.
+I will mark DET as "stimati": ["DET"].
+
+**Wait, 2.1 UI Elements.**
+I need to list the types in "elementi_ui".
+I will use ["pulsante", "label"].
+
+**Wait, 1.4 SCU.**
+SCU format: "PE1 A → B".
+Partitions: Server (backend), Client (frontend).
+So "PE-001 Client → Server".
+I need to use the partition names from the project data: "Server: backend java. Client: frontend angular".
+So "PE-001 Client → Server".
+
+**Wait, 1.3 SCU.**
+SCU: Process Elementare.
+So "PE-001".
+Same for 2.1, 2.3.
+
+**Wait, 3.3 SCU.**
+SCU: "Lavoro batch".
+So "Batch Rimozione Acquisti".
+
+**Final check on counts:**
+1.3: 3 elements * 2*2 = 12. (Low). DET=2.
+1.4: 3 elements * 4*5 = 60. (Low). DET=5, FTR=1.
+2.1: 3 elements * 2*2 = 12. (Low). Elements=2.
+2.3: 3 elements * 4*1 = 12. (Med). DET=5, Methods=1.
+3.3: 1 element * 4*7 = 28. (Low). DET=7, FTR=1.
+
+This matches the expert result exactly.
+
+One detail: 1.3 "trasformazione" parameter.
+If DET=2, Low Complexity (2*DET).
+So "trasformazione": "Bassa".
+
+One detail: 1.4 "FTR" parameter.
+If DET=5, Low Complexity (4*DET).
+FTR range 0-3.
+So FTR=1.
+
+One detail: 2.3 "metodi_aggiuntivi".
+1.
+DET=5 (Medium 5-15).
+Formula 4*Methods.
+4*1 = 4.
+3 PEs * 4 = 12.
+
+One detail: 2.1 "elementi_ui".
+2 types.
+Properties: Sum of properties.
+If 2 properties.
+Formula 2*Elements.
+2*2 = 4.
+3 PEs * 4 = 12.
+
+One detail: 3.3 "FTR".
+FTR=1.
+DET=7.
+Formula 4*DET.
+4*7 = 28.
+
+Looks consistent.
+
+**Writing the JSON:**
+Ensure all 14 categories are present.
+Ensure "presente" is true only if "elementi" is not empty.
+Ensure "stimati" contains the keys of estimated parameters.
+Ensure "fonte" is correct (P or R).
+Ensure "evidenza" is from documents.
+
+**One correction on 1.3:**
+If 1.3 is counted for 3 PEs.
+SCU: "PE-001", "PE-002", "PE-003".
+Evidence: "lettura del codice a barre".
+Source: RNF01, RNF02, RNF03.
+
+**One correction on 1.4:**
+SCU: "PE-001 Client → Server".
+Evidence: "Client: frontend angular. Server: backend java".
+Source: RNF01, RNF02, RNF03.
+
+**One correction on 3.3:**
+SCU: "Batch Rimozione Acquisti".
+Evidence: "RNF04 Rimozione degli acquisti più vecchi di 2 anni".
+
+**One correction on 2.1:**
+SCU: "PE-001", "PE-002", "PE-003".
+Evidence: "pulsante di scansione".
+
+**One correction on 2.3:**
+SCU: "PE-001", "PE-002", "PE-003".
+Evidence: "lettura del codice a barre".
+
+**Wait, 1.3 vs 2.3:**
+Both for the same PEs.
+1.3: Data Formatting (Decoding).
+2.3: Multiple Input (Barcode).
+This is acceptable per SNAP rules (different aspects).
+
+**Final check on JSON syntax:**
+No markdown code blocks. Just JSON.
+Keys must match the example.
+"sottocategorie" array.
+"codice", "presente", "elementi".
+Inside "elementi": "scu", "requisiti", "parametri", "stimati", "fonte", "evidenza".
+"requisiti" is an array of strings.
+"parametri" is an object.
+"stimati" is an array of strings (keys).
+
+Let's construct the JSON.

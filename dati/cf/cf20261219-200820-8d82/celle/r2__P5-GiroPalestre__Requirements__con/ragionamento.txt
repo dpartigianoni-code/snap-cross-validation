@@ -1,0 +1,610 @@
+The user wants me to act as an expert in the IFPUG SNAP method (Assessment Practices Manual 2.4) and analyze a specific project to identify which SNAP subcategories should be counted in the final software.
+
+**Project Context:**
+- **Phase:** Requirements
+- **Documents:** Proposal (<proposta>), Requirements (<requisiti>)
+- **Project Name:** GiroPalestre (Gym Deliveries)
+- **Boundary:** Inside: Batch that organizes delivery routes. Outside: Order Register component (used within limits).
+- **Partitions:** Not yet defined in Requirements phase.
+- **Elementary Process (PE):** PE1 - Pianificazione e invio ordini (Planning and sending orders).
+
+**Goal:**
+- Identify elements for each of the 14 subcategories.
+- Determine if they are present (`presente: true/false`).
+- If present, list elements with specific parameters (`scu`, `requisiti`, `parametri`, `stimati`, `fonte`, `evidenza`).
+- Do not calculate complexity or SNAP Points (only parameters).
+- Follow the rules in the <catalogo> and <manuale_snap>.
+- Use the <esempi> to understand the granularity and style, but count based on the current project's documents.
+
+**Analysis of the Project Documents:**
+
+1.  **Proposal (<proposta>):**
+    - Context: Gym integrator supplier, 10 gyms.
+    - Input: Orders from gyms via email in Excel (3 types of management systems).
+    - Current Process: Secretary checks manually, decides route.
+    - Goal: Program works automatically every morning, finds best route.
+    - Constraint: Max 5 gyms per route, same zone or nearest zones.
+    - Data: Travel times (warehouse to gym, gym to gym, zone to zone).
+    - Component: Existing "Registro ordini" (Order Register) component used as is.
+    - Output: Routes to Courier's PDA and Billing Program. Both receive same list.
+
+2.  **Requirements (<requisiti>):**
+    - **US01 - Automatic Planning:**
+        - Batch starts automatically every morning.
+        - Passes files to "Registro ordini".
+        - Plans only valid orders returned by "Registro ordini". No re-checking.
+        - "Registro ordini" used as is (no changes).
+    - **US02 - Courier PDA:**
+        - Receives list of routes, gyms in fastest order, orders per gym.
+        - Max 5 gyms per route.
+        - Optimization rule: No other order of visits has lower duration.
+    - **US03 - Billing Program:**
+        - Receives same list as PDA.
+        - Same format and content.
+    - **Inputs:**
+        - Orders from gyms (3 types: Text file, Excel, Structured file). Same content.
+        - Travel times file (existing).
+    - **Outputs:**
+        - List of routes (same for PDA and Billing).
+        - Fields: Date, Route Number, Zones, Duration, Gyms (pos, code, name, address), Orders (order #, date, products, qty).
+    - **Planning Rules:**
+        - Group by zone.
+        - Split zones > 5 gyms into routes of max 5.
+        - Fill routes < 5 with nearest zones.
+        - Combine orders for same gym in one stop.
+
+**Subcategory Analysis:**
+
+1.  **1.1 Data Entry Validation:**
+    - **Rule:** Count if requirement adds/modifies input controls (format, size, range, codes, linked fields, error handling).
+    - **Evidence:** The batch processes files. Are there validations?
+        - US01 says "passes files... to Registro ordini... Registro orders returns valid orders... batch does not repeat any check".
+        - The "Registro ordini" handles validation (outside the boundary or used as is). The batch itself doesn't seem to add new validations on input data *within its own logic* according to the requirements ("non ripete alcun controllo su di essi").
+        - However, the input files come in 3 types. Does the batch need to parse them? The requirements say "passes to Registro ordini".
+        - Are there validations *inside* the batch logic? The planning rules involve logic, not necessarily input validation.
+        - US01: "passes files... to Registro ordini". The registration is done by the external component.
+        - Is there any validation *within* the batch process PE1?
+        - The requirements describe *planning rules* (grouping, splitting), not input validation (e.g., "check if date is valid", "check if field is required").
+        - The "Registro ordini" handles validation. The batch uses valid orders.
+        - Conclusion: Likely **False**. The validation is in the "Registro ordini" component (which is outside the boundary or used as is). The batch just consumes valid orders.
+        - Wait, check the boundary: "Dentro: batch che organizza i giri di consegne. Fuori: componente registro ordini".
+        - So "Registro ordini" is outside. The batch PE1 takes valid orders *from* Registro ordini.
+        - Does PE1 validate anything? "Il batch passa al Registro ordini tutti i file... Vengono pianificati tutti e soli gli ordini che il Registro ordini restituisce come validi; il batch non ripete alcun controllo su di essi."
+        - This implies PE1 does *not* validate the orders.
+        - What about the input files? "Il batch passa al Registro ordini tutti i file". PE1 might pass them. Does PE1 validate the format of the file *before* passing? "Ogni palestra ci manda gli ordini... in un file Excel...". The proposal says "Oggi la segreteria... li controlla...". The new system automates this via "Registro ordini".
+        - If PE1 just passes files to Registro ordini, does it count?
+        - SNAP 1.1 is about data entry validation in the SCU.
+        - If the batch doesn't validate, 1.1 is likely **False**.
+        - However, look at US02/US03: "Per ogni giro sono presenti le palestre nell'ordine di visita". This is logic, not validation.
+        - Is there any error handling for the batch itself? "avvisa le persone giuste quando qualcosa non va" is in "Registro ordini" description in Proposal.
+        - **Verdict:** False. No specific input validations described for PE1 itself.
+
+2.  **1.2 Logical and Mathematical Operations:**
+    - **Rule:** Complex logic (4+ levels nesting) OR complex math algorithm (PERT, shortest path, etc.) OR >38 DET.
+    - **Evidence:**
+        - "Trova il percorso migliore" (Find best path). This implies an algorithm.
+        - Rules: "Un giro deve restare nella stessa zona o, se serve, nelle zone più vicine possibili." "Nessun altro ordine di visita delle stesse palestre ha una durata inferiore".
+        - This sounds like a Traveling Salesman Problem (TSP) or similar optimization algorithm.
+        - Proposal: "Trova il percorso migliore".
+        - Requirements: "Un giro con meno di 5 palestre viene completato con le palestre delle zone più vicine, secondo il tempo medio di percorrenza tra le zone".
+        - This involves calculation of routes based on travel times.
+        - Is it an algorithm? Yes, "pianificazione", "percorso migliore".
+        - Does it meet the threshold?
+        - The definition says "un algoritmo (es. PERT, programmazione lineare, percorso più breve...)". Finding the "best path" (Shortest Path/TSP) fits "percorso più breve".
+        - So 1.2 is **True**.
+        - Parameters: `FTR` (travel times file, order data), `tipo_ep` ("Matematico"), `DET` (count unique data elements involved in the calculation).
+        - DETs involved in the algorithm: Order data (number, date, gym code, zone, product code, qty), Travel times (start, end, duration), Route data (route number, zones, duration).
+        - Need to estimate DETs.
+        - Input/Output of PE1:
+            - Input: Orders (valid), Travel Times.
+            - Output: Routes.
+            - DETs in Input: Order #, Date, Gym Code, Gym Name, Gym Address, Zone, Product Code, Product Desc, Qty. (Order + Product).
+            - DETs in Travel Times: Start, End, Duration.
+            - DETs in Output: Route #, Zones, Duration, Gym Info, Order Info.
+            - How many unique DETs?
+            - Order: Order#, Date, GymCode, GymName, GymAddress, Zone, ProductCode, ProdDesc, Qty. (9)
+            - Travel: Start, End, Duration. (3)
+            - Route: Route#, ZoneList, Duration. (3)
+            - Total DETs involved in the operation: Likely > 38? Or is it just the logic?
+            - If it's a complex algorithm (Shortest Path), it counts regardless of DET count (if it's an algorithm).
+            - Wait, the rule says: "Conta SOLO SE c'è un'operazione logica con almeno 4 livelli di annidamento o più di 38 DET, oppure un'operazione matematica che usa un algoritmo".
+            - Since it uses an algorithm ("percorso migliore", "più breve"), it counts.
+            - `tipo_ep`: "Matematico".
+            - `FTR`: Travel times file, Order data (from Registro ordini).
+            - `DET`: Need to count unique data elements used in the algorithm.
+            - Let's list them: OrderNumber, OrderDate, GymCode, GymName, GymAddress, Zone, ProductCode, ProductDescription, Quantity. TravelStart, TravelEnd, TravelDuration. RouteNumber, RouteZones, RouteDuration.
+            - Total DETs: 9 + 3 + 3 = 15.
+            - But the rule says "if math algorithm... count".
+            - Parameters: `FTR` (number of files), `tipo_ep` ("Matematico"), `DET` (count).
+            - Is it > 38 DETs? Maybe not (15-20). But it is an algorithm.
+            - So `presente: true`.
+            - `parametri`: `FTR`, `tipo_ep`, `DET`.
+            - `FTR`: 2 (Orders, Travel Times).
+            - `tipo_ep`: "Matematico".
+            - `DET`: Estimate based on fields. Let's say ~20 (Order, Product, Travel, Route).
+            - `stimati`: ["DET"] (Exact count hard to derive from text, but estimation is allowed).
+            - `fonte`: "P §2", "R US02", "R Regole di pianificazione".
+            - `evidenza`: "Trova il percorso migliore... Nessun altro ordine di visita... ha una durata inferiore".
+
+3.  **1.3 Data Formatting:**
+    - **Rule:** Transform format/structure (conversion, mask, encryption, multilingual, exchange format).
+    - **Evidence:**
+        - Input: 3 types of files (Text, Excel, Structured). "Il contenuto è lo stesso per tutte".
+        - Output: "L'elenco ricevuto ha la stessa forma e lo stesso contenuto di quello inviato al palmare".
+        - Is there formatting?
+        - Input normalization: 3 different formats to a single internal format? This is "conversion" or "formatting".
+        - Proposal: "ogni palestra ci manda gli ordini... in un file Excel... i gestionali sono di tre tipi diversi".
+        - Requirements: "Il batch passa al Registro ordini tutti i file...". Wait, the batch passes files to Registro. Does the batch format them?
+        - The "Registro ordini" receives them. The batch PE1 plans routes.
+        - Does PE1 format data?
+        - Output: "Elenco dei giri... per ogni giro... per ogni palestra... per ogni ordine".
+        - Is there encryption? No.
+        - Is there multilingual? No.
+        - Is there exchange format? Output to PDA and Billing. "L'elenco ricevuto ha la stessa forma e lo stesso contenuto".
+        - Input: 3 types. Does PE1 normalize them?
+        - "Il batch passa al Registro ordini tutti i file". The Registro handles the files. PE1 uses the *valid orders* returned by Registro.
+        - So PE1 receives "valid orders" in a standard form ("nella stessa forma per tutte le tipologie").
+        - Does PE1 format the output? "L'elenco dei giri... uguale per il palmare... e per il programma di fatturazione".
+        - Is there a transformation of format?
+        - If the internal representation is different from the output, it might be 1.3.
+        - However, usually, if the data is just passed through, it's not 1.3.
+        - Is there any specific formatting requirement? "Data e ora del consenso" (Example A). Here: "data; per ogni giro...".
+        - No specific format conversion (e.g. date format, currency, mask) mentioned for PE1.
+        - The 3 input types are handled by Registro ("Riceve: i file degli ordini così come sono arrivati... Fa tutti i controlli... Restituisce: l'elenco dei soli ordini validi, nella stessa forma").
+        - So PE1 deals with standardized data.
+        - Output to PDA and Billing is the "same list".
+        - Conclusion: **False**. No specific formatting transformation described for PE1.
+
+4.  **1.4 Internal Data Movements:**
+    - **Rule:** Data movement between partitions within the boundary.
+    - **Evidence:**
+        - Partitions: "non ancora definite" in Requirements phase.
+        - Rule: "Conta SOLO SE PARTIZIONI elenca almeno due partizioni... Con 'nessuna' o 'non ancora definite' la 1.4 non si conta."
+        - Boundary: "Dentro: batch... Fuori: componente registro ordini".
+        - The "Registro ordini" is outside the boundary.
+        - Are there internal partitions? "non ancora definite".
+        - So **False**.
+
+5.  **1.5 Delivering Added Value to Users by Data Configuration:**
+    - **Rule:** User value from configuring reference/decode data without code changes.
+    - **Evidence:**
+        - "Le palestre con ordini validi sono raggruppate per zona".
+        - "Se una zona ha più di 5 palestre, viene divisa in giri...".
+        - This is logic, not configuration.
+        - Are there configuration data? "10 palestre convenzionate, sempre le stesse". "File dei tempi di percorrenza (già disponibile)".
+        - Is there a process to *add/modify* these configurations that adds value without code change?
+        - Proposal: "Ogni palestra ci manda gli ordini...".
+        - Requirements: "Le palestre con ordini validi sono raggruppate per zona".
+        - There is no mention of a process where the user configures "Zones" or "Gyms" dynamically to change the logic without code.
+        - The logic is fixed: "max 5 palestre", "stessa zona".
+        - Is there a configuration file? "File dei tempi di percorrenza (già disponibile)".
+        - Is there a process to *manage* this config in the software?
+        - No "User Story" or "Requisito" about maintaining these configurations in the software.
+        - Conclusion: **False**.
+
+6.  **2.1 User Interfaces:**
+    - **Rule:** UI elements/properties added for non-functional purposes (accessibility, layout, etc.).
+    - **Evidence:**
+        - The system is a **Batch Process** ("Ogni mattina... senza che nessuno debba lanciarlo").
+        - "Pianificazione e invio ordini".
+        - Is there a UI?
+        - "Come segreteria, voglio che...".
+        - "Come corriere, voglio ricevere sul palmare...".
+        - "Come reparto amministrativo, voglio ricevere nel programma di fatturazione...".
+        - The "Palmare" and "Programma di fatturazione" are external systems.
+        - Is there a UI *within* the application boundary (the batch)?
+        - The batch runs automatically.
+        - Is there an admin UI to configure the batch (schedule)?
+        - "Il batch parte da solo ogni mattina all'orario stabilito." (Implied configuration).
+        - But is there a UI described?
+        - Requirements don't mention UI for PE1.
+        - Snap 2.1 counts UI elements for non-functional requirements.
+        - If there is no UI for this process, 2.1 is **False**.
+        - Wait, "Come segreteria...". Does the batch have a UI for the secretary?
+        - "Non vogliamo che chiunque trovi l'indirizzo possa vedere i nostri conti" (Example A).
+        - Here: "Oggi la segreteria...". The new system works "da solo".
+        - There is no mention of a UI for the secretary to launch or view the batch status.
+        - Conclusion: **False**.
+
+7.  **2.2 Help Methods:**
+    - **Rule:** Help inside software (tooltips, manuals, etc.).
+    - **Evidence:**
+        - No UI mentioned.
+        - No help mentioned.
+        - **False**.
+
+8.  **2.3 Multiple Input Methods:**
+    - **Rule:** Same input (same DET, logic) via multiple methods (screen, file, barcode, etc.).
+    - **Evidence:**
+        - Input: Files from 3 types of management systems (Text, Excel, Structured).
+        - Do they go to the *same* process with the *same* logic?
+        - "Il batch passa al Registro ordini tutti i file...".
+        - Then PE1 plans orders returned by Registro.
+        - PE1 receives "valid orders" (standardized).
+        - The *input to PE1* is standardized from Registro.
+        - The *input to the system* (including Registro) has 3 types.
+        - But PE1 is the SCU. Does PE1 accept multiple methods?
+        - PE1 receives "valid orders" from Registro.
+        - The 3 types are handled by Registro (outside boundary or used as is).
+        - PE1 logic is the same for all orders.
+        - But the *method* of input to PE1 is "Data from Registro".
+        - Is there another method? No.
+        - If the 3 types were accepted directly by PE1 with the same logic, it would be 2.3.
+        - But they go to Registro first, which standardizes them. PE1 sees one type.
+        - So **False**.
+
+9.  **2.4 Multiple Output Methods:**
+    - **Rule:** Same output (same DET, logic) via multiple methods (screen, PDF, CSV, etc.).
+    - **Evidence:**
+        - Output: "Elenco dei giri".
+        - Destinations: "palmare del corriere" and "programma di fatturazione del reparto amministrativo".
+        - Requirement US03: "L'elenco ricevuto ha la stessa forma e lo stesso contenuto di quello inviato al palmare".
+        - Are these different "methods"?
+        - One is "PDA" (Mobile/Device), one is "Billing Program" (Interface/Database/File?).
+        - "Entrambi devono ricevere la stessa cosa".
+        - Is this Multiple Output Methods?
+        - If the output is sent to two different destinations (PDA and Billing).
+        - Are they different "methods"?
+        - Example A: "PDF e CSV" (2.4).
+        - Here: "PDA" and "Billing Program".
+        - Are they different output *methods*?
+        - If the data format is the same ("stessa forma e lo stesso contenuto"), and it's just delivery to different destinations.
+        - This looks like Multiple Output Methods (2.4).
+        - DETs: The list of routes (Route #, Zones, Duration, Gyms, Orders).
+        - Methods: PDA interface, Billing interface.
+        - Are they "methods" like "Screen, PDF, CSV"?
+        - The rule says: "Schermo, PDF, CSV, Excel...".
+        - "PDA" and "Billing Program" could be considered interfaces/methods.
+        - However, 2.4 is usually about *formats* (Screen vs PDF).
+        - If it's just sending data to two different *systems* using the same *format*, is it 2.4?
+        - Look at Example A: "Visualizza statistiche spesa (RF04) e saldi (RF05) scaricabili in PDF e CSV". (2.4 = 16).
+        - Here: "palmare del corriere" vs "programma di fatturazione".
+        - If the output format is identical ("stessa forma e lo stesso contenuto"), it implies the *content* is the same.
+        - Is the *method* different? One is mobile sync, one is DB/File.
+        - If they are considered different output channels.
+        - But usually, 2.4 requires different *presentation* or *file type*.
+        - "Entrambi devono ricevere la stessa cosa".
+        - If I just send a file to two places, is it 2.4?
+        - Rule: "Lo stesso output (stessi DET e stessa logica) si produce con più metodi: schermo, PDF, CSV, Excel."
+        - "Palmare" and "Programma di fatturazione" are destinations.
+        - If the output is a file sent to both, it's one method (File).
+        - If one is a DB insert and one is a File, it might be different.
+        - Given the ambiguity, and the fact that it's a Batch process sending data to two external systems.
+        - Often, sending to multiple external interfaces is 4.2 (Multiple Input/Output Interfaces) if it's external interfaces.
+        - Wait, 4.2 is for "più interfacce di input e di output (file utente con lo stesso formato)".
+        - 2.4 is "Multiple Output Methods" (Screen, PDF...).
+        - If the output is "Elenco dei giri".
+        - Destination 1: PDA. Destination 2: Billing.
+        - Is this 2.4?
+        - If the PDA receives a file and Billing receives a file. Same format.
+        - If the method is "File to PDA" vs "File to Billing".
+        - This looks more like 4.2 (Multiple Interfaces) if the interfaces are external.
+        - But 4.2 says "File utente con lo stesso formato".
+        - 2.4 says "Schermo, PDF, CSV".
+        - Since the output is "Elenco dei giri" (Data structure).
+        - Let's check the examples. Example A has PDF and CSV (2.4).
+        - Here we have PDA and Billing.
+        - If the format is identical ("stessa forma"), it might be 4.2 (Multiple Interfaces) if they are distinct interfaces.
+        - But 4.2 is "Multiple Input / Output Interfaces".
+        - 2.4 is "Multiple Output Methods".
+        - If the output is data, and it goes to two places.
+        - Is it a different *method*?
+        - If the PDA needs a specific sync method and Billing needs a DB insert.
+        - Given the text "Entrambi devono ricevere la stessa cosa", the *content* is the same.
+        - Is there a *format* difference? No.
+        - Is there a *method* difference? Yes (PDA vs Billing).
+        - Is it 2.4? 2.4 examples are Screen, PDF, CSV.
+        - Is 4.2 applicable? "più interfacce di input e di output (file utente con lo stesso formato)... senza cambiare la funzionalità".
+        - This fits 4.2 better (sending to A1 and A2).
+        - However, I need to check the subcategory list. 4.2 is in the list.
+        - So I should consider 4.2 instead of 2.4 for this specific case (sending to multiple external systems with same data).
+        - Wait, 2.4 is "Multiple Output Methods". 4.2 is "Multiple Input / Output Interfaces".
+        - Difference: 2.4 is about *methods* (Screen, PDF). 4.2 is about *interfaces* (External systems).
+        - PDA and Billing are external systems (Interfaces).
+        - So 2.4 is likely **False** (No Screen/PDF/CSV distinction).
+        - 4.2 might be **True**.
+        - But wait, the prompt asks to analyze 1.1 to 4.2.
+        - If 4.2 is true, 2.4 is false.
+        - Let's check 2.4 again. "Schermo, PDF, CSV, Excel".
+        - Does "Palmare" count as a method? It's a device/interface.
+        - Does "Programma di fatturazione" count? It's a system.
+        - If the output is "Elenco dei giri" (Data).
+        - If it's sent as a File to PDA and as a File to Billing.
+        - If the format is the same (e.g. XML/JSON), it's 4.2.
+        - If it's Screen vs PDF, it's 2.4.
+        - Here it's PDA vs Billing.
+        - I will mark 2.4 as **False**.
+
+10. **3.1 Multiple Platforms:**
+    - **Rule:** Functions run on more than one platform (OS, Browser, Language).
+    - **Evidence:**
+        - "Oggi la segreteria riceve gli ordini via email...".
+        - "Vorremmo un programma che lavori da solo ogni mattina".
+        - No mention of multiple platforms (Windows, Linux, Java, etc.).
+        - **False**.
+
+11. **3.2 Database Technology:**
+    - **Rule:** Create/modify tables, columns, keys, indexes, views, partitions, capacity, queries (non-functional).
+    - **Evidence:**
+        - "File dei tempi di percorrenza (già disponibile)".
+        - "Registro ordini... registra gli ordini arrivati e gli errori".
+        - Is there a new DB object created *in this project*?
+        - "Dentro: batch che organizza i giri".
+        - Does the batch create tables?
+        - It might create a table for "Giri pianificati" (Planned Routes).
+        - Output: "Elenco dei giri".
+        - Is there a DB structure defined for this output?
+        - Requirements don't explicitly say "Create table for routes".
+        - But a batch that organizes routes and sends them likely needs to store them or process them.
+        - "Pianificazione e invio ordini".
+        - Is there a NFR about DB?
+        - "File dei tempi di percorrenza (già disponibile)".
+        - No specific DB change mentioned for the batch.
+        - If the batch just reads and writes to external systems.
+        - Conclusion: **False**. (Unless implied "Giri" storage, but not explicit).
+
+12. **3.3 Batch Processes:**
+    - **Rule:** Batch work recognized by user, runs inside boundary, not traversing boundary (or traversing but counted here).
+    - **Evidence:**
+        - "Ogni mattina, senza intervento manuale, organizzare nei giri più brevi le consegne".
+        - "Il batch parte da solo ogni mattina all'orario stabilito."
+        - "Scopo: ogni mattina... organizzare...".
+        - This is clearly a Batch Process.
+        - PE1 = "Pianificazione e invio ordini".
+        - Does it traverse boundary?
+        - Boundary: "Dentro: batch... Fuori: componente registro ordini".
+        - Input: Files from Registro (outside). Output: To PDA and Billing (outside).
+        - Rule: "Conta SOLO SE il batch gira dentro il confine senza che i dati lo attraversino".
+        - Wait. "Senza che i dati lo attraversino" (Without data crossing the boundary).
+        - Definition: "processi batch che vengono attivati all'interno del confine dell'applicazione, senza che i dati lo attraversino".
+        - Here, data *does* cross the boundary (Orders come from outside/Registro, Output goes to outside/PDA/Billing).
+        - However, "Registro ordini" is "Fuori... usato entro i limiti dell'applicazione".
+        - If the data crosses the boundary, it might be 1.4 (Internal Data Movements) or 2.3/2.4/4.2.
+        - But 3.3 says "senza che i dati lo attraversino".
+        - If data enters and leaves, does it count?
+        - Example D (Batch Processes): "Rimozione degli acquisti più vecchi di 2 anni... I dati salvati... devono essere rimossi dalla relativa base dati". (Internal).
+        - Example A (Batch): "Backup dei dati...".
+        - If the batch is "Pianificazione", it reads Orders (from Registro) and writes Routes (to PDA/Billing).
+        - If "Registro ordini" is outside the boundary, then data crosses the boundary (Input from outside, Output to outside).
+        - So 3.3 might be **False** because data crosses the boundary.
+        - However, the "Registro ordini" is "usato entro i limiti dell'applicazione".
+        - If the boundary is defined as "Dentro: batch... Fuori: componente registro ordini".
+        - Then Input is from Outside. Output is to Outside.
+        - 3.3 requires "senza che i dati lo attraversino".
+        - So 3.3 is **False**.
+        - Wait, look at the boundary definition again: "Dentro: batch che organizza i giri di consegne. Fuori: componente registro ordini ma usato entro i limiti dell'applicazioni."
+        - This implies the "Registro ordini" is an external component *used* by the app.
+        - So Input/Output cross the boundary.
+        - Thus 3.3 is **False**.
+        - (Note: If it were internal batch, it would be 3.3).
+
+13. **4.1 Component Based Software:**
+    - **Rule:** Use components within limits of app (In-house or 3rd party) to integrate or build.
+    - **Evidence:**
+        - "Per il controllo degli ordini abbiamo già un programma fatto sviluppare in passato: riceve i file delle palestre... Restituisce solo gli ordini buoni. Vorremmo usarlo così com'è, senza toccarlo."
+        - "Registro ordini (componente esistente)".
+        - "Fuori: componente registro ordini ma usato entro i limiti dell'applicazioni."
+        - Is this a "Component"?
+        - "Componente esistente".
+        - Does it count as 4.1?
+        - Rule: "Conta SOLO SE il processo usa componenti entro i limiti dell'applicazione per integrarsi con software pre-esistente".
+        - "Registro ordini" is used "senza toccarlo".
+        - It is an external component used *within* the app's logic (Input/Output).
+        - Is it "In-house" or "Terze parti"? "programma fatto sviluppare in passato". Likely In-house (legacy).
+        - Does it fit "Component Based Software"?
+        - "Pezzi di software utilizzati entro i limiti dell'applicazione valutata per integrarsi con software pre-esistente".
+        - Yes, "Registro ordini" is pre-existing software integrated.
+        - Parameters: `tipo_componente` ("In-house"), `componenti` (1).
+        - So 4.1 is **True**.
+        - `scu`: "PE1".
+        - `requisiti`: "US01".
+        - `parametri`: `tipo_componente`, `componenti`.
+        - `fonte`: "P §3", "R US01".
+        - `evidenza`: "Vorremmo usarlo così com'è, senza toccarlo".
+
+14. **4.2 Multiple Input / Output Interfaces:**
+    - **Rule:** Same exchange of data with other systems via additional interfaces, same technology, no functional change.
+    - **Evidence:**
+        - Output: "palmare del corriere" and "programma di fatturazione".
+        - Same data ("stesso elenco dei giri").
+        - Same technology? "stessa forma e lo stesso contenuto".
+        - Are these "additional interfaces"?
+        - Yes, one to PDA, one to Billing.
+        - Does it count?
+        - If 2.4 was False (because it's external interfaces), then 4.2 fits better.
+        - "Senza cambiare la funzionalità".
+        - Parameters: `direzione` ("output"), `DET`, `interfacce_aggiuntive`.
+        - Base interface: ? (Maybe one is base, one is additional).
+        - "Entrambi devono ricevere la stessa cosa".
+        - If there are 2 interfaces.
+        - `interfacce_aggiuntive`: 1 (assuming one is base).
+        - `DET`: List of routes data.
+        - `direzione`: "output".
+        - So 4.2 is **True**.
+        - Wait, check 2.4 vs 4.2 again.
+        - 2.4: "Multiple Output Methods" (Screen, PDF, CSV...).
+        - 4.2: "Multiple Input / Output Interfaces" (External systems).
+        - Since PDA and Billing are external systems (Interfaces), 4.2 is the correct category.
+        - So 2.4 is False. 4.2 is True.
+
+**Summary of Counts:**
+
+1.  **1.1 False** (No input validation in PE1, handled by Registro).
+2.  **1.2 True** (Algorithm "percorso migliore").
+3.  **1.3 False** (No formatting transformation in PE1).
+4.  **1.4 False** (Partitions not defined).
+5.  **1.5 False** (No configuration process).
+6.  **2.1 False** (No UI).
+7.  **2.2 False** (No Help).
+8.  **2.3 False** (Input standardized by Registro).
+9.  **2.4 False** (External interfaces -> 4.2).
+10. **3.1 False** (No multiple platforms).
+11. **3.2 False** (No DB changes described for PE1).
+12. **3.3 False** (Data crosses boundary).
+13. **4.1 True** (Registro ordine component).
+14. **4.2 True** (PDA and Billing interfaces).
+
+**Refining Parameters:**
+
+*   **1.2 Logical and Mathematical Operations:**
+    *   `scu`: "PE1"
+    *   `requisiti`: ["US02", "R Regole di pianificazione"]
+    *   `parametri`:
+        *   `FTR`: 2 (Order Data, Travel Times).
+        *   `tipo_ep`: "Matematico".
+        *   `DET`: Estimate ~20 (Order fields, Product fields, Travel fields, Route fields). Let's say 20.
+    *   `stimati`: ["DET"] (Hard to count exactly from text).
+    *   `fonte`: "P §2", "R US02".
+    *   `evidenza`: "Trova il percorso migliore... Nessun altro ordine di visita... ha una durata inferiore".
+
+*   **4.1 Component Based Software:**
+    *   `scu`: "PE1"
+    *   `requisiti`: ["US01"]
+    *   `parametri`:
+        *   `tipo_componente`: "In-house".
+        *   `componenti`: 1.
+    *   `stimati`: []
+    *   `fonte`: "P §3", "R US01".
+    *   `evidenza`: "Vorremmo usarlo così com'è, senza toccarlo".
+
+*   **4.2 Multiple Input / Output Interfaces:**
+    *   `scu`: "PE1"
+    *   `requisiti`: ["US02", "US03"]
+    *   `parametri`:
+        *   `direzione`: "output".
+        *   `DET`: Estimate ~20 (Route data).
+        *   `interfacce_aggiuntive`: 1 (PDA + Billing = 2 interfaces, 1 additional).
+    *   `stimati`: ["DET"]
+    *   `fonte`: "R US02", "R US03".
+    *   `evidenza`: "L'elenco ricevuto ha la stessa forma e lo stesso contenuto... palmare... programma di fatturazione".
+
+**Check 1.1 again:**
+"Vengono pianificati tutti e soli gli ordini che il Registro ordini restituisce come validi; il batch non ripete alcun controllo su di essi."
+This explicitly says NO validation in the batch. So 1.1 is definitely False.
+
+**Check 3.3 again:**
+"senza che i dati lo attraversino".
+Data enters from Registro (Outside). Data leaves to PDA/Billing (Outside).
+So it crosses the boundary. 3.3 is False.
+
+**Check 1.4 again:**
+"PARTIZIONI elenca almeno due partizioni".
+"PARTIZIONI (nella fase Requirements): non ancora definite".
+So 1.4 is False.
+
+**Check 2.4 vs 4.2:**
+2.4: "Schermo, PDF, CSV, Excel".
+4.2: "più interfacce di input e di output (file utente con lo stesso formato)... senza cambiare la funzionalità".
+The output goes to PDA and Billing. These are interfaces.
+So 4.2 is the correct one. 2.4 is False.
+
+**Check 1.2 DET count:**
+I need to provide an estimate.
+Order: Order#, Date, GymCode, GymName, GymAddress, Zone.
+Product: ProductCode, Desc, Qty.
+Travel: Start, End, Duration.
+Route: Route#, Zones, Duration.
+Total: 6 + 3 + 3 + 3 = 15.
+Plus maybe "Gym ID", "Product ID".
+Let's estimate 20 to be safe and mark as "stimati".
+
+**Check 4.2 DET count:**
+Output: Route data.
+Fields: Date, Route#, Zones, Duration, GymInfo (Code, Name, Address), OrderInfo (No, Date, ProductCode, Desc, Qty).
+Same as Input roughly.
+Estimate 20.
+
+**JSON Structure:**
+Must follow the format exactly.
+Keys: `codice`, `presente`, `elementi` (list of objects).
+Object keys: `scu`, `requisiti`, `parametri`, `stimati`, `fonte`, `evidenza`.
+14 categories.
+
+**Wait, one more check on 4.1:**
+"Registro ordini (componente esistente)".
+Is it a "Component" in the SNAP sense?
+"Un singolo componente software è un pacchetto software, un servizio web o un modulo...".
+"Vorremmo usarlo così com'è".
+It fits "software pre-esistente".
+So 4.1 is True.
+
+**Wait, one more check on 1.2:**
+Is "percorso migliore" definitely an algorithm?
+"Trova il percorso migliore... Nessun altro ordine di visita delle stesse palestre ha una durata inferiore".
+This defines an optimization problem (Shortest Path).
+The manual says "operazioni matematiche che usa un algoritmo (es. ... percorso più breve...)".
+So yes, it counts.
+
+**Wait, one more check on 2.1:**
+"Come segreteria, voglio che...".
+Does the batch have a UI?
+"Ogni mattina... senza intervento manuale".
+No UI mentioned for the batch itself.
+So 2.1 is False.
+
+**Final Plan:**
+1.1: False.
+1.2: True (Algorithm).
+1.3: False.
+1.4: False (No partitions).
+1.5: False.
+2.1: False.
+2.2: False.
+2.3: False.
+2.4: False.
+3.1: False.
+3.2: False.
+3.3: False (Boundary).
+4.1: True (Component).
+4.2: True (Interfaces).
+
+Wait, check 4.2 DETs.
+"Elenco dei giri".
+Fields: Date, Route#, Zones, Duration, Gym (Code, Name, Address), Order (No, Date, ProductCode, Desc, Qty).
+Approx 15-20 DETs.
+I will use 20 as estimate.
+
+Check 4.2 Interfaces.
+PDA and Billing. 2 interfaces. 1 additional.
+
+Check 4.1 Component.
+1 component. In-house.
+
+Check 1.2 Parameters.
+FTR: 2 (Orders, Travel).
+Tipo: Matematico.
+DET: 20.
+
+Check 1.2 Requisiti.
+US02, R Regole di pianificazione.
+
+Check 1.2 Fonte.
+P §2, R US02.
+
+Check 1.2 Evidenza.
+"Trova il percorso migliore... Nessun altro ordine di visita... ha una durata inferiore".
+
+Check 4.1 Requisiti.
+US01.
+Check 4.1 Fonte.
+P §3, R US01.
+Check 4.1 Evidenza.
+"Vorremmo usarlo così com'è, senza toccarlo".
+
+Check 4.2 Requisiti.
+US02, US03.
+Check 4.2 Fonte.
+R US02, R US03.
+Check 4.2 Evidenza.
+"L'elenco ricevuto ha la stessa forma e lo stesso contenuto... palmare... programma di fatturazione".
+
+One detail: 4.2 `parametri`: `direzione`, `DET`, `interfacce_aggiuntive`.
+`stimati`: ["DET"].
+
+One detail: 1.2 `parametri`: `FTR`, `tipo_ep`, `DET`.
+`stimati`: ["DET"].
+
+One detail: 4.1 `parametri`: `tipo_componente`, `componenti`.
+`stimati`: [].
+
+Let's assemble the JSON.
