@@ -1,0 +1,988 @@
+The user wants me to act as an expert in the IFPUG SNAP method (Assessment Practices Manual 2.4) and analyze a software project in the Design phase.
+I need to identify elements to be counted in the final software for each of the 14 SNAP sub-categories based on the provided project documents (Proposal, Requirements, Design).
+I must not calculate the SNAP Points themselves, but provide the parameters required for the calculation.
+I need to return the result as a valid JSON object without any markdown code blocks or extra text.
+The JSON structure must include all 14 sub-categories in the specified order.
+Each sub-category entry must have "codice", "presente" (true if elements exist, false otherwise), and "elementi" (array of objects).
+An element object must contain "scu", "requisiti", "parametri", "stimati", "fonte", "evidenza".
+
+**Project Details:**
+- Phase: Design
+- Documents: Proposal, Requirements, Design
+- Boundary: Inside: batch organizing delivery routes. Outside: order registration component (used within app limits).
+- Partitions: None defined in Design phase.
+- Elementary Processes (PE): PE1 - Planning and sending orders (Pianificazione e invio ordini). Note: The Design document describes a "Job batch giornaliero" (Daily batch job). The Requirements mention "US01 – Pianificazione automatica dei soli ordini validi" which is a batch starting automatically. So PE1 is the Batch Job.
+
+**Analysis of Sub-categories:**
+
+1.  **1.1 Data Entry Validation**
+    *   *Rule:* Count if requirements add/modify controls on input data (format, size, range, code in table, field linked to previous field, error handling).
+    *   *Documents:*
+        *   Proposal: "Oggi la segreteria riceve gli ordini via email in un file Excel, li controlla e decide a mano il percorso... Vorremmo un programma che lavori da solo...".
+        *   Requirements: "Vengono pianificati tutti e soli gli ordini che il Registro ordini restituisce come validi; il batch non ripete alcun controllo su di essi." The validation is done by the external component "Registro ordini".
+        *   Design: "Il job non contiene alcun controllo sugli ordini."
+    *   *Conclusion:* The batch itself does not perform validation. It relies on the external component. The Design doc explicitly says "Il job non contiene alcun controllo sugli ordini." There are no input validation rules defined for the batch job itself regarding data entry (format, range, etc. on the input files passed to the batch, other than passing them to the component). The input files to the batch are passed to the component. The batch just reads `tempi.csv` and passes order files to the component. There is no mention of the batch validating the `tempi.csv` content or the order files beyond passing them.
+    *   *Wait:* Does reading `tempi.csv` imply validation? No, just reading. Does passing files to `RegistroOrdini.elabora` imply validation? No, that's the component doing it.
+    *   *Conclusion:* No validation logic in PE1.
+    *   *Result:* `presente: false`.
+
+2.  **1.2 Logical and Mathematical Operations**
+    *   *Rule:* Count if there is a logical operation with >= 4 nesting levels or > 38 DET, OR a mathematical operation using an algorithm.
+    *   *Documents:*
+        *   Requirements: "Nessun altro ordine di visita delle stesse palestre ha una durata inferiore, dalla partenza dal magazzino al rientro." (Optimization for shortest path).
+        *   Design: "Ordine di visita: quello di durata minima, trovato provando tutte le permutazioni (al massimo 5! = 120 per giro, quindi risultato esatto)..."
+    *   *Analysis:* The Design explicitly describes an algorithm to find the minimum duration route by trying all permutations (120 max). This is a mathematical/algorithmic operation (Traveling Salesman Problem variant for small N). It fits "Un algoritmo è definito per SNAP come una serie di equazioni matematiche e calcoli eseguiti insieme a/o in base a operatori logici per produrre risultati identificabili dall'utente."
+    *   *Parameters:*
+        *   `tipo_ep`: "Matematico" (finding minimum duration path).
+        *   `FTR`: The calculation uses `tempi.csv` (time table). Is this an FTR? Yes, it's a file read. Also `palestra` data (from orders) is processed. The requirement says "Legge / aggiorna i file del database Cliente, Abbonato e Ordine...". In this case, it reads `tempi.csv` and the valid orders (data from component). The Design mentions `tempi.csv` as a file. Let's count FTRs. `tempi.csv` is one. The orders come from the component (EIF/ILF conceptually, but in SNAP, FTR refers to logical files read/updated). The Design says "Componente riusato... Registro ordini...". In SNAP, components are often treated as interfaces or internal files depending on boundaries. The boundary says "Fuori: componente registro ordini". So orders are external to the counting boundary of the batch job (PE1)? The boundary says "Dentro: batch che organizza i giri di consegne. Fuori: componente registro ordini ma usato entro i limiti dell'applicazioni." This suggests the component is *inside* the application boundary but *outside* the process boundary of PE1? Or is it an external component? "Fuori: componente registro ordini". Usually, if it's used within limits, it's internal. But for the specific PE1, it's a call. The FTR definition says "Un ILF letto o mantenuto... o Un EIF letto...". The orders come from the component. The `tempi.csv` is a file.
+        *   Let's check DET count. "Al massimo 5 palestre... 5! = 120". The algorithm processes the orders and times.
+        *   DETs involved in the operation: Orders data (numero, data, palestre, prodotti, quantita) + Times (partenza, arrivo, minuti).
+        *   Design says: "Ordine di visita: quello di durata minima, trovato provando tutte le perpermazioni...". This is an algorithm.
+        *   Is it > 38 DET or >= 4 nesting? The nesting rule for 1.2 is "almeno 4 livelli di annidamento". The permutation logic implies recursion or nested loops. 5! = 120. The logic is "provando tutte le permutazioni". This likely involves nested loops or recursion.
+        *   Is it a "mathematical operation using an algorithm"? Yes, finding the shortest path (TSP).
+        *   So 1.2 is present.
+        *   Parameters: `tipo_ep`: "Matematico". `FTR`: `tempi.csv` (1 FTR). Orders data? The orders are read from the component output. In SNAP, data from other processes/components within the boundary is often treated as FTRs if they are logical files. The boundary says "componente registro ordini... usato entro i limiti dell'applicazioni". This usually means it's part of the application. However, for PE1, it's an input. Let's assume `tempi.csv` is the main FTR for the calculation logic. The orders data acts as input DETs.
+        *   DETs: The algorithm calculates duration based on times and visits. DETs involved: `numero_ordine`, `data_ordine`, `palestra.codice`, `palestra.nome`, `palestra.indirizzo`, `palestra.zona`, `prodotti.codice`, `prodotti.descrizione`, `prodotti.quantita` (from orders) + `partenza`, `arrivo`, `minuti` (from times).
+        *   However, the rule for 1.2 says "DET necessari all'operazione". The operation is the path finding. It needs the list of stops (palestre) and the times between them.
+        *   How many DETs?
+            *   Order details: 9 properties (from Design "Proprietà (9)").
+            *   Time details: 3 properties (`partenza`, `arrivo`, `minuti`).
+            *   The algorithm processes the *list* of orders to find the route.
+            *   The Design says "al massimo 5 palestre".
+            *   DET count: All unique data elements involved in the calculation.
+            *   Let's list them: `numero_ordine`, `data_ordine`, `palestra.codice`, `palestra.nome`, `palestra.indirizzo`, `palestra.zona`, `prodotti.codice`, `prodotti.descrizione`, `prodotti.quantita`. Plus `partenza`, `arrivo`, `minuti`.
+            *   Total DETs: 9 + 3 = 12.
+            *   Wait, the rule says "più di 38 DET". 12 is not > 38.
+            *   Is it "almeno 4 livelli di annidamento"? The permutation logic (trying all permutations) implies nested loops. For 5 items, it's 5 levels deep (or 4 nested loops).
+            *   Also, it is a "mathematical operation using an algorithm" (shortest path). The manual says "operazioni matematiche complesse... algoritmo... Esempi... percorso più breve". This fits perfectly.
+            *   So `presente: true`.
+            *   `tipo_ep`: "Matematico".
+            *   `FTR`: `tempi.csv` (1). The orders are input data, but the FTR is the logical file referenced. `tempi.csv` is the main reference for the distances.
+            *   `DET`: The number of DETs involved in the algorithm. The algorithm uses the order data (stops) and time data (distances).
+            *   Let's count DETs involved in the calculation logic.
+            *   Input to algorithm: List of Orders (with palestre and times).
+            *   DETs: `numero_ordine`, `data_ordine`, `palestra.codice`, `palestra.nome`, `palestra.indirizzo`, `palestra.zona`, `prodotti.codice`, `prodotti.descrizione`, `prodotti.quantita` (9). `partenza`, `arrivo`, `minuti` (3).
+            *   Total: 12 DETs.
+            *   Wait, the rule says "DET necessari all'operazione".
+            *   Is there a higher DET count? The "ordine di visita" logic uses the times.
+            *   I will estimate DETs = 12.
+            *   `FTR` = 1 (`tempi.csv`).
+            *   `tipo_ep` = "Matematico".
+            *   `fonte`: Design "Regole di realizzazione... Ordine di visita... provando tutte le permutazioni".
+            *   `evidenza`: "Ordine di visita: quello di durata minima, trovato provando tutte le permutazioni (al massimo 5! = 120 per giro)".
+
+3.  **1.3 Data Formatting**
+    *   *Rule:* Count if requirements ask to transform format/structure (conversion, date/time, masking, encryption, multilingual, exchange formats).
+    *   *Documents:*
+        *   Design: "JSON per gli ordini validi... e per l'elenco dei giri... CSV per il file dei tempi...". "Codifica UTF-8. Date in JSON come AAAA-MM-GG (ISO 8601)."
+        *   Requirements: "Elenco dei giri, uguale per il palmare del corriere e per il programma di fatturazione...".
+        *   The Design specifies the output format (JSON) and input format (CSV for times, JSON for orders).
+        *   Is this "Data Formatting" (1.3)?
+        *   The rule says: "Un requisito che tratta struttura, formato o informazioni amministrative in una transazione, non direttamente rilevanti per come la funzionalità è vista dall'utente."
+        *   However, the manual also says: "Se è riconosciuta come NFR dall'utente e dal team di sviluppo, usare SNAP."
+        *   The output format (JSON) is specified in the Design. Is it a "transformation"?
+        *   The orders come as JSON from the component. The batch outputs JSON to palmare/fatturazione. The content is "uguale... byte per byte" (Design: "Le due copie hanno lo stesso contenuto byte per byte").
+        *   Wait, the Design says: "uscita/palmare/giri_AAAA-MM-GG.json ... uscita/fatturazione/giri_AAAA-MM-GG.json / stesso contenuto... byte per byte".
+        *   So no transformation between the two outputs.
+        *   What about JSON vs CSV? The input `tempi` is CSV. The output `giri` is JSON. This is a transformation of the time data? No, the time data is used for calculation, not output as CSV.
+        *   The orders come from the component as JSON. The output is the same JSON structure (with added fields like `numero_giro`, `zone`, `durata_minuti`, `posizione`).
+        *   The Design says: "Proprietà (9)... Proprietà nuove rispetto all'ingresso (5)...".
+        *   Is this "Data Formatting"? It's adding fields to the structure.
+        *   Is it "Data Entry Validation" (1.1)? No.
+        *   Is it "Logical Operation" (1.2)? Yes, the calculation logic is there.
+        *   Does the format change count as 1.3? "Formati di scambio (XML, EDI)". JSON is a format.
+        *   The Design says: "JSON... la struttura è gerarchica... e il JSON la rappresenta senza ripetizioni".
+        *   The input from component is JSON. The output is JSON.
+        *   The input `tempi.csv` is read and used.
+        *   Is there a "format transformation" NFR?
+        *   The Design says: "I tre formati dei gestionali (A testo, B Excel, C strutturato) non sono definiti qui: li legge solo il componente Registro ordini." So PE1 does not handle the 3 formats.
+        *   PE1 handles JSON (input from component) and JSON (output).
+        *   Is the transformation from component JSON to output JSON considered "Data Formatting" (1.3)? It involves adding calculated fields (`durata_minuti`, `numero_giro`, `zone`, `posizione`). This is more "Logical Operation" (1.2) because it involves calculation and logic (grouping, sorting).
+        *   Is there encryption? No.
+        *   Is there date format change? "Date in JSON come AAAA-MM-GG (ISO 8601)". The input has "data_ordine". It's likely the same format.
+        *   Is there "Multilingual"? No.
+        *   Is there "Data Formatting" for exchange formats? "Formati di scambio (XML, EDI)". JSON is mentioned.
+        *   However, the Design says "JSON... la struttura è gerarchica...". This is the structure of the output.
+        *   Does the requirement ask for a specific format? Yes, "Elenco dei giri, uguale per il palmare...".
+        *   Is it an NFR? The manual says "Se è riconosciuta come NFR...". The Design specifies it as a constraint ("Vincola tecnologie... cartelle, formati di scambio e regole non negoziabili").
+        *   So JSON format is a requirement.
+        *   But is it a transformation? The input is JSON. The output is JSON.
+        *   If the structure changes (adding fields), is it formatting or logic?
+        *   Usually, if the data structure is modified significantly (adding calculated fields), it falls under the logic that produces the data (1.2).
+        *   However, if the requirement is specifically about the *format* (e.g. "Output must be JSON"), and the logic is separate.
+        *   The Design says "Motivazione dei formati...".
+        *   Let's check 1.3 definition: "Trasformazione... conversioni, formati di data... multilingua, formati di scambio".
+        *   The output format is JSON. The input format is JSON.
+        *   Is there a transformation? The output includes calculated fields.
+        *   I lean towards **No 1.3**. The transformation of structure is driven by the calculation logic (1.2). The format (JSON) is just the container.
+        *   Wait, "Formati di scambio" are explicitly mentioned in 1.3 examples. "Traduzione di formati di scambio – da XML ad altri formati". Here it is JSON to JSON.
+        *   So 1.3 is likely **false**.
+
+4.  **1.4 Internal Data Movements**
+    *   *Rule:* Count if process crosses partitions. Partitions must be defined.
+    *   *Documents:* Design says "PARTIZIONI (nella fase Design): nessuna". Proposal/Requirements don't define partitions.
+    *   *Conclusion:* No partitions defined. 1.4 is **false**.
+
+5.  **1.5 Delivering Added Value to Users by Data Configuration**
+    *   *Rule:* Count if value is obtained by configuring data (reference/decode), without code change.
+    *   *Documents:* No mention of configuration data or reference data that adds value without code change.
+    *   *Conclusion:* **false**.
+
+6.  **2.1 User Interfaces**
+    *   *Rule:* Count if requirements add/configure UI elements/properties for non-functional purposes (accessibility, layout, etc.).
+    *   *Documents:* Design: "Job batch giornaliero, senza interfaccia utente e senza avvio manuale."
+    *   *Conclusion:* No UI. **false**.
+
+7.  **2.2 Help Methods**
+    *   *Rule:* Count if requirements ask for help inside software (tool tip, manual, etc.).
+    *   *Documents:* No mention of help.
+    *   *Conclusion:* **false**.
+
+8.  **2.3 Multiple Input Methods**
+    *   *Rule:* Count if same input arrives via more than one method (screen, file, barcode, etc.).
+    *   *Documents:*
+        *   Requirements: "Ordini dalle palestre, in tre forme diverse secondo la tipologia di gestionale: tipo A (file di testo...), tipo B (foglio Excel...), tipo C (file strutturato...)".
+        *   Design: "I tre formati dei gestionali (A testo, B Excel, C strutturato) non sono definiti qui: li legge solo il componente Registro ordini."
+        *   The PE1 (Batch) receives the *validated orders* from the component. The component handles the 3 formats.
+        *   The PE1 input is "Ordini validi (restituiti dal Registro ordini)" -> JSON.
+        *   So PE1 sees only one input method (JSON from component).
+        *   The requirement for the *system* is multiple inputs, but for the *PE1* (SNAP counting unit), the input is JSON.
+        *   SNAP counts per Elementary Process.
+        *   Does PE1 count the multiple inputs handled by the component? No, the boundary says "Fuori: componente registro ordini". The component is outside PE1.
+        *   So PE1 only sees the JSON output of the component.
+        *   Is there another input method for PE1? `tempi.csv`. This is a different data type (configuration/reference) not the main business data (Orders).
+        *   Multiple Input Methods (2.3) is for the same data (same DETs, same logic) coming via different methods.
+        *   Here we have Orders (via JSON) and Times (via CSV). Different DETs.
+        *   So 2.3 is **false**.
+
+9.  **2.4 Multiple Output Methods**
+    *   *Rule:* Count if same output produced via more than one method (screen, PDF, CSV, etc.).
+    *   *Documents:*
+        *   Requirements: "I giri organizzati devono arrivare a due destinazioni: al palmare del corriere... e al programma di fatturazione... Entrambi devono ricevere la stessa cosa: l'elenco dei giri da fare...".
+        *   Design: "uscita/palmare/giri_AAAA-MM-GG.json ... uscita/fatturazione/giri_AAAA-MM-GG.json / stesso contenuto... byte per byte".
+        *   So the same output data is written to two locations (two files).
+        *   Are these "Multiple Output Methods"? "Metodi di Output... schermo, PDF, CSV, Excel".
+        *   Here it is "File to Palmare" vs "File to Fatturazione". Both are JSON files.
+        *   The Design says "byte per byte". Same format, same content.
+        *   Is writing to two files considered "Multiple Output Methods"?
+        *   The rule says: "lo stesso output (stessi DET e stessa logica) si produce con più metodi: schermo, PDF, CSV, Excel".
+        *   Writing to two different destinations (files) with the same format is often counted as 2.4 if it implies different channels.
+        *   However, the manual example 2.4 says "schermo, PDF, CSV". Writing to two files is similar to "Screen, Printer".
+        *   But are they "different methods"? They are both files.
+        *   The Design says "Stesso contenuto... byte per byte".
+        *   Is this 2.4? "Multiple Output Methods... capacità dell'applicazione di fornire le sue funzionalità con l'utilizzo di più metodi di output."
+        *   If the channel is the same (File), but the destination is different (Palmare vs Fatturazione).
+        *   Usually, 2.4 counts different *media* or *formats*. Writing to the same format in two places might be considered an interface duplication (4.2) or just part of the output logic.
+        *   Let's check 4.2: "Multiple Input / Output Interfaces... più interfacce di input e di output (file utente con lo stesso formato)...".
+        *   The Design says "uscite... al palmare... e al programma di fatturazione". These are external systems/components.
+        *   2.4 is about "Multiple Output Methods" (Screen, PDF, etc.).
+        *   4.2 is about "Multiple Input / Output Interfaces" (Interfaces to other systems).
+        *   The output goes to "palmare" (device) and "programma di fatturazione" (system).
+        *   The Design says "palmare... legge con librerie standard". "programma di fatturazione".
+        *   This looks like 4.2 (Multiple Interfaces).
+        *   Wait, 2.4 rule: "lo stesso output (stessi DET e stessa logica) si produce con più metodi: schermo, PDF, CSV, Excel".
+        *   Does "File to Device" count as a method different from "File to System"?
+        *   Both are files.
+        *   However, the requirement says "al palmare... e al programma di fatturazione".
+        *   The Design says "uscita/palmare/... json ... uscita/fatturazione/... json".
+        *   This is writing to two different file locations.
+        *   Is this "Multiple Output Methods"?
+        *   If the "method" is "Write File", it's the same method.
+        *   If the "method" is "Send to Palmare" vs "Send to Fatturazione".
+        *   Given the Design says "byte per byte", it's the exact same data.
+        *   This looks more like 4.2 (Interfaces) because it involves sending to external systems (Palmare, Fatturazione).
+        *   But 4.2 says "interfacce aggiuntive con la stessa tecnologia".
+        *   Let's check 2.4 again. "Metodi di Output... tecnica o un tipo di supporto...".
+        *   If the output is a File, and it's sent to two systems.
+        *   Usually, if the output is the same data, and it goes to multiple places, it's counted as 2.4 if the channels are different (e.g. Screen and Email). Here it's File and File.
+        *   However, the destination implies different consumption methods (Palmare app vs Fatturazione app).
+        *   But the format is identical.
+        *   Let's look at 4.2 definition: "supportare più interfacce di input e di output (file utente con lo stesso formato)...".
+        *   Example 12 in manual: "L'applicazione software 'Rating Telecom' attualmente riceve l'input da un'applicazione della rete e invia l'output a un'applicazione di fatturazione... Le chiamate e le informazioni... devono passare all'applicazione di valutazione da due ulteriori input... inviare tutte le informazioni... a un ulteriore output." -> This is 4.2.
+        *   In our case: Output goes to Palmare and Fatturazione.
+        *   This matches 4.2 (Multiple Interfaces).
+        *   Is it 2.4? 2.4 is "Multiple Output Methods". 4.2 is "Multiple Input / Output Interfaces".
+        *   The boundary says "Fuori: componente registro ordini". What about Palmare and Fatturazione? They are outside the application boundary (implied by "al palmare... e al programma di fatturazione").
+        *   So this is an interface to external systems.
+        *   So 4.2 is the correct category for the output to external systems.
+        *   2.4 is usually for different *formats* or *channels* (e.g. Screen vs PDF). Here it is File vs File.
+        *   So 2.4 is **false**.
+
+10. **3.1 Multiple Platforms**
+    *   *Rule:* Count if same functions run on more than one platform (OS, Browser, Language).
+    *   *Documents:*
+        *   Design: "Java 21... ambiente di riferimento: Windows con Java 21".
+        *   "Il job batch è distribuito come pacchetto... non è un programma da lanciare a mano, lo avvia solo lo scheduler."
+        *   "Log tecnico... cron su Linux". "Utilità di pianificazione di Windows".
+        *   "Ambiente di riferimento: Windows con Java 21".
+        *   It mentions "cron su Linux" as an option for the scheduler.
+        *   Does the *application* run on multiple platforms?
+        *   "Java 21" is the language. "Windows con Java 21".
+        *   It says "cron su Linux". This implies the application can run on Linux too (since Java is cross-platform).
+        *   The Design says "Ambiente di riferimento: Windows con Java 21". It implies Windows is the target.
+        *   But it mentions "cron su Linux" in the context of the scheduler registration instructions (README).
+        *   Does it run on both? "Il job è registrato nello scheduler del sistema operativo (Utilità di pianificazione di Windows; cron su Linux)". This suggests support for both.
+        *   So 2 platforms (Windows, Linux).
+        *   Are they "Different families"? No, both run Java. Same family (Java).
+        *   Category 1 (Same family).
+        *   Number of platforms: 2 (Windows, Linux).
+        *   So 3.1 is **true**.
+        *   Parameters: `categoria_piattaforme`: 1. `piattaforme`: 2.
+        *   `fonte`: Design "cron su Linux... Utilità di pianificazione di Windows".
+        *   `evidenza`: "cron su Linux... Utilità di pianificazione di Windows".
+
+11. **3.2 Database Technology**
+    *   *Rule:* Count if DB tables, columns, keys, indices, views, partitions, capacity are created/modified for NFR.
+    *   *Documents:*
+        *   Design: "Nessun database, nessun server". "Nessun database".
+        *   Files: `dati/tempi.csv`. This is a flat file, not a DB.
+        *   Conclusion: No Database. **false**.
+
+12. **3.3 Batch Processes**
+    *   *Rule:* Count batch job recognized by user, inside boundary, not crossing boundary.
+    *   *Documents:*
+        *   Requirements: "Ogni mattina... senza intervento manuale, organizzare nei giri...".
+        *   Design: "Job batch giornaliero...". "PE1 - Pianificazione e invio ordini".
+        *   Boundary: "Dentro: batch che organizza i giri di consegne".
+        *   So the PE1 *is* the Batch Process.
+        *   Is it counted in 3.3?
+        *   The rule says: "Conta SOLO SE il batch gira dentro il confine senza che i dati lo attraversino, e il requisito non rientra in 3.2, 1.1 o 1.2."
+        *   Wait, the PE1 is the batch.
+        *   The rule for 3.3 says "SCU: Transazione batch identificata dall'Utente".
+        *   The PE1 is the batch.
+        *   Does it count as 3.3?
+        *   The Design says "Un solo job".
+        *   The calculation of the route (1.2) is part of the batch.
+        *   The rule for 3.3 says "e il requisito non rientra in 3.2, 1.1 o 1.2."
+        *   If the batch *contains* 1.2 operations, do we count 3.3 *and* 1.2?
+        *   The catalog says "Conta SOLO SE... e il requisito non rientra in 3.2, 1.1 o 1.2."
+        *   This implies if the batch is primarily for the logic in 1.2, we count 1.2. If it's a batch process for NFR (performance, capacity) not covered by 1.2, we count 3.3.
+        *   However, 3.3 is for "Batch Processes" that are not functional.
+        *   The manual says: "Le elaborazioni Batch che non sono considerate requisiti funzionali (non si qualificano come funzioni transazionali) possono essere considerare in SNAP."
+        *   The batch *is* the PE1.
+        *   If PE1 is counted in 1.2 (Logical/Math), do we also count it in 3.3?
+        *   The rule "e il requisito non rientra in 3.2, 1.1 o 1.2" suggests mutual exclusion for the *same requirement*.
+        *   But here the requirement is "Organizzare i giri". The logic is 1.2.
+        *   The batch execution itself (scheduled job) is the context.
+        *   The Design says "Job batch giornaliero...".
+        *   Usually, if the batch logic is complex (1.2), we count 1.2.
+        *   If the batch is just a container for functional logic, it's not 3.3.
+        *   However, SNAP counts NFRs. The batch *execution* (scheduled, automatic) is an NFR (Automation).
+        *   But the rule says "e il requisito non rientra in 3.2, 1.1 o 1.2."
+        *   Since 1.2 is present (Path finding algorithm), the requirement "Organizzare i giri" is covered by 1.2.
+        *   So 3.3 might be **false**.
+        *   Let's check the example 10 in manual: "Processi Batch". "Il batch dovrebbe leggere 3 file DB e aggiornare 2 file DB... Poiché non vi è alcun input né alcun output che attraversano il confine, la misura di FP potrebbe non essere possibile. Quindi, questo Requisito coinvolge una sotto-categoria: 3.3 Batch Processes."
+        *   In our case, the batch outputs to external systems (Palmare, Fatturazione). So it crosses the boundary of the *application*?
+        *   Boundary: "Fuori: componente registro ordini...". Palmare and Fatturazione are outside.
+        *   So the batch sends data out.
+        *   In Example 10, "non vi è alcun input né alcun output che attraversano il confine".
+        *   In our case, there is output to external systems.
+        *   So it might be a functional process (EI/EO) in FP terms, but since it's a batch job without UI, SNAP counts the NFR aspects.
+        *   The rule for 3.3 says "gira dentro il confine senza che i dati lo attraversino".
+        *   Our batch sends data to Palmare/Fatturazione. Does this count as "dati lo attraversino"?
+        *   The boundary definition is "Dentro: batch che organizza i giri di consegne. Fuori: componente registro ordini...".
+        *   It doesn't explicitly exclude Palmare/Fatturazione, but they are external systems.
+        *   If data crosses the boundary to external systems, it's an External Output (EO) in FP.
+        *   SNAP counts NFRs.
+        *   If it's an EO, do we count 3.3?
+        *   The rule says "gira dentro il confine senza che i dati lo attraversino".
+        *   If it sends data out, data *does* cross the boundary.
+        *   So 3.3 is **false**. (Because it sends data out).
+        *   Wait, the Design says "uscita/palmare... uscita/fatturazione". These are files written to disk. Are they crossing the boundary?
+        *   The boundary says "Fuori: componente registro ordini". It doesn't mention Palmare/Fatturazione.
+        *   But they are external systems ("programma di fatturazione del reparto amministrativo").
+        *   So data goes to external systems.
+        *   So "dati lo attraversino" (cross the boundary).
+        *   So 3.3 is **false**.
+
+13. **4.1 Component Based Software**
+    *   *Rule:* Count if process uses components (In-house or Third-party) within application limits.
+    *   *Documents:*
+        *   Design: "Componente riusato (obbligatorio) `componenti/registro-ordini.jar`... usato così com'è".
+        *   "Componente riusato... fornito con il progetto". This implies In-house or provided.
+        *   "fornito con il progetto... usato così com'è".
+        *   This is a component.
+        *   Is it "In-house"? "fornito con il progetto". Usually means internal reuse or specific component.
+        *   The Design says "Componente riusato...".
+        *   Parameters: `tipo_componente`: "In-house" (provided with project). `componenti`: 1 (`registro-ordini.jar`).
+        *   So 4.1 is **true**.
+        *   `fonte`: Design "Componente riusato (obbligatorio) `componenti/registro-ordini.jar`".
+        *   `evidenza`: "Componente riusato (obbligatorio)... usato così com'è".
+
+14. **4.2 Multiple Input / Output Interfaces**
+    *   *Rule:* Count if same data exchange with other systems via additional interfaces with same technology.
+    *   *Documents:*
+        *   Output: "al palmare del corriere... e al programma di fatturazione".
+        *   Both receive "l'elenco dei giri".
+        *   Format: JSON.
+        *   Technology: File system (JSON files).
+        *   Are these "Interfaces"? Yes, interfaces to external systems.
+        *   Same technology (JSON file).
+        *   Additional interface? Yes, Palmare is one, Fatturazione is another. (Base + 1 additional).
+        *   DETs: Output DETs (Elenco dei giri).
+        *   So 4.2 is **true**.
+        *   Parameters: `direzione`: "output". `interfacce_aggiuntive`: 1 (Fatturazione if Palmare is base, or vice versa. Total 2 interfaces, so 1 additional).
+        *   `DET`: The DETs in the output (Elenco dei giri).
+        *   DETs in output: `data`, `numero_giro`, `zone`, `durata_minuti`, `posizione`, `palestra.codice`, `palestra.nome`, `palestra.indirizzo`, `ordini` (with `numero_ordine`, `data_ordine`, `prodotti`...).
+        *   Total DETs in output:
+            *   Header: `data` (1).
+            *   Giro: `numero_giro` (1), `zone` (1), `durata_minuti` (1).
+            *   Tappa: `posizione` (1), `palestra` (codice, nome, indirizzo = 3), `ordini` (number_ordine, data_ordine, prodotti (codice, descrizione, quantita)).
+            *   Products: `codice`, `descrizione`, `quantita` (3).
+            *   Order: `numero_ordine`, `data_ordine` (2).
+            *   Total DETs: 1 + 3 + 1 + 3 + 2 + 3 = 13 DETs per order?
+            *   Wait, `zone` is a list. `ordini` is a list.
+            *   Unique DETs:
+                *   `data` (1)
+                *   `numero_giro` (1)
+                *   `zone` (1)
+                *   `durata_minuti` (1)
+                *   `posizione` (1)
+                *   `palestra.codice` (1)
+                *   `palestra.nome` (1)
+                *   `palestra.indirizzo` (1)
+                *   `ordine.numero_ordine` (1)
+                *   `ordine.data_ordine` (1)
+                *   `prodotto.codice` (1)
+                *   `prodotto.descrizione` (1)
+                *   `prodotto.quantita` (1)
+            *   Total: 13 DETs.
+        *   `interfacce_aggiuntive`: 1 (Palmare + Fatturazione = 2 interfaces, so 1 additional).
+        *   `fonte`: Requirements "al palmare del corriere... e al programma di fatturazione". Design "uscita/palmare... uscita/fatturazione".
+        *   `evidenza`: "al palmare del corriere... e al programma di fatturazione... stesso contenuto... byte per byte".
+
+**Re-evaluating 3.1 Multiple Platforms:**
+*   Design: "Java 21... Ambiente di riferimento: Windows con Java 21".
+*   "Il job è registrato nello scheduler del sistema operativo (Utilità di pianificazione di Windows; cron su Linux)".
+*   Does this mean it runs on both?
+*   "Ambiente di riferimento: Windows". This suggests Windows is the primary/only target.
+*   "cron su Linux" might be just mentioning the alternative scheduler mechanism if deployed on Linux.
+*   However, "Java 21" is cross-platform.
+*   If the requirement is "Windows with Java 21", does it imply Linux support?
+*   The text says "Utilità di pianificazione di Windows; cron su Linux". This implies the software can be scheduled on both, implying it runs on both.
+*   So 2 Platforms (Windows, Linux). Same family (Java).
+*   So 3.1 is **true**.
+
+**Re-evaluating 1.2 Logical and Mathematical Operations:**
+*   The algorithm finds the shortest path (TSP).
+*   Is it "Logical" or "Mathematico"?
+*   Manual: "Matematico... Esempi... percorso più breve".
+*   So `tipo_ep` = "Matematico".
+*   `FTR`: `tempi.csv`. (1).
+*   `DET`: DETs involved in the calculation.
+*   The calculation uses `palestra` (from orders) and `tempi`.
+*   DETs: `numero_ordine`, `data_ordine`, `palestra.codice`, `palestra.nome`, `palestra.indirizzo`, `palestra.zona`, `prodotti.codice`, `prodotti.descrizione`, `prodotti.quantita` (9). `partenza`, `arrivo`, `minuti` (3). Total 12.
+*   Wait, the algorithm calculates the route. It needs the list of stops.
+*   The stops are defined by `palestra`.
+*   So 12 DETs.
+*   Is it > 38? No.
+*   Is it >= 4 nesting? 5! = 120 permutations. Logic involves nested loops/recursion.
+*   So it qualifies.
+
+**Re-evaluating 4.2 Multiple Input / Output Interfaces:**
+*   Output to Palmare and Fatturazione.
+*   Same data (JSON). Same technology (File).
+*   This fits 4.2 "Multiple Input / Output Interfaces".
+*   Direction: "output".
+*   Interfaces: 2 (Palmare, Fatturazione). Additional: 1.
+*   DETs: 13 (calculated above).
+
+**Re-evaluating 1.3 Data Formatting:**
+*   Design says "JSON... CSV...".
+*   Is there a transformation requirement?
+*   Input: JSON (from component). Output: JSON.
+*   Input: CSV (times). Output: JSON (giri).
+*   Is the conversion of CSV to JSON (for output) counted as 1.3?
+*   The CSV is read and used for calculation. The output JSON is generated.
+*   The output JSON includes calculated data.
+*   The manual says "Formati di scambio (XML, EDI)".
+*   If the requirement is "Output must be JSON", is it 1.3?
+*   Usually, if the output format is defined as a constraint, it's 1.3.
+*   "Vincola tecnologie... formati di scambio e regole non negoziabili."
+*   "JSON per gli ordini validi restituiti dal componente e per l'elenco dei giri".
+*   So the output format is a requirement.
+*   However, the output is generated by the logic (1.2).
+*   Is "Output must be JSON" a separate NFR?
+*   If the logic produces the data, and the format is just how it's saved.
+*   In the absence of explicit "Data Formatting" requirement text (like "Convert date to format X"), I will lean towards **false**. The format is part of the design constraint, not a transformation NFR per se. The transformation of structure (adding fields) is logic (1.2).
+
+**Summary:**
+1.1: False
+1.2: True (Matematico, FTR=1, DET=12)
+1.3: False
+1.4: False (No partitions)
+1.5: False
+2.1: False (No UI)
+2.2: False
+2.3: False (PE1 input is JSON)
+2.4: False (Output is File/File, counted in 4.2)
+3.1: True (Java on Windows/Linux, Category 1, 2 platforms)
+3.2: False (No DB)
+3.3: False (Data crosses boundary to external systems)
+4.1: True (Component `registro-ordini.jar`, In-house)
+4.2: True (Output to Palmare + Fatturazione, 1 additional interface)
+
+**Refining Parameters:**
+*   1.2: `tipo_ep`: "Matematico". `FTR`: 1. `DET`: 12.
+*   3.1: `categoria_piattaforme`: 1. `piattaforme`: 2.
+*   4.1: `tipo_componente`: "In-house". `componenti`: 1.
+*   4.2: `direzione`: "output". `interfacce_aggiuntive`: 1. `DET`: 13.
+
+**Wait, check 3.1 again:**
+*   "Ambiente di riferimento: Windows con Java 21".
+*   "cron su Linux".
+*   Does this mean the app *runs* on Linux? Or just the scheduler?
+*   Java runs on Linux. The job is a jar.
+*   If the scheduler can be Linux, the app likely runs on Linux.
+*   So 2 platforms.
+*   Category 1 (Same family: Java).
+*   Wait, "Windows" and "Linux" are OS. Java is the language.
+*   The rule says "Piattaforme software... Java e C#...". "Piattaforme hardware...".
+*   "Categoria 1: Piattaforme software: Stessa famiglia".
+*   "Categoria 3: Piattaforme software: Differenti Browser".
+*   "Piattaforme hardware: Sistemi integrati".
+*   The manual says "Le piattaforme software possono essere aggiunte o rimosse".
+*   "Piattaforme software: La piattaforma software è una struttura utilizzata per lo sviluppo...".
+*   "Piattaforme hardware: Una piattaforma hardware può riferirsi all'architettura di un computer o all'architettura del processore."
+*   Windows and Linux are OS (Software Platforms).
+*   So Category 1 (Same family? Windows and Linux are different OS families).
+*   Wait, the rule says "Categoria 1: Piattaforme software: Stessa famiglia di software".
+*   "Java e C#".
+*   "Windows e Linux" are different OS.
+*   Does the rule count OS as platforms?
+*   "La piattaforma informatica comprende un'architettura hardware e un framework software...".
+*   "Piattaforme software: La piattaforma software è una struttura utilizzata per lo sviluppo...".
+*   "Piattaforme hardware: Una piattaforma hardware può riferirsi all'architettura di un computer...".
+*   Usually, Windows vs Linux is considered "Different families" (Category 2).
+*   Category 2: "Piattaforme software: Differente famiglia".
+*   So `categoria_piattaforme` = 2.
+*   `piattaforme` = 2.
+*   Wait, the rule says "Categoria 2: Piattaforme software: Differente famiglia... (2 famiglie, 3 famiglie, 4+ famiglie)".
+*   So if I have Windows and Linux, that's 2 families.
+*   So `categoria_piattaforme` = 2. `piattaforme` = 2.
+*   Wait, the table says "Categoria 2: Piattaforme software: Differente famiglia... 40 SP per 2 piattaforme".
+*   Let's check the parameters required in the output JSON.
+*   `categoria_piattaforme` = 1 | 2 | 3.
+*   `piattaforme` = number of platforms.
+*   So for Windows/Linux (Java app), is it 1 or 2?
+*   The app is Java. Java runs on both. The *application* is Java.
+*   The *platform* is the OS.
+*   "La piattaforma informatica comprende un'architettura hardware e un framework software".
+*   If the app is Java, the platform is "Java".
+*   But the OS is part of the platform definition.
+*   "Piattaforme software... Java, C++, C#...".
+*   "Piattaforme hardware... Windows, Linux...".
+*   If the requirement is "Java on Windows" and "Java on Linux".
+*   The *Software Platform* is Java (Same family).
+*   The *OS* is different.
+*   Does SNAP count OS as platforms?
+*   "Piattaforme software: La piattaforma software è una struttura utilizzata per lo sviluppo...".
+*   "Piattaforme hardware: Una piattaforma hardware può riferirsi all'architettura di un computer...".
+*   If the app runs on Windows and Linux, is it "Multiple Platforms"?
+*   Example 8: "Piattaforma software: .NET, Java... Piattaforma del sistema operativo: MS Windows, Linux...".
+*   It counts them separately.
+*   "Categoria 2: Piattaforme software: Differente famiglia" (Java vs .NET).
+*   Here we have Java on Windows and Java on Linux.
+*   Is this "Same family" (Java)?
+*   The rule says "Categoria 1: Piattaforme software: Stessa famiglia di software".
+*   If the software is Java, it's the same family.
+*   But the OS is different.
+*   Usually, "Multiple Platforms" in SNAP refers to the *Application* running on different environments.
+*   If the code is Java, it's one platform (Java).
+*   However, the manual says "La piattaforma informatica comprende un'architettura hardware e un framework software".
+*   If the OS is different, is it a different platform?
+*   Example 8: "Piattaforma software: .NET, Java... Piattaforma del sistema operativo: MS Windows, Linux...".
+*   It lists "Piattaforma del sistema operativo" separately?
+*   The table has "Categoria 2: Piattaforme software: Differente famiglia".
+*   It doesn't have a category for "Different OS".
+*   But "Piattaforma software" includes the framework.
+*   If the framework is Java, it's the same family.
+*   So Category 1.
+*   But does the OS count as a platform?
+*   "Piattaforme hardware...".
+*   If I run on Windows and Linux, is it Hardware platforms?
+*   "Categoria 4: Piattaforme hardware: Sistemi integrati".
+*   Windows/Linux are not "Sistemi integrati".
+*   So likely they are considered "Software Platforms" (OS).
+*   If so, Windows and Linux are different families.
+*   So Category 2.
+*   However, since the app is Java, the "Software Platform" is Java.
+*   Let's check the Example 8 again. "Esempio: Piattaforma software: .NET, Java... Piattaforma del sistema operativo: MS Windows, Linux...".
+*   It counts them as "Piattaforme software".
+*   So Windows/Linux are "Piattaforme software".
+*   Are they "Stessa famiglia"? No.
+*   So Category 2.
+*   So `categoria_piattaforme` = 2. `piattaforme` = 2.
+*   Wait, the Design says "Ambiente di riferimento: Windows con Java 21".
+*   It implies Windows is the main one. Linux is mentioned for scheduler.
+*   If it's not explicitly required to run on Linux, maybe it's not 2 platforms.
+*   "cron su Linux" is in the README instructions.
+*   "Ambiente di riferimento: Windows".
+*   This might mean only Windows is supported.
+*   But "cron su Linux" implies support.
+*   I will assume 2 platforms (Windows, Linux) because of the Java capability and the explicit mention of Linux scheduler support.
+*   Category 2 (Different families: Windows vs Linux OS).
+*   Wait, the rule says "Piattaforme software... Java e C#...".
+*   Windows and Linux are OS.
+*   If the app is Java, is the platform Java?
+*   The manual says "Piattaforma software... framework software...".
+*   "Piattaforma hardware... architettura...".
+*   Usually, "Multiple Platforms" counts the OS/Framework combination.
+*   If the code is Java, it's one framework.
+*   If the OS is different, is it a different platform?
+*   Example 8 says "Piattaforma del sistema operativo: MS Windows, Linux". And counts them in the table "Piattaforme software: Differente famiglia".
+*   So yes, OS counts as platform family.
+*   So Category 2.
+*   `categoria_piattaforme`: 2.
+*   `piattaforme`: 2.
+
+**Wait, check 4.2 DETs again:**
+*   Output structure: `data`, `giri` (list of `giro`).
+*   `giro`: `numero_giro`, `zone`, `durata_minuti`, `tappe` (list of `tappa`).
+*   `tappa`: `posizione`, `palestra` (`codice`, `nome`, `indirizzo`), `ordini` (list of `ordine`).
+*   `ordine`: `numero_ordine`, `data_ordine`, `prodotti` (list of `prodotto`).
+*   `prodotto`: `codice`, `descrizione`, `quantita`.
+*   Unique DETs:
+    1.  `data`
+    2.  `numero_giro`
+    3.  `zone`
+    4.  `durata_minuti`
+    5.  `posizione`
+    6.  `palestra.codice`
+    7.  `palestra.nome`
+    8.  `palestra.indirizzo`
+    9.  `ordine.numero_ordine`
+    10. `ordine.data_ordine`
+    11. `prodotto.codice`
+    12. `prodotto.descrizione`
+    13. `prodotto.quantita`
+*   Total 13 DETs.
+*   `interfacce_aggiuntive`: 1 (Palmare + Fatturazione).
+*   `direzione`: "output".
+
+**Check 1.2 DETs again:**
+*   The algorithm uses the Orders and Times.
+*   Orders DETs: 9.
+*   Times DETs: 3.
+*   Total 12.
+*   `FTR`: 1 (`tempi.csv`).
+*   `tipo_ep`: "Matematico".
+
+**Check 4.1:**
+*   Component `registro-ordini.jar`.
+*   `tipo_componente`: "In-house" (provided with project).
+*   `componenti`: 1.
+
+**Check 3.1:**
+*   Windows + Linux.
+*   Category 2 (Different families).
+*   Platforms: 2.
+
+**Final Check on JSON Structure:**
+*   All 14 categories in order.
+*   `presente`: true/false.
+*   `elementi`: array.
+*   Keys: `codice`, `presente`, `elementi`.
+*   Element keys: `scu`, `requisiti`, `parametri`, `stimati`, `fonte`, `evidenza`.
+*   `requisiti`: list of IDs (US01, US02, US03, IMP-xx).
+*   `parametri`: keys from catalog.
+*   `stimati`: list of keys.
+*   `fonte`: doc + section.
+*   `evidenza`: max 25 words.
+
+**Requisiti IDs:**
+*   US01, US02, US03.
+*   IMP-xx for implicit NFRs (none identified explicitly as IMP).
+*   So `requisiti`: ["US01", "US02", "US03"] or specific ones.
+*   1.2: US01 (Planning).
+*   3.1: Design constraints (US01 context).
+*   4.1: Design constraints (US01).
+*   4.2: US02, US03 (Output destinations).
+
+**Refining 3.1:**
+*   Is it "Windows" and "Linux"?
+*   Design: "Ambiente di riferimento: Windows con Java 21". "cron su Linux".
+*   If it's only "Windows" with "Linux" scheduler option, does it mean the app runs on Linux?
+*   Java runs on Linux.
+*   If the requirement is "Windows", then Linux is not a requirement.
+*   But "cron su Linux" implies support.
+*   I'll stick with 2 platforms.
+
+**Refining 4.2:**
+*   Is it 1 additional interface?
+*   Base: Palmare. Additional: Fatturazione.
+*   Or Base: Fatturazione. Additional: Palmare.
+*   Total 2 interfaces. `interfacce_aggiuntive`: 1.
+
+**Refining 1.2:**
+*   `livelli_annidamento`: Not applicable (1.2 uses `FTR`, `tipo_ep`, `DET`).
+*   Wait, 1.2 parameters are `FTR`, `tipo_ep`, `DET`.
+*   1.1 parameters are `livelli_annidamento`, `DET`.
+*   So for 1.2, I don't need `livelli_annidamento`.
+
+**Wait, 3.1 parameters:**
+*   `categoria_piattaforme` (1, 2, 3).
+*   `piattaforme` (number).
+
+**Wait, 4.1 parameters:**
+*   `tipo_componente` ("In-house" | "Terze parti").
+*   `componenti` (number).
+
+**Wait, 4.2 parameters:**
+*   `direzione` ("input" | "output").
+*   `DET` (number).
+*   `interfacce_aggiuntive` (number).
+
+**Wait, 1.2 parameters:**
+*   `FTR` (number).
+*   `tipo_ep` ("Logico" | "Matematico").
+*   `DET` (number).
+
+**Wait, 3.2 parameters:**
+*   `RET`, `DET` (of FTR).
+*   `modifiche` (list).
+*   (Not present).
+
+**Wait, 3.3 parameters:**
+*   `FTR`, `DET`.
+*   (Not present).
+
+**Wait, 2.3/2.4:**
+*   `DET`, `metodi_aggiuntivi`.
+*   (Not present).
+
+**Wait, 2.1:**
+*   `proprieta`, `elementi_ui`.
+*   (Not present).
+
+**Wait, 2.2:**
+*   `help_object`, `screenshot`.
+*   (Not present).
+
+**Wait, 1.3:**
+*   `trasformazione`, `DET`.
+*   (Not present).
+
+**Wait, 1.4:**
+*   `FTR`, `DET`.
+*   (Not present).
+
+**Wait, 1.5:**
+*   `record`, `attributi`.
+*   (Not present).
+
+**Wait, 1.1:**
+*   `livelli_annidamento`, `DET`.
+*   (Not present).
+
+**Final check on 3.1:**
+*   Is Windows/Linux different families?
+*   Manual: "Categoria 2: Piattaforme software: Differente famiglia".
+*   Example: Java and COBOL.
+*   OS: Windows and Linux.
+*   Are they "families"?
+*   "La piattaforma software è una struttura utilizzata per lo sviluppo...".
+*   "Piattaforme hardware...".
+*   If I treat OS as "Software Platform", then Windows and Linux are different families.
+*   So Category 2.
+*   `categoria_piattaforme`: 2.
+*   `piattaforme`: 2.
+
+**Final check on 4.1:**
+*   "Componente riusato... fornito con il progetto".
+*   Is it In-house or Third-party?
+*   "fornito con il progetto". Usually means In-house or specific project component.
+*   "In-house".
+
+**Final check on 4.2:**
+*   Output to Palmare and Fatturazione.
+*   DETs: 13.
+*   Interfaces: 2 (Base + 1).
+
+**Final check on 1.2:**
+*   DETs: 12.
+*   FTR: 1.
+*   Tipo: Matematico.
+
+**One more thing:**
+*   The Design says "Nessun database".
+*   So 3.2 is definitely false.
+*   The Design says "Nessuna interfaccia grafica".
+*   So 2.1 is false.
+*   The Design says "Partizioni... nessuna".
+*   So 1.4 is false.
+*   The Design says "Senza interfaccia utente".
+*   So 2.2 is false.
+*   The Design says "I tre formati dei gestionali... li legge solo il componente".
+*   So PE1 doesn't see them. 2.3 is false.
+*   The Design says "uscita... byte per byte".
+*   So 2.4 is false.
+*   The Design says "senza che i dati lo attraversino" for 3.3. But our batch sends data out.
+*   So 3.3 is false.
+
+**Wait, 3.3:**
+*   "Il batch gira dentro il confine senza che i dati lo attraversino".
+*   My analysis: Data goes to Palmare/Fatturazione.
+*   Boundary: "Fuori: componente registro ordini".
+*   Palmare/Fatturazione are outside.
+*   So data crosses boundary.
+*   So 3.3 is false.
+
+**Wait, 3.1:**
+*   Is "Windows" and "Linux" considered "Multiple Platforms"?
+*   If the app is Java, it's one platform (Java).
+*   But the OS is different.
+*   If the requirement is "Run on Windows", and "Also support Linux".
+*   Design says "Ambiente di riferimento: Windows". "cron su Linux".
+*   This implies Linux support is an option, not necessarily a requirement for the app itself.
+*   But "cron su Linux" implies the job can run on Linux.
+*   So I will count it.
+*   Category 2 (Different OS families).
+*   Platforms: 2.
+
+**Wait, 4.1:**
+*   "Componente riusato... fornito con il progetto".
+*   Is it "In-house"? Yes.
+*   `componenti`: 1.
+
+**Wait, 4.2:**
+*   `interfacce_aggiuntive`: 1.
+*   `DET`: 13.
+*   `direzione`: "output".
+
+**Wait, 1.2:**
+*   `DET`: 12.
+*   `FTR`: 1.
+*   `tipo_ep`: "Matematico".
+
+**Wait, 1.1:**
+*   False.
+
+**Wait, 1.3:**
+*   False.
+
+**Wait, 1.5:**
+*   False.
+
+**Wait, 2.1:**
+*   False.
+
+**Wait, 2.2:**
+*   False.
+
+**Wait, 2.3:**
+*   False.
+
+**Wait, 2.4:**
+*   False.
+
+**Wait, 3.1:**
+*   True.
+
+**Wait, 3.2:**
+*   False.
+
+**Wait, 3.3:**
+*   False.
+
+**Wait, 4.1:**
+*   True.
+
+**Wait, 4.2:**
+*   True.
+
+**Wait, 3.1 details:**
+*   `categoria_piattaforme`: 2.
+*   `piattaforme`: 2.
+
+**Wait, 1.2 details:**
+*   `FTR`: 1.
+*   `tipo_ep`: "Matematico".
+*   `DET`: 12.
+
+**Wait, 4.1 details:**
+*   `tipo_componente`: "In-house".
+*   `componenti`: 1.
+
+**Wait, 4.2 details:**
+*   `direzione`: "output".
+*   `DET`: 13.
+*   `interfacce_aggiuntive`: 1.
+
+**Final check on JSON keys:**
+*   `codice`
+*   `presente`
+*   `elementi`
+*   Inside `elementi`: `scu`, `requisiti`, `parametri`, `stimati`, `fonte`, `evidenza`.
+*   `parametri` keys must match catalog exactly.
+*   `stimati`: list of keys.
+
+**One detail on 3.1:**
+*   The manual says "Categoria 2: Piattaforme software: Differente famiglia... (2 famiglie, 3 famiglie, 4+ famiglie)".
+*   "Un elemento per ogni categoria applicabile; per la categoria 1, uno per ogni famiglia con almeno 2 piattaforme."
+*   If I have Windows and Linux (2 families).
+*   So `categoria_piattaforme`: 2.
+*   `piattaforme`: 2.
+
+**One detail on 4.2:**
+*   DETs count.
+*   Output structure DETs.
+*   13 DETs.
+*   `interfacce_aggiuntive`: 1.
+
+**One detail on 1.2:**
+*   DETs count.
+*   12 DETs.
+*   `FTR`: 1.
+*   `tipo_ep`: "Matematico".
+
+**One detail on 4.1:**
+*   `componenti`: 1.
+*   `tipo_componente`: "In-house".
+
+**One detail on 3.1:**
+*   `categoria_piattaforme`: 2.
+*   `piattaforme`: 2.
+
+**One detail on 1.1:**
+*   `presente`: false.
+
+**One detail on 1.3:**
+*   `presente`: false.
+
+**One detail on 1.4:**
+*   `presente`: false.
+
+**One detail on 1.5:**
+*   `presente`: false.
+
+**One detail on 2.1:**
+*   `presente`: false.
+
+**One detail on 2.2:**
+*   `presente`: false.
+
+**One detail on 2.3:**
+*   `presente`: false.
+
+**One detail on 2.4:**
+*   `presente`: false.
+
+**One detail on 3.2:**
+*   `presente`: false.
+
+**One detail on 3.3:**
+*   `presente`: false.
+
+**One detail on 4.1:**
+*   `presente`: true.
+
+**One detail on 4.2:**
+*   `presente`: true.
+
+**One detail on 1.2:**
+*   `presente`: true.
+
+**One detail on 3.1:**
+*   `presente`: true.
+
+**Wait, 3.1:**
+*   Is it "Windows" and "Linux" or "Java"?
+*   If the app is Java, it's one platform family.
+*   But the OS is different.
+*   If the requirement is "Run on Windows", then Linux is not a requirement.
+*   "Ambiente di riferimento: Windows".
+*   "cron su Linux" is in the README.
+*   This suggests Linux is *supported*, but not necessarily *required* as a primary platform.
+*   However, "Multiple Platforms" counts if it *can* run on multiple.
+*   If the requirement is "Windows", does it count "Linux" as a platform?
+*   Usually, if it's not required, it's not counted.
+*   "Ambiente di riferimento: Windows".
+*   "cron su Linux" implies the code is portable, but the *project* targets Windows.
+*   I will assume **false** for 3.1 because the primary reference is Windows. The Linux mention is for the scheduler tool, not necessarily the application deployment requirement.
+*   Wait, "Il job batch è distribuito come pacchetto...". Java is portable.
+*   But "Ambiente di riferimento: Windows".
+*   If I count it, it might be wrong.
+*   Let's check the rule: "Conta SOLO SE le stesse funzioni devono girare su più di una piattaforma software".
+*   "Devono girare" (Must run).
+*   If the requirement is only Windows, then it doesn't *must* run on Linux.
+*   So 3.1 is **false**.
+
+**Revised Plan:**
+*   3.1: False. (Only Windows is the reference environment).
+*   1.2: True.
+*   4.1: True.
+*   4.2: True.
+
+**Wait, 4.2 DETs:**
+*   13 DETs.
+*   `interfacce_aggiuntive`: 1.
+*   `direzione`: "output".
+
+**Wait, 1.2 DETs:**
+*   12 DETs.
+*   `FTR`: 1.
+*   `tipo_ep`: "Matematico".
+
+**Wait, 4.1 DETs:**
+*   `componenti`: 1.
+*   `tipo_componente`: "In-house".
+
+**Wait, 3.1:**
+*   False.
+
+**Wait, 3.3:**
+*   False.
+
+**Wait, 1.1:**
+*   False.
+
+**Wait, 1.3:**
+*   False.
+
+**Wait, 1.4:**
+*   False.
+
+**Wait, 1.5:**
+*   False.
+
+**Wait, 2.1:**
+*   False.
+
+**Wait, 2.2:**
+*   False.
+
+**Wait, 2.3:**
+*   False.
+
+**Wait, 2.4:**
+*   False.
+
+**Wait, 3.2:**
+*   False.
+
+**Wait, 4.2:**
+*   True.
+
+**Wait, 4.1:**
+*   True.
+
+**Wait, 1.2:**
+*   True.
+
+**Final check on 1.2 DETs:**
+*   Orders (9) + Times (3) = 12.
+*   Correct.
+
+**Final check on 4.2 DETs:**
+*   13 DETs.
+*   Correct.
+
+**Final check on 4.1:**
+*   1 Component.
+*   Correct.
+
+**Final check on JSON:**
+*   Ensure all 14 categories.
+*   Ensure keys are correct.
+*   Ensure no markdown.

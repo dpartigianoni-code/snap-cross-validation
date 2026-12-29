@@ -1,0 +1,659 @@
+The user wants me to act as an expert in the IFPUG SNAP (Assessment Practices Manual 2.4) method and software requirements analysis.
+My task is to identify, sub-category by sub-category, the elements that an expert would count in the SNAP Point for the final software of the project described in the `<progetto>` block.
+The project is in the **Design** phase. I have access to the documents available in that phase: `<proposta>`, `<requisiti>`, `<design>`.
+I need to output a valid JSON object according to the specified format, containing the analysis for all 14 sub-categories in order.
+I must not calculate the complexity or SNAP Points; I only need to provide the parameters that the application would use to calculate them.
+I need to strictly follow the rules in the `<catalogo>` and `<manuale_snap>` provided.
+
+**Project Details:**
+- **Phase:** Design
+- **Documents:** Proposal, Requirements, Design
+- **Boundary:** Inside: All functionalities described in the documents
+- **Partitions:** Server: backend java. Client: frontend angular
+- **Elementary Processes (PE):**
+    - PE-001 Inserimento nuovo prodotto (Insert new product)
+    - PE-002 Ricerca nuovo prodotto (Search new product)
+    - PE-003 Rimozione prodotto (Remove product)
+
+**Documents Analysis:**
+
+1.  **<proposta> (Proposal):**
+    - Context: Gym management software (actually later specified as supplement store in requirements).
+    - Requirement: Facilitate data entry via barcode reading in Insert, Search, Remove phases.
+    - Performance requirement: Remove purchases older than 2 years once a month.
+
+2.  **<requisiti> (Requirements):**
+    - **RNF01 (Insert):** User scans barcode -> fields "Codice Prodotto", "Scadenza", "Nome", "Marca", "Lotto" pre-filled.
+    - **RNF02 (Search):** User scans barcode -> fields "Codice Prodotto", "Scadenza", "Nome", "Marca", "Lotto" pre-filled.
+    - **RNF03 (Remove):** User scans barcode -> fields "Codice Prodotto", "Scadenza", "Nome", "Marca", "Lotto" pre-filled.
+    - **RNF04 (Batch):** Remove purchases older than 2 years once a month. Data to remove: CF, Code, Amount, Discount %, Paid Amount, Payment Type, Payment Date.
+
+3.  **<design> (Design):**
+    - **Scanning:** QR `V1|codiceProdotto|scadenza|nome|marca|lotto`. Mandatory fields. Expiry `YYYY-MM-DD`. Code and lot as strings.
+    - **Scanner:** Emulates keyboard. On Enter, Angular sends `POST /api/prodotti/letture-codice` (JSON).
+    - **Batch Purchases:** Table `ACQUISTO` exists. Retrieve dates older than 2 years.
+    - **Job:** Java job at 03:00 (Europe/Rome) first day of month. Threshold = local date minus 2 years.
+    - **SQL:** `DELETE FROM ACQUISTO WHERE DATA_ACQUISTO < :dataLimite;`
+    - **Transaction:** Rollback on error. Log outcome and rows deleted.
+
+**Sub-category Analysis:**
+
+1.  **1.1 Data Entry Validation:**
+    - Rule: Count if requirements add/modify controls on input data (format, size, range, code in table, linked fields, error handling).
+    - Evidence:
+        - Design: "QR `V1|codiceProdotto|scadenza|nome|marca|lotto`. Campi obbligatori. Scadenza `YYYY-MM-DD`. Codice e lotto come stringhe." (Format validation).
+        - Design: "Su Invio, Angular invia... e mostra il risultato o l’errore." (Error handling).
+        - Requirements: RNF01, RNF02, RNF03 imply validation of scanned data.
+    - SCU: PE-001, PE-002, PE-003 (All use scanning).
+    - Parameters: `livelli_annidamento`, `DET`.
+    - Analysis:
+        - Format check: `YYYY-MM-DD` for Expiry. `V1|...` structure. Mandatory fields.
+        - Is there nested validation? "Se è minore di 1, deve avere 2 cifre decimali" style? No obvious dependency described in the text like "If Country is X, then State must be Y". It seems mostly independent format checks.
+        - Levels of nesting: Likely 1 (Format check). Or maybe 2 if structure parsing depends on validity of prefix. Design says "QR V1|...". Parsing logic likely checks prefix first. Let's assume 1 level for format checks (YYYY-MM-DD).
+        - DETs: `Codice Prodotto`, `Scadenza`, `Nome`, `Marca`, `Lotto`. (5 DETs).
+        - Are there nested validations? The prompt asks to count elements.
+        - Document text: "Scadenza `YYYY-MM-DD`". "Campi obbligatori".
+        - Let's look for dependencies. No explicit dependency like "If Code starts with V1 then...".
+        - Levels: 1.
+        - DETs: 5 unique data elements involved in validation (Codice, Scadenza, Nome, Marca, Lotto).
+        - Source: Design "Scansione", Requirements RNF01-03.
+        - Evidenza: "Scadenza `YYYY-MM-DD`", "Campi obbligatori".
+
+2.  **1.2 Logical and Mathematical Operations:**
+    - Rule: Count if logical op >= 4 nesting levels OR >38 DET. Math op uses algorithm (e.g., PERT, taxes).
+    - Evidence: None found. Simple CRUD and deletion logic.
+    - Present: false.
+
+3.  **1.3 Data Formatting:**
+    - Rule: Count if requirement transforms format/structure (conversions, date formats, masking, encryption, multi-language, exchange formats).
+    - Evidence:
+        - Design: "QR `V1|codiceProdotto|scadenza|nome|marca|lotto`". This is a specific format.
+        - Design: "Scanner 2D emula la tastiera. Su Invio, Angular invia... JSON".
+        - Design: "Scadenza `YYYY-MM-DD`".
+        - Is this formatting? The requirement is to read a barcode and populate fields. The barcode has a specific structure `V1|...`. The system parses this.
+        - Is it "Data Formatting" (1.3) or just "Data Entry" (1.1)?
+        - 1.3 is about transforming data format/structure for administrative reasons (NFR).
+        - The barcode parsing converts a string into fields. This is often considered part of the Input (1.1) or 1.3.
+        - Manual says: "Conversioni, formati di data, ora o importo imposti... formati di scambio (XML, EDI)".
+        - The scanner emulates keyboard, input is JSON. The system parses the QR code content.
+        - The requirement RNF01 says "vede già compilati i campi". This implies parsing the barcode string.
+        - However, usually parsing a barcode to fill fields is functional data entry.
+        - 1.3 is for NFRs like "Must display date as MM/DD/YYYY".
+        - Here, the input format is fixed by the scanner.
+        - Let's look at 1.4 Internal Data Movements. The scanner sends JSON.
+        - Is there encryption? No.
+        - Is there date format transformation? "Scadenza `YYYY-MM-DD`". This is a standard format.
+        - Let's check if there is a specific transformation requirement mentioned.
+        - "QR `V1|...`". This is the input format.
+        - Usually, parsing input is 1.1 validation. Formatting output is 1.3.
+        - Is there any output formatting? No specific output format mentioned (Screen, PDF, etc. not specified as NFR).
+        - Let's assume 1.3 is not present unless there is a specific non-functional requirement to transform data (e.g. "All dates must be stored in UTC").
+        - Wait, Design says "Scanner 2D emula la tastiera". This is an input method, handled by 2.3.
+        - The JSON structure `{"codiceLetto":"..."}` is a format.
+        - Does the requirement ask to transform data format as an NFR? No, it describes the solution.
+        - I will mark 1.3 as false unless I see "must convert to XML" or similar.
+        - Re-reading 1.3: "Richiede di trasformare formato o struttura dei dati... conversioni, formati di data... imposti".
+        - The requirement RNF01-03 just says "fill fields".
+        - I will mark 1.3 as false.
+
+4.  **1.4 Internal Data Movements:**
+    - Rule: Count if partitions exist and process transfers data between them.
+    - Evidence:
+        - Partitions: "Server: backend java. Client: frontend angular".
+        - Design: "Angular invia POST /api/prodotti/letture-codice".
+        - This is data movement between Client (Frontend) and Server (Backend).
+        - Is it synchronous? "Su Invio... mostra il risultato". Yes, synchronous.
+        - So 1 SCU per process crossing partitions.
+        - SCU: "PE-001 Server → Client" (or Client → Server).
+        - Wait, the SCU definition for 1.4: "processo elementare e coppia di partizioni attraversate".
+        - Direction: Client sends to Server. Server sends back result.
+        - If synchronous, 1 SCU. If asynchronous, 2 SCU.
+        - Text: "mostra il risultato". Implies synchronous response.
+        - So 1 SCU per PE crossing partitions.
+        - There are 3 PEs.
+        - DETs transferred: `codiceLetto` (which contains `V1|codiceProdotto|scadenza|nome|marca|lotto`).
+        - FTRs: `ACQUISTO` table mentioned in Design for Batch. For Products, likely an ILF (not explicitly named but implied "gestionale").
+        - Wait, 1.4 counts data transferred *and* processed.
+        - Parameters: `FTR`, `DET`.
+        - FTRs: Backend reads/writes Product ILF (implied). Frontend reads/writes nothing (UI).
+        - So FTRs in Backend.
+        - DETs: 5 fields + Code string.
+        - Let's check if the PE crosses partitions. PE-001, PE-002, PE-003 all involve scanning and API call.
+        - Partitions: Client, Server.
+        - Movement: Client -> Server (Input). Server -> Client (Output).
+        - Synchronous -> 1 SCU per PE.
+        - So 3 elements (one for each PE).
+        - Wait, the prompt asks for "elementi".
+        - Parameters: `FTR` (unique files read/updated in both partitions). `DET` (transferred and processed).
+        - FTRs: Backend has `ACQUISTO` (for batch) and `PRODOTTO` (implied for products). Frontend has none.
+        - So FTR count for Product PEs = 1 (Product ILF).
+        - DETs: `codiceProdotto`, `scadenza`, `nome`, `marca`, `lotto`. (5 DETs).
+        - Source: Design "Angular invia...", "Server: backend java. Client: frontend angular".
+        - Evidenza: "Angular invia POST... Server: backend java. Client: frontend angular".
+
+5.  **1.5 Delivering Added Value to Users by Data Configuration:**
+    - Rule: Count if user value is obtained by configuring reference/decode data without code change.
+    - Evidence: None found.
+    - Present: false.
+
+6.  **2.1 User Interfaces:**
+    - Rule: Count if requirement adds/configures UI elements/properties for non-functional purposes (layout, text, accessibility).
+    - Evidence:
+        - RNF01: "tramite apposito pulsante di scansione".
+        - Design: "mostra il risultato o l’errore".
+        - This is a functional UI element ("pulsante di scansione").
+        - Usually, functional UI is counted in FP.
+        - 2.1 is for *additional* non-functional UI features (e.g., "Make all buttons red", "Add tooltips", "Add accessibility").
+        - Are there NFRs about UI?
+        - RNF01-03 describe functionality (fill fields).
+        - Proposal: "facilitare l'inserimento".
+        - Design: "mostra il risultato o l’errore".
+        - No specific NFR like "Accessibility", "Localization", "Custom Theme".
+        - The "pulsante di scansione" is functional to trigger the scan.
+        - So 2.1 is likely false.
+        - Wait, "RNF01... vede già compilati i campi". This is functional behavior.
+        - Is there any property configuration? No.
+        - Present: false.
+
+7.  **2.2 Help Methods:**
+    - Rule: Count if requirement asks for help inside software (tool tip, contextual help, manual, FAQ).
+    - Evidence: None found.
+    - Present: false.
+
+8.  **2.3 Multiple Input Methods:**
+    - Rule: Count if same input (same DETs, logic) arrives with more methods (Screen, File, Barcode, Mobile).
+    - Evidence:
+        - Proposal: "dipendente inserisce a mano i campi... chiede di facilitare... aggiunta di una funzionalità di lettura del codice a barre".
+        - RNF01-03: "tramite apposito pulsante di scansione del codice a barre".
+        - So Input 1: Manual Entry (Screen).
+        - Input 2: Barcode Scanning.
+        - Same DETs? "vede già compilati i campi 'Codice Prodotto', 'Scadenza', 'Nome', 'Marca', 'Lotto'". Yes, same fields.
+        - Same logic? "vede già compilati". The logic is populating the fields.
+        - So 2.3 applies to PE-001, PE-002, PE-003.
+        - Parameters: `DET`, `metodi_aggiuntivi`.
+        - DETs: 5 (Codice, Scadenza, Nome, Marca, Lotto).
+        - Methods: 2 (Screen, Barcode). `metodi_aggiuntivi` = 1.
+        - Source: Proposal "dipendente inserisce a mano... aggiunta di una funzionalità di lettura del codice a barre". Requirements RNF01-03.
+        - Evidenza: "dipendente inserisce a mano... aggiunta di una funzionalità di lettura del codice a barre".
+
+9.  **2.4 Multiple Output Methods:**
+    - Rule: Count if same output produced with more methods (Screen, PDF, CSV, etc.).
+    - Evidence: None found. Only screen output implied.
+    - Present: false.
+
+10. **3.1 Multiple Platforms:**
+    - Rule: Count if same functions run on >1 platform (Browser, OS, Language).
+    - Evidence:
+        - Design: "frontend angular". "backend java".
+        - This is a layered architecture (Client/Server).
+        - Rule: "Un'architettura con livelli su tecnologie diverse (es. front-end Java, back-end SQL) non si conta".
+        - Is there mention of multiple browsers or OS? No.
+        - "Partizioni... Server: backend java. Client: frontend angular".
+        - No mention of "support for Chrome, Firefox, Safari" or "Windows, Linux".
+        - Present: false.
+
+11. **3.2 Database Technology:**
+    - Rule: Count if NFR (performance, capacity, integrity) requires creating/modifying tables, columns, keys, decode tables, indices, views, partitions, capacity, queries without changing functionality.
+    - Evidence:
+        - RNF04: "Rimozione degli acquisti più vecchi di 2 anni, una volta al mese".
+        - Design: "Tabella `ACQUISTO` già esistente... Recuperare le date storiche... Job Java... DELETE FROM ACQUISTO...".
+        - This is a Batch Process (3.3).
+        - Does it modify the DB structure? "Tabella `ACQUISTO` già esistente". No new tables/indices mentioned for this requirement.
+        - Wait, is there a performance requirement? "per questioni di performance, rimuovere una volta al mese".
+        - This is a functional requirement for the batch job (clean up).
+        - Does it involve creating a view or index for performance? "Recuperare le date storiche... DELETE". No index mentioned.
+        - Is there any other DB change?
+        - "Transazione con rollback su errore". Standard DB behavior.
+        - No specific NFR DB changes (like "Add index for speed", "Add partition for capacity").
+        - Present: false. (The batch logic is 3.3).
+
+12. **3.3 Batch Processes:**
+    - Rule: Count if batch runs inside boundary without data crossing, recognized as batch by user.
+    - Evidence:
+        - Proposal: "rimuovere una volta al mese tutti gli acquisti più vecchi di 2 anni".
+        - RNF04: "Rimozione degli acquisti più vecchi di 2 anni, una volta al mese".
+        - Design: "Job Java alle 03:00... del primo giorno di ogni mese". "DELETE FROM ACQUISTO...".
+        - Recognized by user? "Rimozione degli acquisti". Yes, functional outcome.
+        - SCU: Batch Job.
+        - Parameters: `FTR`, `DET`.
+        - FTRs: `ACQUISTO` table. (1 FTR).
+        - DETs: Data elements processed. "codice fiscale dell'acquirente, codice prodotto, importo prodotto, percentuale sconto, importo pagato, tipologia di pagamento, data pagamento". (7 DETs).
+        - Source: RNF04, Design "Batch acquisti".
+        - Evidenza: "Rimozione degli acquisti più vecchi di 2 anni, una volta al mese".
+
+13. **4.1 Component Based Software:**
+    - Rule: Count if process uses components (In-house or 3rd party) within boundaries.
+    - Evidence: None found. Angular and Java are frameworks/languages, not necessarily "components" in the SNAP sense (encapsulated, versionable, etc.). "Scanner 2D emula la tastiera" is hardware behavior.
+    - Present: false.
+
+14. **4.2 Multiple Input / Output Interfaces:**
+    - Rule: Count if same data exchange with other systems passes through additional interfaces with same technology (without changing functionality).
+    - Evidence:
+        - Design: "Angular invia POST /api/prodotti/letture-codice".
+        - This is internal communication (Client to Server).
+        - "Multiple Interfaces" usually refers to external system interfaces (e.g. adding a new API endpoint for a new client system).
+        - Here, we have one interface for the scan.
+        - No mention of "Additional interface for System B".
+        - Present: false.
+
+**Refining the Count:**
+
+*   **1.1 Data Entry Validation:**
+    *   **SCU:** PE-001, PE-002, PE-003.
+    *   **Evidence:** Design "Scansione", "Scadenza `YYYY-MM-DD`", "Campi obbligatori".
+    *   **Levels:** 1 (Format check).
+    *   **DET:** 5 (Codice, Scadenza, Nome, Marca, Lotto).
+    *   **Requisiti:** RNF01, RNF02, RNF03.
+    *   **Fonte:** Design "Scansione".
+    *   **Note:** Are there nested validations? "Se Codice inizia con V1...". Not explicitly stated. Assume 1 level.
+
+*   **1.4 Internal Data Movements:**
+    *   **SCU:** PE-001 (Client -> Server), PE-002 (Client -> Server), PE-003 (Client -> Server).
+    *   **Evidence:** Design "Angular invia POST...", Partitions "Server: backend java. Client: frontend angular".
+    *   **FTR:** 1 (Product ILF in Backend).
+    *   **DET:** 5 (Codice, Scadenza, Nome, Marca, Lotto).
+    *   **Requisiti:** RNF01, RNF02, RNF03.
+    *   **Fonte:** Design "Scansione", "Partizioni".
+    *   **Note:** Synchronous (Request/Response). 1 SCU per PE.
+
+*   **2.3 Multiple Input Methods:**
+    *   **SCU:** PE-001, PE-002, PE-003.
+    *   **Evidence:** Proposal "dipendente inserisce a mano... aggiunta di una funzionalità di lettura del codice a barre".
+    *   **DET:** 5 (Codice, Scadenza, Nome, Marca, Lotto).
+    *   **Metodi Aggiuntivi:** 1 (Barcode). Base is Screen.
+    *   **Requisiti:** RNF01, RNF02, RNF03.
+    *   **Fonte:** Proposal "Lettura prodotti".
+
+*   **3.3 Batch Processes:**
+    *   **SCU:** Batch Job (Rimozione acquisti).
+    *   **Evidence:** RNF04, Design "Batch acquisti".
+    *   **FTR:** 1 (`ACQUISTO`).
+    *   **DET:** 7 (CF, Codice, Importo, Sconto, Pagato, Tipo, Data).
+    *   **Requisiti:** RNF04.
+    *   **Fonte:** RNF04, Design "Batch acquisti".
+
+**JSON Structure Construction:**
+
+I need to ensure all 14 sub-categories are present in the JSON output, even if `presente: false`.
+I need to check the keys for parameters exactly as in the Catalog.
+- 1.1: `livelli_annidamento`, `DET`
+- 1.4: `FTR`, `DET`
+- 2.3: `DET`, `metodi_aggiuntivi`
+- 3.3: `FTR`, `DET`
+
+**Validation of Parameters:**
+- 1.1: `livelli_annidamento` (number), `DET` (number).
+- 1.4: `FTR` (number), `DET` (number).
+- 2.3: `DET` (number), `metodi_aggiuntivi` (number).
+- 3.3: `FTR` (number), `DET` (number).
+
+**Stimati:**
+- Are any values estimated?
+- DETs are explicitly listed in Requirements/Design.
+- Levels are inferred from text (Format check = 1).
+- FTRs are inferred from Design (ACQUISTO).
+- I will set `stimati` to `[]` unless I'm unsure.
+- DETs in 1.1: 5.
+- DETs in 1.4: 5.
+- DETs in 2.3: 5.
+- DETs in 3.3: 7.
+- Levels: 1.
+- FTR: 1.
+- Methods: 1.
+- All seem explicit enough.
+
+**Wait, 1.1 Nested Levels:**
+"Scadenza `YYYY-MM-DD`". "Campi obbligatori".
+Is there a dependency? "V1|...".
+Usually, parsing structure is 1 level.
+Is there validation of the date format itself? Yes.
+Is there validation of the code format? Yes.
+Are they nested? No.
+So `livelli_annidamento`: 1.
+
+**Wait, 1.4 FTR:**
+Backend reads/writes Product ILF.
+Does Frontend read/write FTR? No.
+So FTR count = 1 (Backend).
+Correct.
+
+**Wait, 2.3 METODI:**
+Base method: Screen (Manual entry mentioned in Proposal).
+Additional: Barcode.
+So `metodi_aggiuntivi`: 1.
+Correct.
+
+**Wait, 3.3 DETs:**
+"codice fiscale dell'acquirente, codice prodotto, importo prodotto, percentuale sconto, importo pagato, tipologia di pagamento, data pagamento".
+Count: 7.
+Correct.
+
+**Wait, 3.2 Database:**
+Design says "Tabella `ACQUISTO` già esistente". "DELETE...".
+No new tables, indices, partitions mentioned for NFR.
+So 3.2 is false.
+Correct.
+
+**Wait, 1.3 Data Formatting:**
+"QR `V1|...`".
+Is this formatting?
+If the input is a barcode string, and the system parses it, is it formatting?
+1.3 is for "trasformare formato o struttura dei dati... conversioni... formati di data... imposti".
+The requirement is to *read* the barcode and fill fields. This is Data Entry (1.1).
+The barcode format itself is not a transformation of existing data, it's the source.
+So 1.3 is false.
+Correct.
+
+**Wait, 4.2 Interfaces:**
+Is the API `POST /api/prodotti/letture-codice` considered an interface?
+Yes, but it's the primary interface for the functionality.
+4.2 counts *additional* interfaces with the same technology.
+No mention of "Also via REST API v2" or "Also via SOAP".
+So 4.2 is false.
+Correct.
+
+**Wait, 3.1 Platforms:**
+Frontend Angular, Backend Java.
+This is standard architecture, not "Multiple Platforms" in the SNAP sense (Same functionality on different OS/Browsers).
+So 3.1 is false.
+Correct.
+
+**Final Check on JSON:**
+- Valid JSON.
+- 14 sub-categories.
+- Order matches `<domanda>`.
+- Keys match Catalog.
+- `presente` is true if `elementi` is not empty.
+- `stimati` list.
+- `fonte` and `evidenza`.
+
+**One detail on 1.4:**
+"Un attraversamento è l'insieme dei dati che il processo scambia tra le stesse due partizioni... tutti i servizi usati dallo stesso processo elementare tra le stesse due partizioni formano un solo attraversamento e una sola SCU".
+So for PE-001, 1 SCU (Client -> Server).
+For PE-002, 1 SCU.
+For PE-003, 1 SCU.
+I will create 3 elements for 1.4.
+
+**One detail on 1.1:**
+"Conta SOLO SE il requisito aggiunge o modifica controlli sui dati in ingresso".
+Requirements RNF01-03 imply validation of the scanned data ("vede già compilati").
+Design says "Campi obbligatori". "Scadenza `YYYY-MM-DD`".
+This is validation.
+So 1.1 is present for PE-001, PE-002, PE-003.
+
+**One detail on 2.3:**
+"SCU: processo elementare."
+So 3 elements (PE-001, PE-002, PE-003).
+
+**One detail on 3.3:**
+"SCU: lavoro batch che l'utente del software riconosce come tale".
+1 Batch Job.
+1 element.
+
+**Wait, 1.4 SCU Name:**
+"scu": "PE1 A → B".
+I should use "PE-001 Server → Client" or similar.
+The catalog says: "scu": "PE1 A → B".
+I will use "PE-001 Client → Server" (since input starts at Client).
+Actually, the definition says "processo elementare e coppia di partizioni attraversate".
+I will use "PE-001 Client-Server" or "PE-001 A → B".
+Let's use "PE-001 Client → Server" for clarity, or follow the "PE1 A -> B" pattern.
+The example in Catalog: "PE1 A → B".
+I will use "PE-001 Client → Server".
+Wait, if synchronous, it's 1 SCU.
+If the transaction is Client -> Server -> Client.
+The rule says: "Quando il processo elementare attraversa la SCU in entrambe le direzioni, misurare una SCU se le transazioni sono sincrone".
+So 1 SCU per PE.
+The SCU name should reflect the PE and Partitions.
+I will use "PE-001 Client → Server".
+
+**Wait, 1.1 SCU:**
+"SCU: processo elementare."
+So "PE-001", "PE-002", "PE-003".
+
+**Wait, 2.3 SCU:**
+"SCU: processo elementare."
+So "PE-001", "PE-002", "PE-003".
+
+**Wait, 3.3 SCU:**
+"scu": "nome del batch".
+So "Batch Rimozione Acquisti".
+
+**Wait, Parameter Keys:**
+1.1: `livelli_annidamento`, `DET`.
+1.4: `FTR`, `DET`.
+2.3: `DET`, `metodi_aggiuntivi`.
+3.3: `FTR`, `DET`.
+
+**Wait, Evidence:**
+Max 25 words.
+"Scadenza YYYY-MM-DD, Campi obbligatori."
+"Angular invia POST, Server Java."
+"Scanner codice a barre oltre a tastiera."
+"Job mensile rimozione ACQUISTO."
+
+**Wait, Stimati:**
+"stimati": ["DET"] if DET is estimated.
+Here DETs are explicit in Requirements/Design.
+So `stimati`: [].
+Unless "5 fields" is an estimation? No, "Codice Prodotto, Scadenza, Nome, Marca, Lotto" are 5 explicit fields.
+So `stimati`: [].
+
+**Wait, Requisiti:**
+For 1.1: "RNF01", "RNF02", "RNF03".
+For 2.3: "RNF01", "RNF02", "RNF03".
+For 3.3: "RNF04".
+For 1.4: "RNF01", "RNF02", "RNF03".
+
+**Wait, Fonte:**
+"R §3.2", "D §4.1", etc.
+I don't have section numbers in the text provided.
+I will use "R NF01", "D Scansione", etc.
+Catalog example: "R §3.2".
+I will use "R RNF01", "D Scansione", "P Lettura prodotti".
+
+**Wait, 1.4 DET:**
+"DET trasferiti ed elaborati".
+In 1.4, DETs are those transferred between partitions.
+The payload `{"codiceLetto":"V1|000123|2027-06-30|Biscotti|Alfa|L2407"}`.
+The fields inside `codiceLetto` are the business data.
+Does 1.4 count the string `codiceLetto` as 1 DET or the parsed fields as DETs?
+Manual: "DET trasferiti ed elaborati".
+Usually, the business data elements that cross the boundary count.
+Here, the data is `Codice`, `Scadenza`, `Nome`, `Marca`, `Lotto`.
+So 5 DETs.
+FTR: The backend accesses the Product ILF.
+So FTR = 1.
+
+**Wait, 3.3 DET:**
+"DET elaborati".
+RNF04 lists: "codice fiscale dell'acquirente, codice prodotto, importo prodotto, percentuale sconto, importo pagato, tipologia di pagamento, data pagamento".
+Count = 7.
+FTR = 1 (`ACQUISTO`).
+
+**Wait, 1.1 DET:**
+"DET unici usati in tutte le validazioni".
+Fields validated: `Codice Prodotto`, `Scadenza`, `Nome`, `Marca`, `Lotto`.
+Count = 5.
+Levels = 1.
+
+**Wait, 2.3 DET:**
+"DET di dati processati dal processo elementare".
+Same fields: 5.
+Metodi aggiuntivi: 1.
+
+**Wait, JSON Structure:**
+Top level: `{"sottocategorie": [...]}`.
+Each item: `{"codice": "...", "presente": true/false, "elementi": [...]}`.
+If `presente` is false, `elementi` is `[]`.
+If `presente` is true, `elementi` has objects.
+Each element object: `{"scu": "...", "requisiti": [...], "parametri": {...}, "stimati": [...], "fonte": "...", "evidenza": "..."}`.
+
+**Wait, Order:**
+1.1, 1.2, 1.3, 1.4, 1.5, 2.1, 2.2, 2.3, 2.4, 3.1, 3.2, 3.3, 4.1, 4.2.
+
+**Wait, 1.4 SCU Name:**
+Catalog: "scu": "PE1 A → B".
+I will use "PE-001 Client → Server".
+Wait, if synchronous, it is ONE SCU.
+So "PE-001 Client → Server".
+
+**Wait, 1.1 SCU Name:**
+"PE-001".
+
+**Wait, 2.3 SCU Name:**
+"PE-001".
+
+**Wait, 3.3 SCU Name:**
+"Batch Rimozione Acquisti".
+
+**Wait, Estimati:**
+I will leave `stimati` as empty array `[]` for all, as values are derived from text.
+
+**Wait, Requisiti:**
+For 1.1, I should list all relevant requirements. RNF01, RNF02, RNF03.
+For 1.4, RNF01, RNF02, RNF03.
+For 2.3, RNF01, RNF02, RNF03.
+For 3.3, RNF04.
+
+**Wait, Evidence:**
+Max 25 words.
+"Scadenza YYYY-MM-DD, Campi obbligatori." (6 words).
+"Angular invia POST, Server Java." (6 words).
+"Scanner codice a barre oltre a tastiera." (6 words).
+"Job mensile rimozione ACQUISTO." (5 words).
+
+**Wait, 1.4 Source:**
+"D Scansione", "D Partizioni".
+I'll combine: "D Scansione, Partizioni".
+
+**Wait, 2.3 Source:**
+"P Lettura prodotti", "R RNF01".
+"P Lettura prodotti".
+
+**Wait, 3.3 Source:**
+"R RNF04", "D Batch acquisti".
+"R RNF04".
+
+**Wait, 1.1 Source:**
+"D Scansione", "R RNF01".
+"D Scansione".
+
+**Wait, 1.1 Levels:**
+Is it 1 or 2?
+"Scadenza YYYY-MM-DD".
+"Campi obbligatori".
+"V1|...".
+Parsing the string `V1|...` implies checking the delimiter.
+Is that nested?
+Usually "Format check" is 1 level.
+"Nested" means "If A then check B".
+Here, all fields are checked independently.
+So 1 level.
+
+**Wait, 1.4 FTR:**
+Backend accesses Product ILF (implied).
+Does it access ACQUISTO? No, that's for Batch.
+So 1 FTR.
+
+**Wait, 3.3 FTR:**
+ACQUISTO table.
+1 FTR.
+
+**Wait, 2.3 DET:**
+5 DETs.
+
+**Wait, 3.3 DET:**
+7 DETs.
+
+**Wait, 1.1 DET:**
+5 DETs.
+
+**Wait, 1.4 DET:**
+5 DETs.
+
+**Wait, 1.2:**
+False.
+
+**Wait, 1.3:**
+False.
+
+**Wait, 1.5:**
+False.
+
+**Wait, 2.1:**
+False.
+
+**Wait, 2.2:**
+False.
+
+**Wait, 2.4:**
+False.
+
+**Wait, 3.1:**
+False.
+
+**Wait, 3.2:**
+False.
+
+**Wait, 4.1:**
+False.
+
+**Wait, 4.2:**
+False.
+
+**Wait, 1.4 SCU:**
+"PE-001 Client → Server".
+If I have 3 PEs, I need 3 elements.
+"PE-001 Client → Server", "PE-002 Client → Server", "PE-003 Client → Server".
+
+**Wait, 1.1 SCU:**
+"PE-001", "PE-002", "PE-003".
+
+**Wait, 2.3 SCU:**
+"PE-001", "PE-002", "PE-003".
+
+**Wait, 3.3 SCU:**
+"Batch Rimozione Acquisti".
+
+**Wait, JSON Syntax:**
+Ensure no trailing commas.
+Ensure double quotes.
+Ensure no markdown code blocks.
+
+**Final check on 1.4:**
+"Quando il processo elementare attraversa la SCU in entrambe le direzioni, misurare una SCU se le transazioni sono sincrone".
+So for PE-001, 1 SCU.
+The SCU name should indicate the PEs and Partitions.
+"PE-001 Client → Server".
+Wait, does it matter which direction?
+"scu": "PE1 A → B".
+I will use "PE-001 Client → Server".
+
+**Final check on 3.3:**
+"SCU: lavoro batch che l'utente del software riconosce come tale".
+"Job Java alle 03:00".
+Does the user recognize it as a batch?
+"Rimozione degli acquisti più vecchi di 2 anni, una volta al mese".
+Yes, it's a scheduled task for maintenance.
+So 3.3 is valid.
+
+**Final check on 1.1:**
+"Conta SOLO SE il requisito aggiunge o modifica controlli sui dati in ingresso".
+RNF01-03 imply validation of scanned data.
+Design confirms format checks.
+So 1.1 is valid.
+
+**Final check on 2.3:**
+"Conta SOLO SE lo stesso input... arriva con più metodi".
+Proposal: "dipendente inserisce a mano... aggiunta di una funzionalità di lettura del codice a barre".
+So Manual + Barcode.
+2.3 is valid.
+
+**Final check on 3.2:**
+"Creare o modificare... per scopi non funzionali".
+RNF04 is functional cleanup (remove old data).
+No DB structural changes for performance mentioned (like "Add index").
+So 3.2 is false.
+
+**Ready to generate JSON.**

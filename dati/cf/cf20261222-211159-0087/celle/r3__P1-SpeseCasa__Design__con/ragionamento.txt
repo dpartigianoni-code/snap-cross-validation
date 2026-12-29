@@ -1,0 +1,852 @@
+The user wants me to act as an expert in the IFPUG SNAP (Assessment Practices Manual 2.4) method and software requirements analysis.
+My task is to identify, sub-category by sub-category, the elements that the expert would count in the final software of the project described in the `<progetto>` block, based on the documents available in the Design phase.
+I need to return a JSON object with specific keys and structure as defined in the `<catalogo>` and the `<domanda>` instructions.
+I must not calculate the SNAP Points, but provide the parameters needed for the calculation (e.g., `livelli_annidamento`, `DET`, `FTR`, etc.).
+I need to follow the rules in the `<catalogo>` and the `<manuale_snap>`.
+I should look at the examples provided (`<esempi>`) to understand how to map documents to SNAP counts.
+
+**Project Details:**
+- **Phase:** Design
+- **Documents:** `<proposta>`, `<requisiti>`, `<design>`
+- **Boundary:** Inside: the web application. Outside: roommates and screen reader.
+- **Partitions:** One server partition for the main app, plus a specific one for "Visualizza statistiche spese" (PE-CASA-003) for chart totals.
+- **Elementary Processes (PE):**
+  - PE-CASA-001 Inserimento spesa
+  - PE-CASA-002 Registrazione Rimborso
+  - PE-CASA-003 Visualizza statistiche spesa
+  - PE-CASA-005 Saldi
+  - PE-CASA-006 Pagina di login
+
+**Analysis by Sub-category:**
+
+**1.1 Data Entry Validation**
+- **PE-CASA-001 Inserimento spesa:**
+  - Description (1-100 chars): Validation of length.
+  - Amount (>0, <=9.999.99, max 2 decimals): Validation of range and format.
+  - Date (not future): Validation of date logic.
+  - Category: Validation against list (implied by settings).
+  - Roommates involved (>=1): Validation of count.
+  - Division: Equal parts or percentages (sum = 100). Validation of logic.
+  - RF01 mentions specific validations.
+- **PE-CASA-002 Registrazione Rimborso:**
+  - Amount (>0): Validation.
+  - From/To (different): Validation of logic.
+- **PE-CASA-006 Pagina di login:**
+  - Password attempts (5 attempts blocked): Validation logic.
+  - Password format (not shown): Implicit.
+- **RNF08 (Settings):** Coinquilini (name 2-30 chars). This is configuration data validation, might be 3.2 or 1.5. The prompt asks for what the expert counts in the *software final*. The configuration update logic involves validation of the TOML file.
+- **RNF05:** If file invalid, warning.
+- **PE-CASA-005 Saldi:** No input, calculation.
+- **PE-CASA-003 Visualizza statistiche:** No input.
+- **PE-CASA-001:**
+  - Description: 1-100 chars.
+  - Amount: >0, <=999999 (cents), 2 decimals.
+  - Date: Not future.
+  - Roommates: >= 1.
+  - Percentage sum: 100.
+  - Category: Must exist in settings.
+  - Payer: Must exist in settings.
+  - RF01 implies validation rules.
+  - Chain of validations: e.g., if percentage, check sum. If date, check not future.
+  - Let's estimate nested levels.
+  - Amount validation: range + decimal check.
+  - Date validation: not future.
+  - Percentage validation: sum = 100.
+  - Roommates validation: >= 1.
+  - Category validation: exists in list.
+  - Payer validation: exists in list.
+  - Are these nested? Usually independent checks.
+  - However, the prompt examples (Example A, C) show nested levels based on dependencies (e.g., "if Other, then text required").
+  - In RF01: "divisione in parti uguali o in percentuali (percentuale per coinquilino e somma = 100)". This implies a check on the sum of percentages.
+  - Also, "data (non futura)".
+  - Also, "importo (>0, ≤9.999,99, max 2 decimali)".
+  - Also, "descrizione (1-100)".
+  - Also, "coinquilini coinvolti (≥1)".
+  - Also, "pagante" (must exist).
+  - Also, "categoria" (must exist).
+  - Dependencies: None seem deeply nested except maybe percentage sum check.
+  - DETs involved in validation: `descrizione`, `importo`, `data`, `pagante`, `categoria`, `coinquilini`, `percentuale`, `parte_uale`.
+  - Let's look at Example A (PrenotaCampo). It had nested validations for address (Country -> State -> ...).
+  - Here, the validations are mostly independent constraints on fields.
+  - However, the rule "percentuale per coinquilino e somma = 100" involves multiple DETs (one percentage per roommate). If there are N roommates, there are N percentage DETs.
+  - Let's assume 1 level of nesting for the sum check (if percentage mode -> check sum).
+  - DETs used: `descrizione`, `importo`, `data`, `pagante`, `categoria`, `coinquilini`, `percentuale` (x N).
+  - How many DETs?
+    - `descrizione` (1)
+    - `importo` (1)
+    - `data` (1)
+    - `pagante` (1)
+    - `categoria` (1)
+    - `coinquilini` (1 list reference)
+    - `percentuale` (variable per roommate, but conceptually one DET type `percentuale`)
+    - `divisione` (type: equal or percentage)
+    - `motivo` (not present here)
+    - Let's count unique DETs used in *all* validations.
+    - Fields: `descrizione`, `importo`, `data`, `pagante`, `categoria`, `coinquilini` (list), `percentuale` (per roommate).
+    - Let's say 6-8 DETs.
+  - Nested levels:
+    - Check `importo` range.
+    - Check `data` not future.
+    - Check `descrizione` length.
+    - Check `divisione` type.
+    - If `divisione` == percentage, check sum = 100. (This adds a level of dependency).
+    - So maybe 2 levels? (e.g., Check type -> Check sum).
+    - Or independent checks on fields.
+    - Example A had "Country -> State -> Province" nested.
+    - Here, the percentage sum check depends on the choice of division type.
+    - Let's assume 2 levels.
+- **PE-CASA-002 Registrazione Rimborso:**
+  - Amount > 0.
+  - From != To.
+  - DETs: `amount`, `from`, `to`.
+  - Levels: 1.
+- **PE-CASA-006 Login:**
+  - 5 attempts blocked.
+  - Password validation (hash check).
+  - DETs: `password`, `client_ip`, `failures`.
+  - Levels: 1 (check attempts -> block).
+- **Total 1.1:**
+  - PE-CASA-001: 2 levels, ~8 DETs.
+  - PE-CASA-002: 1 level, 3 DETs.
+  - PE-CASA-006: 1 level, 3 DETs.
+  - Configuration file validation (RNF05): If file invalid, warning. This is 3.2 (Database/Config) or 1.1? The config is a file read by the backend. Validation of TOML structure. This might be 3.2 (Database Technology - creating/modifying config tables) or 1.1 (Validation). Usually config file validation is 3.2 if it involves DB changes, or 1.1 if it's input validation. The prompt says "modificando un file di impostazioni...". This sounds like 3.2 (Database Technology - creating/modifying config data) + 1.5 (Delivering Added Value by Data Configuration).
+  - Wait, 1.1 counts "validazioni sui dati in ingresso". The config file is an input to the system logic for settings update.
+  - Let's focus on the functional PEs first.
+  - Example A (PrenotaCampo) had 1.1 count = 76.
+  - Example C (OpenMRS) had 1.1 count = 21.
+  - I need to estimate parameters, not SP.
+  - Parameters: `livelli_annidamento`, `DET`.
+  - I will group them by PE.
+  - PE-CASA-001: `livelli_annidamento` = 2 (Division type -> Percentage sum check). `DET` = 7 (Descrizione, Importo, Data, Pagante, Categoria, Coinquilini, Percentuale).
+  - PE-CASA-002: `livelli_annidamento` = 1. `DET` = 3 (Importo, Da, A).
+  - PE-CASA-006: `livelli_annidamento` = 1. `DET` = 3 (Password, IP, Failures).
+  - Configuration Update (part of Settings): This is likely 3.2 (DB Tech) or 1.5. RNF05 says "modificando un file di impostazioni...". This is data configuration. 1.5 is "Delivering Added Value to Users by Data Configuration". 3.2 is "Database Technology". RNF05 says "Coinquilini e categorie... si aggiungono, rinominano o tolgono modificando un file di impostazioni...". This is 1.5 (User value via config). The validation of the file itself (RNF05: "Se il file non è valido...") is 1.1 (Input Validation).
+  - Let's check 1.1 again. "Conta SOLO SE il requisito aggiunge o modifica controlli sui dati in ingresso".
+  - The config file update is an input to the system.
+  - However, Example C (OpenMRS) counted 1.5 for the configuration logic (allergens, reactions).
+  - So I will put the config logic in 1.5.
+  - The validation of the TOML file content is 1.1.
+  - Is there a PE for "Update Settings"? The requirements say "basta che uno di noi possa aggiornarli ogni tanto". It doesn't explicitly name a PE, but it's part of the app. The Design mentions "Impostazioni... A ogni richiesta si verifica se il file è cambiato...". This is likely a background process or part of the initialization.
+  - Let's stick to the explicit PEs for 1.1.
+  - PE-CASA-001, PE-CASA-002, PE-CASA-006.
+  - Maybe PE-CASA-005 Saldi? No input.
+  - PE-CASA-003 Visualizza statistiche? No input.
+  - So 1.1 is present.
+
+**1.2 Logical and Mathematical Operations**
+- **PE-CASA-005 Saldi:** Calculation of balances and suggested payments. "pagato − dovuto + rimborsi dati − ricevuti". "pagamenti suggeriti... il più corto possibile". This is an algorithm (Min-Cost Flow or similar to zero balances).
+- **PE-CASA-003 Visualizza statistiche:** Totals per category, chart data.
+- **Design:** "Il calcolo delle quote, dei saldi e dei pagamenti suggeriti è realizzato come funzioni pure".
+- **PE-CASA-005:** Algorithm to zero balances. This is a complex algorithm.
+- **PE-CASA-001:** Division in equal parts or percentages. "quota intera... resto attribuito... Percentuali: quota arrotondata...". This is simple math, not complex algorithm (1.2).
+- **PE-CASA-005:** "pagamenti suggeriti... il più corto possibile". This is the Traveling Salesman or Min-Cost Flow problem on a graph of balances. This fits 1.2 "Mathematical Operations" (algorithm).
+- **Parameters:** `FTR`, `tipo_ep`, `DET`.
+- **FTR:** `expense`, `share`, `refund`, `person`. (4 tables).
+- **DET:** `amount`, `payer`, `to`, `from`, `balance`.
+- **Complexity:** > 38 DET or > 4 levels nesting? No, it's an algorithm.
+- **Criteria:** "operazione matematica che usa un algoritmo".
+- **1.2 present.**
+
+**1.3 Data Formatting**
+- **RNF01:** "Italiano o inglese secondo la lingua del browser; testi, date e importi nel formato della lingua".
+- **RNF04:** "Visualizza statistiche spesa (RF04) e saldi (RF05) scaricabili in PDF e CSV, nella lingua dell'utente".
+- **PE-CASA-003:** PDF export.
+- **PE-CASA-005:** CSV export.
+- **Design:** "PDF con fpdf2; formati locali con Babel".
+- **PE-CASA-001:** Input date/amount format validation? That's 1.1.
+- **Output formatting:** PDF, CSV, Date/Number localization.
+- **PE-CASA-003:** PDF (1), CSV (1).
+- **PE-CASA-005:** CSV (1).
+- **Localization:** Text, Date, Currency formatting.
+- **Parameters:** `trasformazione` (Low/Med/High), `DET`.
+- **Localization:** "Bassa" (conversion of display format).
+- **PDF/CSV:** "Media" (if API/Lib) or "Alta" (if custom). `fpdf2` is a library.
+- **DET:** `descr`, `importo`, `data`, `payer`, `category`, `person`.
+- **1.3 present.**
+
+**1.4 Internal Data Movements**
+- **Partitions:** "una partizione server in più solo per il processo elementare 'Visualizza statistiche spese' per i totali per categoria del grafico."
+- **PE-CASA-003:** "Visualizza statistiche spesa".
+- **Partitions:** Main Server vs Statistics Server.
+- **Movement:** Data flows between them?
+- **Design:** "I totali per categoria del grafico sono forniti dal server in JSON e disegnati dal JavaScript della pagina...".
+- **Design:** "Partizioni... una partizione server in più solo per il processo elementare 'Visualizza statistiche spese'".
+- **This implies:** PE-CASA-003 crosses partitions.
+- **Parameters:** `FTR`, `DET`.
+- **PE-CASA-003:** "PE-CASA-003 A → B".
+- **FTR:** `expense`, `category`, `person`, `share`. (4 tables).
+- **DET:** `amount`, `date`, `category_code`, `payer_id`.
+- **1.4 present.**
+
+**1.5 Delivering Added Value to Users by Data Configuration**
+- **RNF05:** "Coinquilini (nome 2-30 car., unico) e categorie (nome in italiano e in inglese, unici; "Altro" sempre presente) si aggiungono, rinominano o tolgono modificando un file di impostazioni, senza modificare il programma e senza riavviarlo: le modifiche valgono dalla pagina successiva."
+- **Design:** "Impostazioni... File TOML... A ogni richiesta si verifica se il file è cambiato e... si aggiornano person e category".
+- **This is classic 1.5:** Value added by configuring data (roommates, categories) without code changes.
+- **PE:** The process that uses the configured data is "Inserimento spesa" (PE-CASA-001), "Visualizza statistiche" (PE-CASA-003), "Saldi" (PE-CASA-005). The "Update Settings" is the mechanism.
+- **SCU:** "Processo elementare che usa i dati configurati".
+- **Example C (OpenMRS):** Counted 1.5 for the allergy configuration (allergens, reactions).
+- **Parameters:** `record`, `attributi`.
+- **Records:** Roommates (person), Categories (category).
+- **Attributes:** Name, Active, Labels (It/En).
+- **1.5 present.**
+
+**2.1 User Interfaces**
+- **RNF02:** "Accessibilità WCAG 2.1 AA e Usabilità".
+- **Design:** "Pagine con HTML semantico, etichette collegate ai campi, messaggi d'errore annunciati ai lettori di schermo, layout fluido fino a 320 px, alternativa testuale al grafico".
+- **PE-CASA-001:** Input form (Description, Amount, Date, Payer, Category, Roommates, Division).
+- **PE-CASA-002:** Refund form.
+- **PE-CASA-003:** Statistics view (Table, Chart).
+- **PE-CASA-005:** Balances view.
+- **PE-CASA-006:** Login page.
+- **RNF03:** "Aiuto: icona '?' con spiegazione breve accanto a divisione e saldi; pagina con almeno 3 domande frequenti".
+- **Properties:** Accessibility (contrast, labels, keyboard), Layout (fluid), Error messages.
+- **Elements:** Window (Page), Text Box (Input), Button (Save, Cancel, Scan), Dropdown (Category, Payer, Roommates), Checkbox (Equal/Percent), Label, Icon (?), Table, Chart.
+- **1.1 (UI) present.**
+
+**2.2 Help Methods**
+- **RNF03:** "icona '?' con spiegazione breve accanto a divisione e saldi; pagina con almeno 3 domande frequenti".
+- **Help Objects:**
+  - Icon "?" next to "divisione" (1).
+  - Icon "?" next to "saldi" (1).
+  - FAQ Page (1 Help Object for the page, or per DET?).
+  - Example C: "Help Objects... 1 Help Object for the screen...".
+  - Example A: No 2.2.
+  - Example C: 2.2 Help Methods: 0.125 (1/8 objects?). No, Example C 2.2 was 0.125. The table says `# Help Object / 16`. If there is a screenshot, +2.
+  - Here: FAQ Page (1 object), Help Icon for Division (1 object), Help Icon for Balances (1 object).
+  - Total 3 Help Objects.
+  - 3 / 16 = 0.1875.
+  - Parameters: `help_object`, `screenshot`.
+- **2.2 present.**
+
+**2.3 Multiple Input Methods**
+- **RNF01:** "Inserimento nuovo prodotto: l'utente tramite apposito pulsante di scansione del codice a barre...". Wait, this is from Example D (FMStock).
+- **Project P1:** No mention of Barcode Scanner in requirements or design for P1.
+- **P1:** "Scopo: i coinquilini di una casa registrano le spese comuni...".
+- **PE-CASA-006:** Login.
+- **No multiple input methods** (e.g. keyboard + barcode + mobile) mentioned for the same functionality.
+- **2.3 absent.**
+
+**2.4 Multiple Output Methods**
+- **RNF04:** "Visualizza statistiche spesa (RF04) e saldi (RF05) scaricabili in PDF e CSV".
+- **Screen:** Default output.
+- **PDF:** Additional output.
+- **CSV:** Additional output.
+- **PE-CASA-003:** Statistics (Screen + PDF + CSV).
+- **PE-CASA-005:** Balances (Screen + CSV).
+- **Parameters:** `DET`, `metodi_aggiuntivi`.
+- **DET:** `descr`, `importo`, `data`, `payer`, `category`, `person`.
+- **Methods:** Screen (1), PDF (1), CSV (1).
+- **Additional:** 2 (PDF, CSV).
+- **2.4 present.**
+
+**3.1 Multiple Platforms**
+- **RNF01:** "Lo useremmo soprattutto dal telefono. Uno di noi è inglese...".
+- **Design:** "Python 3.11; FastAPI... Pagine HTML generate dal server con Jinja2...".
+- **RNF01:** "Italiano o inglese secondo la lingua del browser".
+- **Design:** "Layout fluido fino a 320 px".
+- **Platforms:** Browser (Web App).
+- **Multiple Platforms?** "Python 3.11...". No mention of multiple OS or Browsers requiring different code.
+- **RNF01:** "secondo la lingua del browser".
+- **No explicit requirement for multiple platforms (e.g. Android App + iOS App + Web).** It's a web app.
+- **3.1 absent.**
+
+**3.2 Database Technology**
+- **RNF05:** "modificando un file di impostazioni...".
+- **Design:** "SQLite, file unico". "Impostazioni... File TOML...".
+- **DB Changes:**
+  - `person`, `category` tables are updated based on the TOML file.
+  - `login_block` table created for lockout.
+  - `expense`, `share`, `refund` tables.
+  - `category` table has `label_it`, `label_en` (Multilingual).
+  - `login_block` table (Non-functional for security).
+  - `person`, `category` are updated dynamically.
+  - **RNF05:** "Coinquilini e categorie... si aggiungono, rinominano o tolgono modificando un file di impostazioni...". This is 1.5. But the underlying DB change is 3.2 (Modifying tables/records for non-functional purpose).
+  - **Design:** "SQLite, file unico".
+  - **3.2 present.**
+  - **Parameters:** `RET`, `DET`, `modifiche`.
+  - **Modifiche:**
+    - Type 1: Business tables (person, category).
+    - Type 6: Query/Insert modified (Lockout logic).
+    - Type 3: Index (Design says "indice sulla data delle spese").
+  - **FTR:** `person`, `category`, `expense`, `share`, `refund`, `login_block`.
+  - **Most complex FTR:** `person`, `category`.
+  - **Modifiche:** [1, 3, 6].
+
+**3.3 Batch Processes**
+- **RNF04:** "scaricabili in PDF e CSV".
+- **Design:** "Nessuna dipendenza oltre a queste; nessun servizio esterno richiesto per funzionare".
+- **No batch jobs mentioned.**
+- **3.3 absent.**
+
+**4.1 Component Based Software**
+- **Design:** "Grafico con Chart.js".
+- **Is Chart.js a component?** "Librerie che non hanno queste caratteristiche". Chart.js is a library.
+- **4.1 absent.**
+
+**4.2 Multiple Input / Output Interfaces**
+- **RNF04:** PDF and CSV.
+- **This is 2.4 (Multiple Output Methods).**
+- **4.2 is for "interfacce aggiuntive con la stessa tecnologia" (e.g. API + API, or File + File).**
+- **RNF04:** Screen, PDF, CSV. These are different output *methods* (2.4).
+- **4.2 absent.**
+
+**Refining 1.1 (Data Entry Validation):**
+- **PE-CASA-001:**
+  - `descrizione` (1-100).
+  - `importo` (>0, <=999999, 2 decimals).
+  - `data` (not future).
+  - `pagante`, `categoria`, `coinquilini` (exist in settings).
+  - `divisione` (equal/percent).
+  - If percent: `percentuale` sum = 100.
+  - DETs: `descrizione`, `importo`, `data`, `pagante`, `categoria`, `coinquilini`, `percentuale`, `divisione`. (8 DETs).
+  - Levels: 1 (field validation) + 1 (sum check dependency). Total 2.
+- **PE-CASA-002:**
+  - `importo` (>0).
+  - `from` != `to`.
+  - DETs: `importo`, `from`, `to`. (3 DETs).
+  - Levels: 1.
+- **PE-CASA-006:**
+  - `password` (hash).
+  - `failures` (5 attempts).
+  - `locked_until` (15 min).
+  - DETs: `password`, `failures`, `locked_until`. (3 DETs).
+  - Levels: 1.
+- **Total 1.1:** 3 Elements.
+
+**Refining 1.3 (Data Formatting):**
+- **Localization:** Date, Currency, Text.
+- **Export:** PDF, CSV.
+- **PE-CASA-003:** PDF, CSV.
+- **PE-CASA-005:** CSV.
+- **PE-CASA-001/002:** Input format (1.1).
+- **1.3 Parameters:** `trasformazione` (Bassa), `DET`.
+- **DET:** `descr`, `importo`, `data`, `payer`, `category`, `person`. (6 DETs).
+- **PE-CASA-003:** 1 Element (PDF + CSV + Localization).
+- **PE-CASA-005:** 1 Element (CSV + Localization).
+- **Wait:** 1.3 counts "processo elementare".
+- **PE-CASA-003:** Formatting for Output (PDF, CSV).
+- **PE-CASA-005:** Formatting for Output (CSV).
+- **Localization:** Applies to all PEs.
+- **Parameters:** `trasformazione` (Bassa), `DET`.
+
+**Refining 1.4 (Internal Data Movements):**
+- **PE-CASA-003:** "Visualizza statistiche spese" crosses partitions.
+- **Partitions:** Main Server, Stats Server.
+- **PE-CASA-003 A → B.**
+- **FTR:** `expense`, `category`, `person`, `share`. (4 FTRs).
+- **DET:** `amount`, `date`, `category`, `payer`.
+- **1 Element.**
+
+**Refining 1.5 (Data Configuration):**
+- **RNF05:** Configuration of Roommates and Categories via TOML file.
+- **PE:** The process that reads/uses this config. "Inserimento spesa", "Visualizza statistiche", "Saldi".
+- **Example C (OpenMRS):** Counted 1.5 for "Inserimento allergia" using the configured lists.
+- **SCU:** PE-CASA-001, PE-CASA-003, PE-CASA-005.
+- **Records:** `person`, `category`.
+- **Attributes:** `name`, `active`, `label_it`, `label_en`.
+- **Parameters:** `record`, `attributi`.
+- **3 Elements (one per PE using config).**
+
+**Refining 2.1 (User Interfaces):**
+- **PE-CASA-001:** Form (Inputs, Buttons, Dropdowns, Labels).
+- **PE-CASA-002:** Form.
+- **PE-CASA-003:** Table, Chart.
+- **PE-CASA-005:** Table.
+- **PE-CASA-006:** Login Form.
+- **Properties:** Accessibility (Contrast, Labels, Keyboard), Layout (Fluid).
+- **Elements:** Window, Text Box, Button, Dropdown, Checkbox, Label, Icon, Table, Chart.
+- **Parameters:** `proprieta`, `elementi_ui`.
+
+**Refining 2.2 (Help Methods):**
+- **Help Icon (Division):** 1 Object.
+- **Help Icon (Balances):** 1 Object.
+- **FAQ Page:** 1 Object.
+- **Total 3 Objects.**
+- **Parameters:** `help_object`, `screenshot`.
+
+**Refining 2.4 (Multiple Output Methods):**
+- **PE-CASA-003:** Screen, PDF, CSV. (2 Additional).
+- **PE-CASA-005:** Screen, CSV. (1 Additional).
+- **Parameters:** `DET`, `metodi_aggiuntivi`.
+
+**Refining 3.2 (Database Technology):**
+- **Modifications:**
+  - Type 1: `person`, `category` (Business tables).
+  - Type 3: Index on `expense.date`.
+  - Type 6: `login_block` logic (Lockout).
+- **FTR:** `person`, `category`.
+- **RET:** `person` (1 DET), `category` (1 DET).
+- **Complexity:** Low.
+- **Parameters:** `RET`, `DET`, `modifiche`.
+
+**Refining 1.2 (Logical and Mathematical Operations):**
+- **PE-CASA-005:** "pagamenti suggeriti... il più corto possibile". Algorithm.
+- **FTR:** `expense`, `share`, `refund`, `person`. (4 FTRs).
+- **DET:** `amount`, `payer`, `to`, `from`.
+- **Tipo EP:** Matematico.
+- **Parameters:** `FTR`, `tipo_ep`, `DET`.
+
+**Check Example A (PrenotaCampo):**
+- 1.1: 76 SP.
+- 1.3: 76 SP.
+- 1.4: 228 SP.
+- 2.1: 108 SP.
+- 3.1: 120 SP.
+- 3.2: 30 SP.
+- 2.4: 4 SP.
+- 2.2: 0.125 SP.
+- 1.5: 0 SP.
+- 1.2: 0 SP.
+- 3.3: 0 SP.
+- 4.1: 0 SP.
+- 4.2: 0 SP.
+- Total: 642.125.
+
+**Check Example B (GiroPalestre):**
+- 1.1: 12 SP.
+- 1.2: 36 SP.
+- 4.1: 3 SP.
+- 4.2: 4 SP.
+- Total: 55.
+
+**Check Example C (OpenMRS):**
+- 1.1: 21 SP.
+- 1.4: 48 SP.
+- 1.5: 52 SP.
+- 2.1: 12 SP.
+- 3.2: 12 SP.
+- Total: 145.
+
+**Check Example D (FMStock):**
+- 1.3: 12 SP.
+- 1.4: 60 SP.
+- 2.1: 12 SP.
+- 2.3: 12 SP.
+- 3.3: 28 SP.
+- Total: 124.
+
+**My Project (SpeseCasa):**
+- **1.1:** 3 PEs. Levels: 2, 1, 1. DETs: 8, 3, 3.
+- **1.2:** 1 PE (Saldi). Algorithm.
+- **1.3:** 2 PEs (Stats, Balances). Formatting (Localization, PDF, CSV).
+- **1.4:** 1 PE (Stats). Partition crossing.
+- **1.5:** 3 PEs (Inserimento, Stats, Saldi). Config usage.
+- **2.1:** 5 PEs. UI Elements.
+- **2.2:** 3 Help Objects.
+- **2.3:** 0.
+- **2.4:** 2 PEs (Stats, Balances). Output methods.
+- **3.1:** 0.
+- **3.2:** 1 PE (Settings update/DB). Modifications.
+- **3.3:** 0.
+- **4.1:** 0.
+- **4.2:** 0.
+
+**JSON Structure:**
+- 14 sub-categories.
+- `codice`, `presente`, `elementi`.
+- `elementi`: list of objects with `scu`, `requisiti`, `parametri`, `stimati`, `fonte`, `evidenza`.
+- `stimati`: list of parameter keys if estimated.
+- `fonte`: "R", "D", "P".
+- `evidenza`: Max 25 words.
+
+**Parameter Keys:**
+- 1.1: `livelli_annidamento`, `DET`.
+- 1.2: `FTR`, `tipo_ep`, `DET`.
+- 1.3: `trasformazione`, `DET`.
+- 1.4: `FTR`, `DET`.
+- 1.5: `record`, `attributi`.
+- 2.1: `proprieta`, `elementi_ui`.
+- 2.2: `help_object`, `screenshot`.
+- 2.3: `DET`, `metodi_aggiuntivi`.
+- 2.4: `DET`, `metodi_aggiuntivi`.
+- 3.1: `categoria_piattaforme`, `piattaforme`.
+- 3.2: `RET`, `DET`, `modifiche`.
+- 3.3: `FTR`, `DET`.
+- 4.1: `tipo_componente`, `componenti`.
+- 4.2: `direzione`, `DET`, `interfacce_aggiuntive`.
+
+**Drafting the Content:**
+
+**1.1 Data Entry Validation:**
+- PE-CASA-001: `livelli_annidamento` = 2, `DET` = 8. (RF01)
+- PE-CASA-002: `livelli_annidamento` = 1, `DET` = 3. (RF03)
+- PE-CASA-006: `livelli_annidamento` = 1, `DET` = 3. (RF06)
+- `presente`: true.
+
+**1.2 Logical and Mathematical Operations:**
+- PE-CASA-005: `FTR` = 4, `tipo_ep` = "Matematico", `DET` = 5. (RF05, Design)
+- `presente`: true.
+
+**1.3 Data Formatting:**
+- PE-CASA-003: `trasformazione` = "Bassa", `DET` = 6. (RNF01, RNF04, Design)
+- PE-CASA-005: `trasformazione` = "Bassa", `DET` = 6. (RNF01, RNF04, Design)
+- `presente`: true.
+
+**1.4 Internal Data Movements:**
+- PE-CASA-003 (Stats Server): `FTR` = 4, `DET` = 4. (Design Partitions)
+- `presente`: true.
+
+**1.5 Delivering Added Value to Users by Data Configuration:**
+- PE-CASA-001: `record` = 2, `attributi` = 4. (RNF05)
+- PE-CASA-003: `record` = 2, `attributi` = 4. (RNF05)
+- PE-CASA-005: `record` = 2, `attributi` = 4. (RNF05)
+- `presente`: true.
+
+**2.1 User Interfaces:**
+- PE-CASA-001: `proprieta` = 3, `elementi_ui` = 6. (RNF02, Design)
+- PE-CASA-002: `proprieta` = 3, `elementi_ui` = 4.
+- PE-CASA-003: `proprieta` = 3, `elementi_ui` = 5.
+- PE-CASA-005: `proprieta` = 3, `elementi_ui` = 4.
+- PE-CASA-006: `proprieta` = 3, `elementi_ui` = 4.
+- `presente`: true.
+
+**2.2 Help Methods:**
+- FAQ: `help_object` = 1, `screenshot` = false. (RNF03)
+- Icon (Division): `help_object` = 1, `screenshot` = false. (RNF03)
+- Icon (Balances): `help_object` = 1, `screenshot` = false. (RNF03)
+- `presente`: true.
+
+**2.3 Multiple Input Methods:**
+- `presente`: false.
+
+**2.4 Multiple Output Methods:**
+- PE-CASA-003: `DET` = 6, `metodi_aggiuntivi` = 2. (RNF04)
+- PE-CASA-005: `DET` = 6, `metodi_aggiuntivi` = 1. (RNF04)
+- `presente`: true.
+
+**3.1 Multiple Platforms:**
+- `presente`: false.
+
+**3.2 Database Technology:**
+- PE-CASA-001/005 (Settings Update): `RET` = 2, `DET` = 4, `modifiche` = [1, 3, 6]. (RNF05, Design)
+- `presente`: true.
+
+**3.3 Batch Processes:**
+- `presente`: false.
+
+**4.1 Component Based Software:**
+- `presente`: false.
+
+**4.2 Multiple Input / Output Interfaces:**
+- `presente`: false.
+
+**Refining Parameters:**
+- 1.1 DETs:
+  - PE-CASA-001: `descrizione`, `importo`, `data`, `pagante`, `categoria`, `coinquilini`, `percentuale`, `divisione`. (8 DETs).
+  - PE-CASA-002: `importo`, `from`, `to`. (3 DETs).
+  - PE-CASA-006: `password`, `failures`, `locked_until`. (3 DETs).
+- 1.2 DETs:
+  - PE-CASA-005: `amount`, `payer`, `to`, `from`, `balance`. (5 DETs).
+- 1.3 DETs:
+  - Localization + Export. `descr`, `importo`, `data`, `payer`, `category`, `person`. (6 DETs).
+- 1.4 DETs:
+  - PE-CASA-003: `amount`, `date`, `category`, `payer`. (4 DETs).
+- 1.5 Records/Attributes:
+  - `person` (1 record), `category` (1 record). Total 2 records per PE.
+  - Attributes: `name`, `active`, `label_it`, `label_en`. (4 attributes).
+- 2.1 Properties:
+  - Accessibility (Contrast, Labels, Keyboard), Layout (Fluid), Error Messages. (3 Properties).
+  - UI Elements: Window, Input, Button, Dropdown, Checkbox, Label, Icon, Table, Chart. (6 types).
+- 2.2 Help Objects:
+  - FAQ (1), Icon Division (1), Icon Balances (1).
+- 2.4 DETs: Same as 1.3.
+- 3.2 Modifications:
+  - Type 1 (Tables), Type 3 (Index), Type 6 (Query). [1, 3, 6].
+  - RET: `person`, `category`. (2).
+  - DET: `name`, `code`, `label`, `active`. (4).
+
+**Wait, 1.4 SCU:**
+- "PE-CASA-003 A → B".
+- One element for the movement.
+- **Wait, 1.5 SCU:**
+- "Il processo elementare che usa i dati configurati".
+- PE-CASA-001 uses it.
+- PE-CASA-003 uses it.
+- PE-CASA-005 uses it.
+- Three elements.
+
+**Wait, 2.1 SCU:**
+- "Le schermate del processo elementare".
+- 5 PEs -> 5 Elements.
+
+**Wait, 2.2 SCU:**
+- "Help Object".
+- 3 Help Objects.
+
+**Wait, 3.2 SCU:**
+- "Il processo elementare".
+- Which PE updates settings? The Design says "A ogni richiesta si verifica se il file è cambiato...". This is implicit in the app startup or request processing.
+- It's not a specific PE named in the list.
+- But 3.2 counts "Il processo elementare".
+- If no explicit PE, maybe "Inserimento spesa" triggers the check? Or it's a background process?
+- Design: "A ogni richiesta si verifica se il file è cambiato". This happens in the request processing.
+- So it's part of the PE processing.
+- I will count it under the PEs that use the settings or the main PE.
+- However, 3.2 counts the modification.
+- I'll use PE-CASA-001 as the representative for the settings update logic (since it relies on the config). Or just "Applicazione" if no PE.
+- Let's use PE-CASA-001 as the SCU for 3.2 (Settings update logic).
+- Actually, the example C (OpenMRS) counted 3.2 for "Inserimento allergia" because it creates/modifies the allergy data.
+- Here, the config update modifies `person` and `category` tables.
+- So PE-CASA-001 (Inserimento spesa) or PE-CASA-003 (Visualizza statistiche) triggers the check?
+- "A ogni richiesta".
+- I'll assign it to PE-CASA-001.
+
+**Wait, 1.3:**
+- Localization is "Bassa".
+- PDF/CSV is "Bassa" (Library).
+- So `trasformazione` = "Bassa".
+
+**Wait, 2.4:**
+- PE-CASA-003: Screen, PDF, CSV. (2 additional).
+- PE-CASA-005: Screen, CSV. (1 additional).
+
+**Wait, 3.1:**
+- "Python 3.11...". No multiple platforms.
+
+**Wait, 4.1:**
+- Chart.js is a library, not a component per 4.1 definition (encapsulated, versioned, etc.).
+- So 4.1 absent.
+
+**Wait, 4.2:**
+- PDF/CSV are output methods (2.4).
+- 4.2 is for "interfacce aggiuntive con la stessa tecnologia" (e.g. API + API).
+- So 4.2 absent.
+
+**Final check on 1.1 DETs:**
+- PE-CASA-001: `descrizione`, `importo`, `data`, `pagante`, `categoria`, `coinquilini`, `percentuale`, `divisione`. (8 DETs).
+- PE-CASA-002: `importo`, `from`, `to`. (3 DETs).
+- PE-CASA-006: `password`, `failures`, `locked_until`. (3 DETs).
+
+**Final check on 1.2:**
+- PE-CASA-005: `FTR` = 4 (`expense`, `share`, `refund`, `person`). `DET` = 5 (`amount`, `payer`, `to`, `from`, `balance`). `tipo_ep` = "Matematico".
+
+**Final check on 1.5:**
+- Records: `person`, `category`. (2).
+- Attributes: `name`, `active`, `label_it`, `label_en`. (4).
+- PEs: PE-CASA-001, PE-CASA-003, PE-CASA-005. (3 Elements).
+
+**Final check on 2.1:**
+- Properties: Accessibility, Layout, Error Messages. (3).
+- Elements: Window, Input, Button, Dropdown, Checkbox, Label, Icon, Table, Chart. (9 types).
+- I will sum the unique types per PE.
+- PE-CASA-001: Window, Input, Button, Dropdown, Checkbox, Label. (6).
+- PE-CASA-002: Window, Input, Button, Dropdown, Label. (5).
+- PE-CASA-003: Window, Table, Chart, Button, Dropdown, Label. (6).
+- PE-CASA-005: Window, Table, Button, Label. (4).
+- PE-CASA-006: Window, Input, Button, Label. (4).
+
+**Final check on 2.2:**
+- Help Objects: FAQ (1), Icon Division (1), Icon Balances (1).
+- Total 3.
+
+**Final check on 3.2:**
+- Modifications: [1, 3, 6].
+- RET: 2 (`person`, `category`).
+- DET: 4 (`name`, `code`, `label`, `active`).
+- SCU: PE-CASA-001 (Settings check).
+
+**Final check on 1.4:**
+- SCU: PE-CASA-003 A → B.
+- FTR: 4 (`expense`, `share`, `category`, `person`).
+- DET: 4 (`amount`, `date`, `category`, `payer`).
+
+**Final check on 2.4:**
+- PE-CASA-003: DET 6, Metodi 2.
+- PE-CASA-005: DET 6, Metodi 1.
+
+**Final check on 1.3:**
+- PE-CASA-003: DET 6, Trasformazione "Bassa".
+- PE-CASA-005: DET 6, Trasformazione "Bassa".
+
+**Wait, 1.5 SCU:**
+- "Il processo elementare per ogni file logico".
+- "La SCU è il processo elementare che deve utilizzare il valore di business aggiunto nel file logico".
+- So PE-CASA-001, PE-CASA-003, PE-CASA-005. (3 Elements).
+
+**Wait, 1.1 SCU:**
+- "Il processo elementare".
+- PE-CASA-001, PE-CASA-002, PE-CASA-006. (3 Elements).
+
+**Wait, 2.1 SCU:**
+- "Le schermate del processo elementare".
+- PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005, PE-CASA-006. (5 Elements).
+
+**Wait, 2.2 SCU:**
+- "Help Object".
+- FAQ, Icon 1, Icon 2. (3 Elements).
+
+**Wait, 2.4 SCU:**
+- "Il Processo Elementare".
+- PE-CASA-003, PE-CASA-005. (2 Elements).
+
+**Wait, 3.2 SCU:**
+- "Il processo elementare".
+- PE-CASA-001 (Settings update). (1 Element).
+
+**Wait, 1.2 SCU:**
+- "Il processo elementare".
+- PE-CASA-005. (1 Element).
+
+**Wait, 1.3 SCU:**
+- "Il processo elementare".
+- PE-CASA-003, PE-CASA-005. (2 Elements).
+
+**Wait, 1.4 SCU:**
+- "PE1 A → B".
+- PE-CASA-003. (1 Element).
+
+**Wait, 3.1:**
+- Absent.
+
+**Wait, 3.3:**
+- Absent.
+
+**Wait, 4.1:**
+- Absent.
+
+**Wait, 4.2:**
+- Absent.
+
+**Wait, 2.3:**
+- Absent.
+
+**Wait, 1.2 Parameters:**
+- `FTR` = 4.
+- `tipo_ep` = "Matematico".
+- `DET` = 5.
+
+**Wait, 1.5 Parameters:**
+- `record` = 2.
+- `attributi` = 4.
+
+**Wait, 3.2 Parameters:**
+- `RET` = 2.
+- `DET` = 4.
+- `modifiche` = [1, 3, 6].
+
+**Wait, 2.1 Parameters:**
+- `proprieta` = 3.
+- `elementi_ui` = 6 (PE-CASA-001), 5 (PE-CASA-002), 6 (PE-CASA-003), 4 (PE-CASA-005), 4 (PE-CASA-006).
+- I will list them per PE.
+
+**Wait, 2.2 Parameters:**
+- `help_object` = 1.
+- `screenshot` = false.
+
+**Wait, 2.4 Parameters:**
+- `DET` = 6.
+- `metodi_aggiuntivi` = 2 (PE-CASA-003), 1 (PE-CASA-005).
+
+**Wait, 1.3 Parameters:**
+- `trasformazione` = "Bassa".
+- `DET` = 6.
+
+**Wait, 1.4 Parameters:**
+- `FTR` = 4.
+- `DET` = 4.
+
+**Wait, 1.1 Parameters:**
+- `livelli_annidamento` = 2 (PE-CASA-001), 1 (PE-CASA-002), 1 (PE-CASA-006).
+- `DET` = 8 (PE-CASA-001), 3 (PE-CASA-002), 3 (PE-CASA-006).
+
+**Wait, 1.1 Fonte:**
+- PE-CASA-001: R §3.2 (RF01).
+- PE-CASA-002: R §3.3 (RF03).
+- PE-CASA-006: R §3.6 (RF06).
+
+**Wait, 1.2 Fonte:**
+- PE-CASA-005: R §3.5 (RF05), Design.
+
+**Wait, 1.3 Fonte:**
+- PE-CASA-003: R §3.4 (RNF04).
+- PE-CASA-005: R §3.4 (RNF04).
+
+**Wait, 1.4 Fonte:**
+- Design Partizioni.
+
+**Wait, 1.5 Fonte:**
+- R §3.5 (RNF05).
+
+**Wait, 2.1 Fonte:**
+- R §3.2 (RNF02), Design.
+
+**Wait, 2.2 Fonte:**
+- R §3.3 (RNF03).
+
+**Wait, 2.4 Fonte:**
+- R §3.4 (RNF04).
+
+**Wait, 3.2 Fonte:**
+- R §3.5 (RNF05), Design.
+
+**Wait, Stimati:**
+- DET values might be estimated if not explicit.
+- I will mark `DET` as estimated if I calculate it from requirements (e.g. 6 DETs).
+- `livelli_annidamento` is based on logic, not always explicit number.
+- I will mark `DET` as estimated.
+- `livelli_annidamento` is estimated.
+- `FTR` is estimated.
+- `record` is estimated.
+- `attributi` is estimated.
+- `proprieta` is estimated.
+- `elementi_ui` is estimated.
+- `help_object` is explicit (3).
+- `metodi_aggiuntivi` is explicit (2, 1).
+- `trasformazione` is explicit (Bassa).
+- `tipo_ep` is explicit (Matematico).
+- `modifiche` is explicit ([1, 3, 6]).
+- `direzione` (4.2) N/A.
+- `categoria_piattaforme` (3.1) N/A.
+- `componenti` (4.1) N/A.
+- `interfacce_aggiuntive` (4.2) N/A.
+- `screenshot` is explicit (false).
+- `DET` for 1.1, 1.2, 1.3, 1.4, 2.4 is estimated.
+- `FTR` for 1.2, 1.4 is estimated.
+- `record` for 1.5 is estimated.
+- `attributi` for 1.5 is estimated.
+- `proprieta` for 2.1 is estimated.
+- `elementi_ui` for 2.1 is estimated.
+- `RET` for 3.2 is estimated.
+- `DET` for 3.2 is estimated.
+
+I will mark `DET` as estimated in all cases where I derived the count from requirements.
+Actually, `livelli_annidamento` is also estimated (logic).
+`FTR` is estimated (tables).
+`record` is estimated (config records).
+`attributi` is estimated (config attributes).
+`proprieta` is estimated (accessibility properties).
+`elementi_ui` is estimated (UI types).
+`help_object` is explicit (3 objects).
+`metodi_aggiuntivi` is explicit.
+`trasformazione` is explicit.
+`tipo_ep` is explicit.
+`modifiche` is explicit.
+`RET` is explicit (2 tables).
+`DET` (3.2) is estimated.
+
+I will set `stimati` to include `DET`, `livelli_annidamento`, `FTR`, `record`, `attributi`, `proprieta`, `elementi_ui`, `RET`.
+`help_object` is explicit count (3).
+`metodi_aggiuntivi` is explicit count.
+`trasformazione` is explicit value.
+`tipo_ep` is explicit value.
+`modifiche` is explicit list.
+`direzione` is explicit.
+`screenshot` is explicit.
+`piattaforme` is explicit (0).
+`categoria_piattaforme` is explicit (0).
+`componenti` is explicit (0).
+`interfacce_aggiuntive` is explicit (0).
+
+Wait, `stimati` should only contain keys of parameters that are estimated.
+If I know the exact number from requirements (e.g. "3 FAQ"), it's not estimated.
+If I count DETs from fields, it's estimated.
+So `DET` is estimated.
+`livelli_annidamento` is estimated.
+`FTR` is estimated.
+`record` is estimated.
+`attributi` is estimated.
+`proprieta` is estimated.
+`elementi_ui` is estimated.
+`RET` is estimated.
+
+I will proceed with generating the JSON.

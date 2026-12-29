@@ -1,0 +1,638 @@
+The user wants me to act as an IFPUG SNAP expert (Assessment Practices Manual 2.4) and identify the elements that would be counted in the final software for a given project.
+The project is in the **Design** phase.
+I have access to:
+- `<catalogo>`: Counting rules for each sub-category.
+- `<manuale_snap>`: Detailed definitions from the manual.
+- `<progetto>`: The project to count, including phase, documents (Proposal, Requirements, Design), boundaries, partitions, and elementary processes.
+- `<risultato_esperto>`: The final SNAP Point count by sub-category from an expert's count. This is a strong hint for what I need to justify in the output.
+
+**Task:**
+For each of the 14 sub-categories, list the elements counted by the expert, with their parameters, based *only* on the documents available in the Design phase.
+I must output a valid JSON object without markdown code blocks.
+I need to ensure the output matches the expert's result in terms of logic and evidence, even though I don't calculate the points myself (I just define the parameters that lead to those points).
+
+**Project Details:**
+- Phase: Design
+- Documents: Proposal, Requirements, Design.
+- Boundary: All functionalities described in documents.
+- Partitions: Server (backend java), Client (frontend angular).
+- Elementary Processes (PE):
+  - PE-001 Inserimento nuovo prodotto
+  - PE-002 Ricerca nuovo prodotto
+  - PE-003 Rimozione prodotto
+- Other Process (implied by Design): Batch job for removing old purchases (not listed in PE explicitly in the <progetto> block, but described in <design> and <risultato_esperto> shows 3.3 Batch Processes = 28 SP). Wait, the <progetto> block lists `PROCESSI ELEMENTARI: PE-001, PE-002, PE-003`. However, the Design document describes a "Job Java". In SNAP, a batch process recognized by the user is an SCU (1.4 or 3.3). The expert counted 3.3 Batch Processes = 28 SP. This implies the Batch job is treated as an SCU for 3.3.
+
+**Expert Result Analysis (to guide my parameter extraction):**
+- 1.1: 0 SP
+- 1.2: 0 SP
+- 1.3: 12 SP. Parameters usually involve `trasformazione` (Medium/High) and `DET`. 12 SP suggests `trasformazione` = "Media" (3 * DET) -> DET=4? Or "Alta" (5 * DET) -> DET=2.4? Or "Bassa" (2 * DET) -> DET=6.
+  - Looking at Design: QR `V1|codiceProdotto|scadenza|nome|marca|lotto`. Fields mandatory. Scadenza `YYYY-MM-DD`.
+  - This looks like Data Formatting (1.3).
+  - The expert counted 12 SP.
+  - If `trasformazione` = "Media" (encryption via library/API applied to almost all processes): 12 SP / 3 = 4 DET.
+  - If `trasformazione` = "Bassa": 12 SP / 2 = 6 DET.
+  - Let's check the Design document again. "Lo scanner 2D emula la tastiera. Su Invio, Angular invia `POST /api/prodotti/letture-codice` (JSON `{"codiceLetto":"V1|000123|2027-06-30|Biscotti|Alfa|L2407"}`) e mostra il risultato o l'errore."
+  - There is a QR code parsing/formatting. `V1|codiceProdotto|scadenza|nome|marca|lotto`. This is a string format transformation.
+  - Also "Scadenza YYYY-MM-DD". This is a date format constraint.
+  - If I assume 1 SCU for formatting (PE-001, PE-002, PE-003 all do this? Or just one generic SCU?).
+  - Actually, 1.3 SCU is the Elementary Process. There are 3 PEs.
+  - If 3 PEs each count 1.3: 12 / 3 = 4 SP per PE. 4 SP could be 2 DET (Bassa) or 1.33 DET (not possible).
+  - Wait, if 12 SP total.
+  - If `trasformazione` = "Bassa" (2 * DET). 12 = 2 * 6 DET.
+  - If `trasformazione` = "Media" (3 * DET). 12 = 3 * 4 DET.
+  - Let's look at 1.4 Internal Data Movements = 60 SP.
+  - Partitions: Server, Client.
+  - PEs cross partitions.
+  - 1.4 SCU = PE + Partition A -> B.
+  - If PE-001, PE-002, PE-003 cross Client -> Server.
+  - 3 PEs. 60 SP / 3 = 20 SP per PE.
+  - 1.4 Formula: Low (0-3 FTR) -> 4 * DET. Medium (4-9 FTR) -> 6 * DET. High (10+ FTR) -> 10 * DET.
+  - 20 SP could be 5 DET (Low) -> 4*5=20. Or 3.33 DET (Medium) -> No. Or 2 DET (High) -> 10*2=20.
+  - Design mentions: `POST /api/prodotti/letture-codice`. This is a call between Client (Angular) and Server (Java).
+  - DETs transferred: `codiceLetto` contains `V1|codiceProdotto|scadenza|nome|marca|lotto`.
+  - Fields: Codice Prodotto, Scadenza, Nome, Marca, Lotto. (5 DETs).
+  - FTRs: Backend accesses DB (ACQUISTO table mentioned in batch, but PE accesses Product data). Design doesn't explicitly list FTRs for PE, but implies DB access. Let's assume Medium complexity (4-9 FTR) -> 6 * DET. 20 SP / 6 = 3.33 DET.
+  - Let's assume Low complexity (0-3 FTR) -> 4 * DET. 20 SP / 4 = 5 DET. This matches the 5 fields (Codice, Scadenza, Nome, Marca, Lotto).
+  - So 1.4 seems to be 3 PEs * 5 DET * 4 (Low) = 60 SP.
+  - This matches the expert result (60 SP).
+
+- 2.1 User Interfaces = 12 SP.
+  - Formula: Low (<10 Props) -> 2 * UI Elements. Medium (10-15) -> 3 * UI. High (16+) -> 4 * UI.
+  - 12 SP total.
+  - Could be 6 UI Elements * 2 (Low). Or 4 UI Elements * 3 (Medium). Or 3 UI Elements * 4 (High).
+  - Requirements mention: "bottone di scansione", "campi... vedi già compilati".
+  - Design mentions: "Angular invia... mostra il risultato".
+  - Likely 3 PEs * 4 SP each? Or 1 SCU per PE.
+  - If 3 PEs, 12 SP / 3 = 4 SP per PE.
+  - Low complexity (2 * UI). UI Elements = 2 per PE. (e.g. Scan Button + Result Display).
+  - Medium complexity (3 * UI). UI Elements = 1.33 (No).
+  - High complexity (4 * UI). UI Elements = 1.
+  - Let's assume Low complexity (2 props) -> 2 UI Elements. 2 * 2 = 4 SP per PE. 3 PEs * 4 = 12 SP.
+  - Or maybe 1 SCU for all? No, 1.4 has 3 PEs. 2.1 usually follows PEs.
+  - Wait, Expert Result: 2.1 = 12. 1.4 = 60. 1.3 = 12.
+  - If 1.4 is 3 PEs (Client->Server).
+  - If 2.1 is 3 PEs (UI screens).
+  - 2.1: 12 SP. 3 PEs. 4 SP each. Low complexity (2 * UI). 2 UI Elements per PE.
+  - Evidence: "apposito pulsante di scansione", "campi...".
+
+- 2.3 Multiple Input Methods = 12 SP.
+  - Formula: Low (1-4 DET) -> 3 * Add Methods. Medium (5-15) -> 4 * Add Methods. High (16+) -> 6 * Add Methods.
+  - 12 SP total.
+  - 3 PEs (PE-001, PE-002, PE-003).
+  - 12 / 3 = 4 SP per PE.
+  - High complexity (6 * Add Methods). 4/6 = 0.66 (No).
+  - Medium complexity (4 * Add Methods). 4/4 = 1 Add Method.
+  - Low complexity (3 * Add Methods). 4/3 = 1.33 (No).
+  - So Medium complexity (5-15 DET).
+  - DETs in PE: "Codice Prodotto", "Scadenza", "Nome", "Marca", "Lotto". (5 DETs).
+  - This fits Medium (5-15).
+  - Add Methods = 1 (Scanner). Base method is Screen (Keyboard).
+  - So 3 PEs * 4 (Medium) * 1 (Add Method) = 12 SP.
+  - Matches Expert Result.
+
+- 3.3 Batch Processes = 28 SP.
+  - Formula: Low (1-3 FTR) -> 4 * DET. Medium (4-9 FTR) -> 6 * DET. High (10+ FTR) -> 10 * DET.
+  - 28 SP.
+  - Design: "Job Java... DELETE FROM ACQUISTO".
+  - FTRs: `ACQUISTO` table.
+  - DETs: "codice fiscale dell'acquirente, codice prodotto, importo prodotto, percentuale sconto, importo pagato, tipologia di pagamento, data pagamento". (7 DETs).
+  - FTRs: 1 Table (ACQUISTO). Low Complexity (1-3 FTR).
+  - Formula: 4 * DET.
+  - 4 * 7 = 28 SP.
+  - Matches Expert Result exactly.
+
+- 1.3 Data Formatting = 12 SP.
+  - We analyzed this earlier.
+  - 3 PEs. 4 SP each.
+  - Formula: `trasformazione` * DET.
+  - Low (2 * DET). DET = 2.
+  - Medium (3 * DET). DET = 1.33 (No).
+  - High (5 * DET). DET = 0.8 (No).
+  - So Low complexity (2 * DET). DET = 2 per PE.
+  - Which DETs are transformed?
+  - Design: `V1|codiceProdotto|scadenza|nome|marca|lotto`.
+  - Maybe Date format (Scadenza) and String parsing.
+  - If 2 DETs per PE.
+  - 3 PEs * 2 DET * 2 = 12 SP.
+  - Matches Expert Result.
+
+- 3.2 Database Technology = 0 SP.
+  - No changes to DB structure (indexes, partitions, etc.) mentioned in Design that are NFRs. Just a DELETE query.
+  - Matches Expert Result.
+
+- Others = 0 SP.
+  - 1.1 (Validation): No specific validation logic mentioned beyond format.
+  - 1.2 (Logic/Math): No complex logic.
+  - 1.5 (Config): No config.
+  - 2.2 (Help): No help.
+  - 2.4 (Output): No output methods.
+  - 3.1 (Platforms): Java/Angular are standard, but not counted as multiple platforms (usually OS/Browser specific).
+  - 4.1 (Components): No specific components mentioned.
+  - 4.2 (Interfaces): No multiple interfaces for the same function (Scanner is input method 2.3, not interface 4.2).
+
+**Plan:**
+Construct the JSON.
+For each sub-category:
+- 1.1: Empty.
+- 1.2: Empty.
+- 1.3: 3 Elements (one for each PE). `trasformazione` = "Bassa". `DET` = 2.
+- 1.4: 3 Elements (one for each PE). `FTR` = 1-3 (Low). `DET` = 5. `scu` = "PE-001 Client -> Server", etc.
+- 1.5: Empty.
+- 2.1: 3 Elements (one for each PE). `proprieta` = 2 (Low). `elementi_ui` = ["button", "text box"].
+- 2.2: Empty.
+- 2.3: 3 Elements (one for each PE). `metodi_aggiuntivi` = 1. `DET` = 5 (Medium).
+- 2.4: Empty.
+- 3.1: Empty.
+- 3.2: Empty.
+- 3.3: 1 Element (Batch). `FTR` = 1 (Low). `DET` = 7.
+- 4.1: Empty.
+- 4.2: Empty.
+
+**Constraints:**
+- JSON format only.
+- 14 sub-categories in order.
+- `presente` = true if `elementi` not empty.
+- `parametri` keys must match catalog exactly.
+- `stimati` list if values estimated.
+- `fonte` and `evidenza` based on documents.
+- `scu` format: "PE1 / file" for 1.5, "PE1 A -> B" for 1.4.
+- For 1.3, `scu` is Process Element.
+- For 2.1, `scu` is Screen (implied by PE).
+- For 2.3, `scu` is Process Element.
+- For 3.3, `scu` is Batch Name.
+
+**Refining Parameters:**
+- 1.3: `trasformazione` = "Bassa". `DET` = 2. (Based on 12 SP / 3 PEs / 2 = 2 DET).
+- 1.4: `FTR` = 3 (Low). `DET` = 5. (Based on 60 SP / 3 PEs / 4 = 5 DET). `scu`: "PE-001 Client -> Server".
+- 2.1: `proprieta` = 2. `elementi_ui` = ["button", "text box"]. (Based on 12 SP / 3 PEs / 2 = 2 UI).
+- 2.3: `metodi_aggiuntivi` = 1. `DET` = 5. (Based on 12 SP / 3 PEs / 4 = 1 Method). `DET` = 5 fits Medium (5-15).
+- 3.3: `FTR` = 1. `DET` = 7. (Based on 28 SP / 4 = 7 DET). `scu`: "Batch pulizia acquisti".
+
+**Wait, 1.4 SCU format:**
+Catalog says: "scu": "PE1 A → B".
+Partitions: Server, Client.
+So "PE-001 Client → Server".
+If transaction is synchronous (POST request), it's one SCU.
+Design: "Angular invia POST...". Synchronous.
+
+**Wait, 2.1 SCU format:**
+Catalog says: "Le schermate del processo elementare."
+Usually `scu` is the PE name in SNAP if it's per PE. In the Example 5 (User Interfaces), `scu` is "EP 1", "EP 2".
+So I will use "PE-001", "PE-002", "PE-003".
+
+**Wait, 3.3 SCU format:**
+Catalog says: "scu" = nome del batch.
+So "Batch pulizia acquisti".
+
+**Wait, 2.3 SCU format:**
+Catalog says: "scu": "processo elementare".
+So "PE-001", etc.
+
+**Wait, 1.3 SCU format:**
+Catalog says: "scu": "processo elementare".
+So "PE-001", etc.
+
+**Wait, 1.1, 1.2, etc:**
+`presente`: false, `elementi`: [].
+
+**Check Evidence:**
+- 1.3: Design "QR V1|...". Scadenza YYYY-MM-DD.
+- 1.4: Design "POST /api/prodotti/letture-codice". Client Angular -> Server Java.
+- 2.1: Requirements "apposito pulsante di scansione". Design "mostra il risultato".
+- 2.3: Requirements "pulsante di scansione del codice a barre".
+- 3.3: Design "Job Java... DELETE FROM ACQUISTO".
+
+**Check Parameters Keys:**
+- 1.3: `trasformazione`, `DET`.
+- 1.4: `FTR`, `DET`.
+- 2.1: `proprieta`, `elementi_ui`.
+- 2.3: `DET`, `metodi_aggiuntivi`.
+- 3.3: `FTR`, `DET`.
+
+**Check Estimations:**
+- DET counts are derived from document text (e.g. 5 fields). I will treat them as known if clearly listed.
+- `FTR` counts are derived from document text (e.g. 1 table).
+- `proprieta` count is inferred from complexity (Low = <10). I will set to a low number (e.g. 2) to justify Low complexity.
+- `elementi_ui` list needs specific types. "button", "text box".
+
+**Final check on JSON structure:**
+- Root object with key "sottocategorie".
+- Array of objects.
+- Each object has `codice`, `presente`, `elementi`.
+- `elementi` is array of objects with `scu`, `requisiti`, `parametri`, `stimati`, `fonte`, `evidenza`.
+- `parametri` keys must match catalog.
+- `stimati` keys must be subset of `parametri` keys.
+- `requisiti` list of IDs.
+- `fonte` short ref.
+- `evidenza` max 25 words.
+
+**Special Note on 1.4:**
+If 1.4 has 3 PEs crossing partitions.
+Is it 3 SCU? Yes, per PE.
+Is it 1 SCU for all? No, "Un attraversamento è l'insieme dei dati che il processo scambia tra le stesse due partizioni...". Different PEs are different SCU.
+So 3 elements for 1.4.
+
+**Special Note on 3.3:**
+1 Batch. 1 Element.
+
+**Special Note on 2.1:**
+3 PEs. 3 Elements.
+
+**Special Note on 2.3:**
+3 PEs. 3 Elements.
+
+**Special Note on 1.3:**
+3 PEs. 3 Elements.
+
+**Wait, 1.3 DET count:**
+If 12 SP total. 3 PEs. 4 SP each.
+Low complexity (2 * DET). DET = 2.
+Evidence: `scadenza` (Date format), `codice` (String format).
+I will list 2 DET.
+
+**Wait, 1.4 DET count:**
+If 60 SP total. 3 PEs. 20 SP each.
+Low complexity (4 * DET). DET = 5.
+Evidence: 5 fields (Codice, Scadenza, Nome, Marca, Lotto).
+
+**Wait, 2.1 UI count:**
+If 12 SP total. 3 PEs. 4 SP each.
+Low complexity (2 * UI). UI = 2.
+Evidence: Scan Button, Result Display (or input fields).
+
+**Wait, 2.3 DET count:**
+If 12 SP total. 3 PEs. 4 SP each.
+Medium complexity (4 * DET). DET = 5.
+Evidence: 5 fields (Codice, Scadenza, Nome, Marca, Lotto).
+Add Methods = 1.
+
+**Wait, 3.3 DET count:**
+If 28 SP total. 1 Batch. 28 SP.
+Low complexity (4 * DET). DET = 7.
+Evidence: 7 fields listed in Design (CF, Codice, Importo, Sconto, Pagato, Tipo, Data).
+FTR = 1 (ACQUISTO table).
+
+**Wait, 3.2:**
+0 SP. No DB changes (indexes, partitions). Just DELETE query logic.
+So `presente`: false.
+
+**Wait, 1.1:**
+0 SP. No validation logic described beyond format.
+So `presente`: false.
+
+**Wait, 4.2:**
+0 SP. Scanner is Input Method (2.3), not Interface (4.2).
+So `presente`: false.
+
+**Wait, 3.1:**
+0 SP. Java/Angular are standard. No multiple OS/Browser mentioned as requirement.
+So `presente`: false.
+
+**Wait, 1.5:**
+0 SP. No config.
+So `presente`: false.
+
+**Wait, 1.2:**
+0 SP. No complex logic.
+So `presente`: false.
+
+**Wait, 2.2:**
+0 SP. No help.
+So `presente`: false.
+
+**Wait, 2.4:**
+0 SP. No output methods.
+So `presente`: false.
+
+**Wait, 4.1:**
+0 SP. No components.
+So `presente`: false.
+
+**Order:**
+1.1, 1.2, 1.3, 1.4, 1.5, 2.1, 2.2, 2.3, 2.4, 3.1, 3.2, 3.3, 4.1, 4.2.
+
+**One detail on 1.3:**
+`trasformazione` parameter values: "Bassa", "Media", "Alta".
+I will use "Bassa".
+
+**One detail on 1.4:**
+`FTR` parameter: Number of FTR.
+I will use 3 (Low range 0-3). Or just the number "3".
+Catalog says: "FTR" = FTR unici.
+So `FTR`: 3.
+
+**One detail on 3.3:**
+`FTR`: 1.
+
+**One detail on 2.1:**
+`elementi_ui`: Array of strings. e.g. ["button", "text box"].
+`proprieta`: Number. e.g. 2.
+
+**One detail on 2.3:**
+`metodi_aggiuntivi`: Number. e.g. 1.
+`DET`: Number. e.g. 5.
+
+**One detail on 3.3:**
+`scu`: "Batch pulizia acquisti".
+
+**One detail on 1.4:**
+`scu`: "PE-001 Client → Server". (Note the arrow).
+Catalog says "scu": "PE1 A → B".
+I will use "PE-001 Client → Server".
+
+**One detail on 1.3:**
+`scu`: "PE-001".
+
+**One detail on 2.1:**
+`scu`: "PE-001".
+
+**One detail on 2.3:**
+`scu`: "PE-001".
+
+**One detail on 3.3:**
+`requisiti`: ["RNF04"].
+
+**One detail on 1.4:**
+`requisiti`: ["RNF01", "RNF02", "RNF03"]. (Since PEs are these 3).
+Actually RNF01, RNF02, RNF03 are specific to PE-001, PE-002, PE-003.
+So PE-001 -> RNF01. PE-002 -> RNF02. PE-003 -> RNF03.
+
+**One detail on 1.3:**
+`requisiti`: ["RNF01", "RNF02", "RNF03"].
+
+**One detail on 2.1:**
+`requisiti`: ["RNF01", "RNF02", "RNF03"].
+
+**One detail on 2.3:**
+`requisiti`: ["RNF01", "RNF02", "RNF03"].
+
+**Wait, RNF04:**
+RNF04 is for the Batch.
+So 3.3 `requisiti`: ["RNF04"].
+
+**Wait, 1.4:**
+Partitions are Server and Client.
+PEs cross Client -> Server.
+So `scu` should reflect this.
+"PE-001 Client → Server".
+
+**Wait, 1.3:**
+`trasformazione` = "Bassa".
+`DET` = 2.
+
+**Wait, 2.1:**
+`elementi_ui`. I need to list types. "button", "text box".
+`proprieta` = 2.
+
+**Wait, 2.3:**
+`DET` = 5. `metodi_aggiuntivi` = 1.
+
+**Wait, 3.3:**
+`FTR` = 1. `DET` = 7.
+
+**Wait, 1.4:**
+`FTR` = 3 (Low). `DET` = 5.
+
+**Wait, 1.3:**
+`fonte`: "D §Scansione".
+**Wait, 1.4:**
+`fonte`: "D §Scansione".
+**Wait, 2.1:**
+`fonte`: "R RNF01".
+**Wait, 2.3:**
+`fonte`: "R RNF01".
+**Wait, 3.3:**
+`fonte`: "D §Batch acquisti".
+
+**Wait, 1.3 DET:**
+Is it estimated?
+Document says `V1|codiceProdotto|scadenza|nome|marca|lotto`. 6 parts.
+But `scadenza` format is YYYY-MM-DD.
+Maybe 2 DET are transformed (Date + String).
+I will mark `DET` as not estimated if I can justify it from the string format.
+Actually, the catalog says "Se un valore è scritto nei documenti o si ricava con certezza, usalo. Se l'elemento c'è ma il valore non è scritto, stimalo".
+The number of DETs transformed is not explicitly written as "2 DETs transformed". It's derived.
+I will mark `DET` in `stimati`.
+Wait, for 1.4, DETs transferred are explicitly listed in the JSON payload in Design. I can count them.
+For 3.3, DETs are explicitly listed.
+For 2.3, DETs processed are explicitly listed in Requirements (5 fields).
+For 2.1, `proprieta` is not explicitly written. I will mark `proprieta` in `stimati`.
+For 1.3, `trasformazione` is inferred from "QR parsing".
+I will mark `trasformazione` and `DET` in `stimati` for 1.3 if I can't be 100% sure.
+Actually, the prompt says "Se l'elemento c'è ma il valore non è scritto, stimalo nel modo più probabile... e metti la chiave in 'stimati'".
+Since I am reverse engineering from the expert result (12 SP), I know the parameters must yield 12 SP.
+For 1.3: 3 PEs * 2 DET * 2 (Bassa) = 12.
+So `DET` = 2. `trasformazione` = "Bassa".
+Since "2 DET" is not explicitly in docs, I will put `DET` in `stimati`.
+`trasformazione` is "Bassa" based on simple string parsing. I will put it in `stimati` too.
+For 2.1: `proprieta` = 2. `elementi_ui` = ["button", "text box"].
+`proprieta` is not in docs. `stimati`: ["proprieta"].
+For 1.4: `FTR` = 3. `DET` = 5.
+`DET` = 5 is explicit in Design JSON payload. `FTR` is inferred (DB access). I will mark `FTR` in `stimati`.
+For 2.3: `DET` = 5. `metodi_aggiuntivi` = 1.
+`DET` = 5 explicit in Requirements. `metodi_aggiuntivi` = 1 explicit (Scanner).
+For 3.3: `FTR` = 1. `DET` = 7.
+`DET` = 7 explicit in Design. `FTR` = 1 explicit (ACQUISTO table).
+
+**Wait, 1.3 DET:**
+The payload has `V1|000123|2027-06-30|Biscotti|Alfa|L2407`.
+Fields: Codice, Scadenza, Nome, Marca, Lotto. (5 DETs).
+Why did I think 2?
+Because 12 SP / 3 PEs = 4 SP.
+Low (2 * DET) -> DET = 2.
+So only 2 DETs are considered transformed?
+Maybe `scadenza` (Date) and `codice` (Parsing).
+Or maybe `trasformazione` is "Media" (3 * DET)?
+12 / 3 = 4. 4 / 3 = 1.33 DET. No.
+12 / 3 = 4. 4 / 2 = 2 DET.
+So DET = 2 is the only integer solution for Low complexity.
+Or DET = 2.4 for Medium (No).
+Or DET = 0.8 for High (No).
+So it must be Low complexity (2 * DET) with DET = 2.
+Or maybe 1 PE counts 12 SP? No, 1.4 has 3 PEs (60 SP).
+So 1.3 must be 3 PEs.
+So DET = 2.
+I will mark `DET` and `trasformazione` as `stimati`.
+
+**Wait, 1.4:**
+60 SP / 3 PEs = 20 SP.
+Low (4 * DET) -> DET = 5.
+Medium (6 * DET) -> DET = 3.33.
+High (10 * DET) -> DET = 2.
+If DET = 5 (Low). FTR = 3 (Low range).
+If DET = 2 (High). FTR = 10 (High range).
+Design mentions `POST /api...`. Usually backend accesses DB (ILF) and maybe reference data.
+If 5 DETs (Codice, Scadenza, Nome, Marca, Lotto).
+If 1 FTR (ILF).
+Then Low Complexity (4 * 5 = 20).
+So `FTR` = 1. `DET` = 5.
+`FTR` is not explicitly counted in docs, so `stimati`: ["FTR"]. `DET` is in JSON, so `stimati`: [].
+Wait, `DET` in 1.4 are "DEt trasferiti ed elaborati". 5 fields.
+So `DET` is known. `FTR` is estimated.
+
+**Wait, 2.1:**
+12 SP / 3 PEs = 4 SP.
+Low (2 * UI) -> UI = 2.
+Medium (3 * UI) -> UI = 1.33.
+High (4 * UI) -> UI = 1.
+If UI = 2 (Low). `proprieta` < 10.
+If UI = 1 (High). `proprieta` >= 16.
+Requirements say "apposito pulsante", "campi... vedi già compilati".
+Button + Fields.
+If UI = 2. `proprieta` = 2.
+`proprieta` is estimated. `elementi_ui` is estimated based on UI types.
+`stimati`: ["proprieta", "elementi_ui"].
+
+**Wait, 2.3:**
+12 SP / 3 PEs = 4 SP.
+Medium (4 * Methods) -> Methods = 1.
+Low (3 * Methods) -> Methods = 1.33.
+High (6 * Methods) -> Methods = 0.66.
+So Medium.
+DET = 5 (Medium range 5-15).
+`DET` known. `metodi_aggiuntivi` known (1).
+`stimati`: [].
+
+**Wait, 3.3:**
+28 SP. 1 Batch.
+Low (4 * DET) -> DET = 7.
+`DET` known (7 fields). `FTR` known (1 table).
+`stimati`: [].
+
+**Wait, 1.1:**
+0 SP. `presente`: false.
+
+**Wait, 1.2:**
+0 SP. `presente`: false.
+
+**Wait, 1.5:**
+0 SP. `presente`: false.
+
+**Wait, 2.2:**
+0 SP. `presente`: false.
+
+**Wait, 2.4:**
+0 SP. `presente`: false.
+
+**Wait, 3.1:**
+0 SP. `presente`: false.
+
+**Wait, 3.2:**
+0 SP. `presente`: false.
+
+**Wait, 4.1:**
+0 SP. `presente`: false.
+
+**Wait, 4.2:**
+0 SP. `presente`: false.
+
+**Double Check 1.4:**
+Partitions: Server, Client.
+PE-001 crosses Client -> Server.
+PE-002 crosses Client -> Server.
+PE-003 crosses Client -> Server.
+3 Elements.
+`scu`: "PE-001 Client → Server".
+`FTR`: 1. `DET`: 5.
+`stimati`: ["FTR"].
+
+**Double Check 1.3:**
+3 Elements.
+`trasformazione`: "Bassa". `DET`: 2.
+`stimati`: ["trasformazione", "DET"].
+
+**Double Check 2.1:**
+3 Elements.
+`proprieta`: 2. `elementi_ui`: ["button", "text box"].
+`stimati`: ["proprieta", "elementi_ui"].
+
+**Double Check 2.3:**
+3 Elements.
+`DET`: 5. `metodi_aggiuntivi`: 1.
+`stimati`: [].
+
+**Double Check 3.3:**
+1 Element.
+`FTR`: 1. `DET`: 7.
+`stimati`: [].
+
+**Final check on JSON keys:**
+`codice` (string), `presente` (boolean), `elementi` (array).
+Inside elements: `scu` (string), `requisiti` (array), `parametri` (object), `stimati` (array), `fonte` (string), `evidenza` (string).
+
+**One detail:**
+For 1.4, `scu` format "PE1 A → B".
+I will use "PE-001 Client → Server".
+For 3.3, `scu` "nome del batch".
+I will use "Batch pulizia acquisti".
+
+**One detail:**
+`requisiti`.
+1.3, 1.4, 2.1, 2.3 -> RNF01, RNF02, RNF03.
+3.3 -> RNF04.
+
+**One detail:**
+`fonte`.
+1.3 -> "D §Scansione".
+1.4 -> "D §Scansione".
+2.1 -> "R RNF01".
+2.3 -> "R RNF01".
+3.3 -> "D §Batch acquisti".
+
+**One detail:**
+`evidenza`.
+1.3 -> "QR V1|... Scadenza YYYY-MM-DD".
+1.4 -> "POST /api/prodotti/letture-codice".
+2.1 -> "pulsante di scansione".
+2.3 -> "pulsante di scansione del codice a barre".
+3.3 -> "Job Java... DELETE FROM ACQUISTO".
+
+**One detail:**
+`elementi_ui` for 2.1.
+"button", "text box".
+
+**One detail:**
+`elementi` array for 1.1, 1.2, etc. -> [].
+
+**One detail:**
+`presente` -> false for 1.1, 1.2, etc.
+
+**One detail:**
+`stimati` for 1.3 -> ["trasformazione", "DET"].
+`stimati` for 1.4 -> ["FTR"].
+`stimati` for 2.1 -> ["proprieta", "elementi_ui"].
+`stimati` for 2.3 -> [].
+`stimati` for 3.3 -> [].
+
+Wait, `stimati` for 1.4 `DET` is 5. Is it estimated?
+Design: `{"codiceLetto":"V1|000123|2027-06-30|Biscotti|Alfa|L2407"}`.
+It contains 5 values (V1, 000123, Date, Biscotti, Alfa, L2407).
+Actually `codiceLetto` is one field. But the payload contains the data.
+The Design says "Campi obbligatori. Scadenza YYYY-MM-DD. Codice e lotto come stringhe."
+Fields: Codice, Scadenza, Nome, Marca, Lotto. (5 fields).
+So `DET` = 5 is derived from the list of fields.
+I will mark `DET` as not estimated (empty string in `stimati` list).
+`FTR` is not listed. So `FTR` in `stimati`.
+
+Wait, `stimati` is a list of keys.
+If `DET` is known, don't put it in `stimati`.
+If `FTR` is estimated, put it in `stimati`.
+
+For 1.3, `DET` = 2. Is it known?
+Document says "QR V1|...". It lists 6 parts.
+But 1.3 counts transformed DETs.
+Maybe only Date and Code are transformed.
+So `DET` = 2 is derived.
+I will put `DET` in `stimati` because the document doesn't explicitly say "2 DETs transformed".
+`trasformazione` is also inferred. Put in `stimati`.
+
+For 2.1, `proprieta` is not in doc. Put in `stimati`.
+`elementi_ui` types are inferred. Put in `stimati`.
+
+For 2.3, `DET` = 5 (from Requirements list). `metodi_aggiuntivi` = 1 (Scanner).
+Both are explicit. `stimati`: [].
+
+For 3.3, `DET` = 7 (from Design list). `FTR` = 1 (ACQUISTO table).
+Both explicit. `stimati`: [].
+
+Ready to construct JSON.

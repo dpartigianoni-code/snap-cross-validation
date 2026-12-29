@@ -1,0 +1,719 @@
+The user wants me to act as an expert in the IFPUG SNAP method (Assessment Practices Manual 2.4) and analyze a software project in the Design phase.
+I need to identify the elements for each of the 14 SNAP sub-categories based on the provided project documents (Proposal, Requirements, Design).
+I must not calculate the SNAP Points themselves, but provide the parameters and evidence that would lead to the calculation.
+The output must be a valid JSON object with specific structure.
+
+**Project Details:**
+- **Phase:** Design
+- **Documents:** Proposal, Requirements, Design
+- **Boundary:** Inside: web application. Outside: login/registration (handled by club site), roles (client/manager).
+- **Partitions:** Backend (Java), Frontend (React).
+- **Elementary Processes (PE):**
+    - PE-001 Consultare il calendario (Consult Calendar)
+    - PE-002 Prenotare un turno (Book a slot)
+    - PE-003 Consultare le mie prenotazioni (Consult My Bookings)
+    - PE-004 Annullare prenotazione - cliente (Cancel Booking - Client)
+    - PE-005 Consultazione elenco gestore (Manager List)
+    - PE-006 Annullare prenotazione - gestore (Cancel Booking - Manager)
+
+**Analysis of Sub-categories:**
+
+1.  **1.1 Data Entry Validation:**
+    - Look for validation rules in input fields.
+    - *RF02:* Phone number (+39, 9-10 digits). Privacy consent (checkbox, not pre-selected). Max 2 future confirmed bookings. No penalty outstanding.
+    - *RF04:* Penalty confirmation (amount shown, confirmation required).
+    - *RF06:* Manager cancellation reason (dropdown).
+    - *RF05:* Date range validation (start not > 6 months ago, start <= end).
+    - *Design:* CSRF protection (token check). Password/SSO logic (handled by site, but SSO simulation exists in design, excluded from count per Design note).
+    - *Design:* Phone number validation logic (+39, 9-10 digits).
+    - *Design:* Privacy consent checkbox validation.
+    - *Design:* Penalty calculation logic (50% of price).
+    - *Design:* Booking limit validation (max 2 future).
+    - *Design:* Conflict validation (DB constraint).
+    - *Design:* Date range validation for Manager list.
+    - *Evidence:* RF02, RF04, RF06, RF05, Design "Regole di realizzazione".
+    - *Parameters:* `livelli_annidamento`, `DET`.
+    - *Estimation:* Need to count unique DETs involved in validations.
+        - Phone number format (1 DET).
+        - Privacy consent (1 DET).
+        - Penalty status (1 DET).
+        - Booking count (1 DET).
+        - Date range (1 DET).
+        - Conflict (1 DET).
+        - Penalty calculation (1 DET).
+        - Annulment reason (1 DET).
+        - Manager date range (1 DET).
+        - Levels of nesting: Phone validation (simple), Privacy (simple), Penalty logic (conditional: if < 24h -> 50%), Booking limit (conditional).
+        - Example A had 34 SP for 1.1. Example C had 21 SP.
+        - Let's look at specific validations.
+        - RF02: Phone (+39, 9-10 digits). Privacy checkbox.
+        - RF04: Penalty calc (50% if < 24h).
+        - RF06: Manager reason (dropdown).
+        - Design: CSRF token check. DB constraint (conflict).
+        - DETs involved in validations: `cellulare`, `consenso_privacy`, `penale_saldata`, `numero_prenotazioni_future`, `data_inizio`, `data_ora_attuale`, `motivo_annullamento`, `intervallo_date`.
+        - Nested levels: Phone (1). Privacy (1). Penalty (2: check time -> calc %). Booking limit (2: check count -> check status). Conflict (1). Date range (2: start <= end, start > -6mo).
+        - Most validations seem to be simple checks or simple conditionals.
+        - Max nesting likely 2 or 3.
+        - DETs: Phone, Privacy, Penalty, Booking Count, Date, Time, Reason, Interval Start, Interval End. Approx 9-10 DETs.
+        - Levels: 2 seems safe for penalty logic (time check -> calc).
+        - I will define `livelli_annidamento` based on the longest chain. Phone is independent. Privacy is independent. Penalty depends on time check. Booking limit depends on count check.
+        - Let's assume `livelli_annidamento` = 2 (e.g., if time < 24h then 50% else 0).
+        - `DET` = count of unique data elements used in validations.
+        - Evidence: RF02, RF04, RF05, RF06, Design "Regole di realizzazione".
+
+2.  **1.2 Logical and Mathematical Operations:**
+    - Complex logic or math (PERT, algorithms, >38 DET, >4 levels).
+    - *Design:* Price calculation (base rate + 20% if >= 18h). Penalty calculation (50% of price).
+    - *Design:* Time difference calculation (24h before).
+    - *Design:* Sorting (date/time ascending).
+    - Are these "complex"? Simple arithmetic is usually not counted (sums, averages). However, conditional logic for pricing (if >= 18h) is simple business logic.
+    - *RF01:* Prices.
+    - *RF04:* Penalty logic.
+    - *Design:* "Il calcolo del prezzo, quello della penale e la scelta delle prenotazioni da avvisare sono funzioni pure".
+    - Usually, simple business rules (if time > 18 then price * 1.2) are not 1.2 unless they meet the threshold (4 levels or >38 DET).
+    - Example A had 36 SP for 1.2. Example C had 0.
+    - In Example A, "Calcolo delle quote, dei saldi e dei pagamenti suggeriti" was counted (Logical).
+    - Here: Price calc (simple math), Penalty calc (simple math), Reminder selection (query logic).
+    - The reminder selection logic (find bookings confirmed, reminder_sent=0, start in 23-24h, created > 24h before) is a query selection, not necessarily a complex algorithm.
+    - However, "Logical and Mathematical Operations" counts complex operations. Simple arithmetic is not counted.
+    - Given the simplicity (Price = Base * 1.2, Penalty = Price * 0.5), this is likely 0 for 1.2.
+    - Wait, Example A counted "Calcolo quote, saldi, pagamenti" as 1.2. That involved logic for rounding, remainder distribution.
+    - Here: Rounding is mentioned ("arrotondamento al centesimo (half-up)").
+    - Is it complex enough? Usually, standard rounding is not.
+    - Let's check Example D: 1.2 = 0. Example C: 1.2 = 0. Example B: 1.2 = 36 (Path planning algorithm).
+    - This project has standard pricing and penalty logic. Likely 0.
+    - Wait, the reminder logic ("scelta delle prenotazioni da avvisare") might be considered logical if it involves complex filtering. But it's standard SQL logic.
+    - I will lean towards 0 unless there's a specific algorithm mentioned. The Design says "funzioni pure, verificabili con test propri", implying logic, but not necessarily "complex" in SNAP terms (4 levels nesting or >38 DET).
+    - Decision: 0.
+
+3.  **1.3 Data Formatting:**
+    - Transformations: Date formats, currencies, encryption, multi-language, exchange formats (XML, EDI).
+    - *RNF02:* "Italiano; orari sempre in ora italiana (schermo, email, ricevuta, calendario del telefono)".
+    - *Design:* "fusi orari con java.time (Europe/Rome)". "PDF con OpenPDF". "file Excel con Apache POI". "file calendario .ics generato direttamente".
+    - *RF02:* "Email di conferma con codice di prenotazione, ricevuta PDF e file da aggiungere al calendario del telefono."
+    - *RF05:* "Elenco del Gestore... scaricabile in Excel".
+    - *Design:* "Motivazione non funzionale: manutenibilità...".
+    - Formatting of dates (Italian vs English context? RNF02 says Italian always).
+    - Formatting of currency (centesimi to Euro).
+    - Formatting for PDF, Excel, ICS.
+    - *Design:* "file calendario .ics generato direttamente". "PDF con OpenPDF". "file Excel con Apache POI".
+    - This implies data transformation to specific formats.
+    - *RNF02:* "orari sempre in ora italiana".
+    - *Design:* "Data e ora come AAAA-MM-GG e ore come intero... istanti ... come data e ora ISO 8601".
+    - Transformation: Internal (ISO) -> Output (Italian display, PDF, Excel, ICS).
+    - *DET* transformed: Dates, Times, Prices.
+    - *Transformation level:* "Media" (libraries/APIs applied to almost all processes: PDF, Excel, ICS, Email formatting). Or "Bassa" (simple conversion).
+    - Since it uses libraries (OpenPDF, Apache POI, java.time) and affects almost all output processes (Email, PDF, Excel, ICS), it fits "Media" (cifratura tramite libreria o API applicata a quasi tutti i processi - though this is formatting, not encryption). The catalog says "Media: prevede cifratura / decifratura come caratteristica dell'applicazione applicata a quasi tutti i processi tramite una libreria - interfaccia API." Formatting libraries count? Example 2 (Security) counted Data Formatting for encryption. Example D (Scan) counted 1.3 = 12 (QR code parsing/formatting).
+    - Here we have PDF, Excel, ICS generation. This is formatting.
+    - Is it "cifratura"? No. Is it "formatting"? Yes.
+    - Catalog: "1.3 Data Formatting... trasformazione... Media: prevede cifratura / decifratura come caratteristica dell'applicazione applicata a quasi tutti i processi tramite una libreria - interfaccia API." It doesn't explicitly say "formatting via library". But Example D counted QR parsing as 1.3.
+    - Let's look at the parameters: "trasformazione" = "Bassa" | "Media" | "Alta". "DET" = DET trasformati.
+    - DETs: `data`, `ora`, `prezzo`.
+    - Processes: PE-002 (PDF, Email, ICS), PE-005 (Excel).
+    - I will estimate `trasformazione` = "Media" (uses libraries for PDF, Excel, ICS across multiple processes). `DET` = 3 (Date, Time, Price).
+    - Wait, RNF02 says "Italiano". If the app is only in Italian, is there formatting? Yes, date/time formats (DD/MM/YYYY vs YYYY-MM-DD).
+    - Design: "Data e ora come AAAA-MM-GG... orari sempre in ora italiana".
+    - So internal storage (ISO) -> Display/Export (Italian format).
+    - This counts.
+    - `trasformazione`: "Media" (libraries used for PDF, Excel, ICS).
+    - `DET`: 3 (Date, Time, Price).
+
+4.  **1.4 Internal Data Movements:**
+    - Data movement between partitions.
+    - *Partitions:* Backend (Java), Frontend (React).
+    - *PE-001, PE-002, PE-003, PE-004, PE-005, PE-006* all involve Frontend <-> Backend communication via REST.
+    - *Design:* "Frontend e backend dialogano solo tramite servizi REST con dati JSON, sotto /api."
+    - *Design:* "Partizioni individuate... Frontend... Backend...".
+    - *Data:* `utenza`, `prenotazione`, `campo`.
+    - *Direction:*
+        - PE-001: Frontend -> Backend (GET calendario). Backend -> Frontend (JSON).
+        - PE-002: Frontend -> Backend (POST prenotazione). Backend -> Frontend (Response).
+        - PE-003: Frontend -> Backend (GET mie-prenotazioni). Backend -> Frontend (JSON).
+        - PE-004: Frontend -> Backend (POST annullamento). Backend -> Frontend (Response).
+        - PE-005: Frontend -> Backend (GET gestore/prenotazioni). Backend -> Frontend (JSON).
+        - PE-006: Frontend -> Backend (POST annullamento). Backend -> Frontend (Response).
+    - *Synchronous calls:* "tutte le chiamate sono sincrone" (implied by REST).
+    - *Counting:* "Quando un processo elementare attraversa la partizione in entrambe le direzioni, misurare SNAP come descritto... Una SCU, se le transazioni sono sincrone".
+    - So for each PE, we have one SCU (PE A -> B).
+    - *Wait:* "Un attraversamento è l'insieme dei dati che il processo scambia tra le stesse due partizioni... tutti i servizi usati dallo stesso processo elementare tra le stesse due partizioni formano un solo attraversamento".
+    - So for PE-001: 1 SCU (Frontend -> Backend).
+    - For PE-002: 1 SCU.
+    - For PE-003: 1 SCU.
+    - For PE-004: 1 SCU.
+    - For PE-005: 1 SCU.
+    - For PE-006: 1 SCU.
+    - *Total:* 6 SCU.
+    - *Parameters:* `FTR` (unique files read/updated in both partitions), `DET` (transferred/processed).
+    - *FTR:* `campo`, `prenotazione`, `utente` (from Identity service).
+    - *DET:* `campo_id`, `data`, `ora`, `cellulare`, `consenso`, `codice`, `prezzo`, `penale`, `motivo`, `intervallo`.
+    - *FTR Count:* `campo` (1), `prenotazione` (1), `utente` (1 - from Identity). Total 3 unique FTRs per transaction? Or per partition?
+    - Rule: "FTR = FTR unici letti o aggiornati nelle due partizioni".
+    - In Backend: `campo`, `prenotazione`, `utente`.
+    - In Frontend: UI state (not FTR).
+    - So FTR = 3.
+    - *DET:* `campi` (campo_id), `prenotazione` (data, ora, cellulare, consenso, prezzo, penale, motivo), `utente` (nome, email).
+    - Let's count unique DETs transferred.
+    - PE-001 (Calendar): `campo_id`, `data`, `data_ora`. DETs in response: `campo`, `stato`, `prezzo`.
+    - PE-002 (Book): `campo_id`, `data`, `ora`, `cellulare`, `consenso`. Response: `codice`.
+    - PE-003 (My Bookings): `utente_id`. Response: `prenotazione` (id, campo, data, ora, prezzo, penale, stato).
+    - PE-004 (Cancel Client): `prenotazione_id`. Response: `esito`.
+    - PE-005 (Manager List): `intervallo`. Response: `prenotazione` list.
+    - PE-006 (Cancel Manager): `prenotazione_id`, `motivo`. Response: `esito`.
+    - Total unique DETs across all movements? No, per SCU.
+    - I need to create an element for each SCU.
+    - Since the prompt asks for "Per ognuna di queste sotto-categorie... gli elementi", I need to list the SCU for 1.4.
+    - The JSON structure allows multiple elements per sub-category if they are separated by rules (e.g., 3.1 per category). For 1.4, "Un attraversamento è l'insieme dei dati... formano un solo attraversamento e una sola SCU". "Quando un processo elementare attraversa la partizione in entrambe le direzioni... Una SCU, se le transazioni sono sincrone".
+    - So for each PE, there is 1 SCU.
+    - I will list 6 elements for 1.4, one for each PE.
+    - Parameters: `FTR`, `DET`.
+    - *FTR:* `campo`, `prenotazione`, `utente` (Identity).
+    - *DET:* Count unique DETs in the transaction.
+    - *Example C (OpenMRS):* 1.4 = 48. 2 partitions (Frontend/Backend). 1 PE (Insert Allergy). 1 SCU.
+    - Here we have 6 PEs.
+    - I will create 6 elements.
+    - `scu`: "PE-001 Backend -> Frontend".
+    - `FTR`: 3 (campo, prenotazione, utente).
+    - `DET`: ~10-15 per PE.
+    - `stimati`: DET count is often estimated if not explicit in requirements. I will estimate based on fields.
+    - Evidence: Design "Partizioni individuate", "Servizi REST".
+
+5.  **1.5 Delivering Added Value to Users by Data Configuration:**
+    - Configuration of reference/decode data without code change.
+    - *RF01:* "Tariffe orarie fisse: tennis 12 €, padel 16 €; turni dalle 18:00 +20%."
+    - *Design:* "Nessuna altra maggiorazione."
+    - *Design:* "Nessuna funzione; se serve, intervengono i tecnici nel codice." (Block slots).
+    - *Design:* "Campi... tipo: 'tennis' | 'padel'".
+    - *Design:* "campi(id, nome, tipo: 'tennis' | 'padel')".
+    - Is this configurable?
+    - Design says: "Nomi di tabelle, colonne e valori degli stati sono vincolanti".
+    - RF01 says "Tariffe orarie fisse".
+    - Design says: "Nessuna altra maggiorazione."
+    - There is no explicit requirement to configure tariffs via a file/settings without code change.
+    - *RNF05:* "CSRF".
+    - *RNF06:* "Informativa privacy" (public page).
+    - *Design:* "Frontend... pagine Calendario...".
+    - No mention of configurable tariffs or categories in the design that allows adding without code. "Campi: Tennis 1-2, Padel 1." Fixed.
+    - However, Example A counted 1.5 = 60 (Coinquilini and Categorie configurable via file).
+    - Here, the "Campi" are fixed in the database schema description.
+    - So likely 0 for 1.5.
+    - Wait, "Turni dalle 18:00 +20%." Is this configurable? No, fixed in requirements.
+    - Decision: 0.
+
+6.  **2.1 User Interfaces:**
+    - Non-functional UI elements (accessibility, layout, text, properties).
+    - *RNF02:* "Italiano".
+    - *RNF03:* "Accessibilità WCAG 2.1 AA: tutte le funzioni utilizzabili solo con la tastiera, con elemento attivo sempre visibile; testi con contrasto sufficiente; ogni campo con etichetta."
+    - *Design:* "Pagine con HTML semantico, etichette collegate ai campi, messaggi d'errore annunciati ai lettori di schermo, focus spostato sul titolo della pagina a ogni cambio di pagina, layout fluido fino a 320 px."
+    - *RNF10:* "Icona '?' accanto ai prezzi del calendario, con la spiegazione delle tariffe e della maggiorazione serale."
+    - *Design:* "nessuna libreria di componenti grafici."
+    - *PE-001:* Calendar page.
+    - *PE-002:* Booking form.
+    - *PE-003:* My Bookings page.
+    - *PE-004:* Cancel (from My Bookings).
+    - *PE-005:* Manager List.
+    - *PE-006:* Cancel (from Manager List).
+    - *UI Elements:* Windows, Buttons, Text Boxes, Dropdowns, Checkboxes, Icons, Labels.
+    - *Properties:* Accessibility (WCAG), Layout (Fluid), Semantics, Focus management.
+    - *RNF03:* Keyboard usability, visible focus, contrast, labels.
+    - *Design:* Semantic HTML, labels, screen reader announcements, focus on title change, fluid layout.
+    - *RNF10:* Help icon.
+    - *Example A:* 2.1 = 86. (5 EPs, various UI elements).
+    - *Example C:* 2.1 = 12. (1 EP).
+    - *Here:* 6 PEs.
+    - *Properties:*
+        - WCAG compliance (labels, focus, contrast, keyboard).
+        - Fluid layout.
+        - Help icon properties.
+        - Error messages.
+        - Confirmation dialogs.
+    - *Det:* Not applicable for 2.1.
+    - *Properties:* "proprieta" = sum of unique properties configured.
+    - *UI Elements:* "elementi_ui" = types of elements impacted.
+    - *Properties:* Accessibility (Contrast, Focus, Keyboard, Labels, Screen Reader), Layout (Fluid), Help Icon, Confirmation Dialog.
+    - *Count:*
+        - PE-001: Calendar (Grid/Table, Buttons, Dates).
+        - PE-002: Form (Inputs, Checkbox, Button).
+        - PE-003: List (Table, Buttons).
+        - PE-004: Form/Dialog (Confirmation).
+        - PE-005: List (Table, Filters, Export Button).
+        - PE-006: Form/Dialog (Confirmation, Reason Dropdown).
+    - *Properties:* Accessibility (Keyboard, Focus, Contrast, Labels, ARIA), Layout (Fluid), Help Icon, Confirmation Dialog.
+    - *Estimate:* 15-20 properties.
+    - *UI Elements:* Window, Button, Text Box, Checkbox, Dropdown, Grid/Table, Label, Icon. (8 types).
+    - *Complexity:* Low/Medium.
+    - *SP Calculation:* Factor * UI Elements.
+    - I need to provide `proprieta` and `elementi_ui`.
+    - `elementi_ui`: ["finestra", "pulsante", "casella di testo", "checkbox", "dropdown", "griglia", "etichetta", "icona"].
+    - `proprieta`: Accessibility (Contrast, Focus, Labels, Keyboard, Screen Reader, ARIA), Layout (Fluid, Responsive), Help Icon (Tooltip), Confirmation Dialog.
+    - Let's say 15 properties.
+    - Evidence: RNF03, RNF10, Design "Pagine con HTML semantico...".
+
+7.  **2.2 Help Methods:**
+    - Help inside software (tooltips, help context, FAQ, manual).
+    - *RNF03:* "ogni campo con etichetta".
+    - *RNF10:* "Icona '?' accanto ai prezzi del calendario, con la spiegazione delle tariffe e della maggiorazione serale."
+    - *Design:* "Icona '?' accanto ai prezzi del calendario...".
+    - This is a Help Item explaining prices.
+    - *Help Object:* "Prezzi del calendario".
+    - *Help Item:* Explanation of tariffs and evening surcharge.
+    - *Example A:* 2.2 = 0.4 (1 Help Object).
+    - *Here:* 1 Help Item (Icon ?).
+    - *Help Object:* The help explains "Prezzi del calendario". Is it 1 help object for the whole icon or per price? "Icona '?' accanto ai prezzi". Likely 1 Help Object for the icon.
+    - *Screenshot:* No mention of screenshots in Help.
+    - *Count:* 1 Help Object.
+    - *SP:* 1/16 = 0.0625? Example A had 0.4 (6/16).
+    - *Parameters:* `help_object`, `screenshot`.
+    - *Evidence:* RNF10, Design.
+
+8.  **2.3 Multiple Input Methods:**
+    - Same input (DET + Logic) via multiple methods (Screen, File, Barcode, Mobile).
+    - *RF02:* "cellulare (+39 e 9-10 cifre; precompilato se presente nel profilo del sito)".
+    - *Design:* "cellulare (facoltativo)".
+    - No mention of barcode, file upload, etc. for input.
+    - *Decision:* 0.
+
+9.  **2.4 Multiple Output Methods:**
+    - Same output via multiple methods (Screen, PDF, CSV, Excel).
+    - *RF02:* "Email di conferma con codice di prenotazione, ricevuta PDF e file da aggiungere al calendario del telefono."
+    - *RF05:* "Elenco del Gestore... scaricabile in Excel".
+    - *Design:* "PDF con OpenPDF; file Excel con Apache POI; file calendario .ics generato direttamente".
+    - *PE-002:* Output = Confirmation Email + PDF Receipt + ICS File.
+        - Same DET (Booking details) -> Email, PDF, ICS.
+        - Methods: Email, PDF, ICS. (Screen is not the output for this process, but the confirmation is sent).
+        - Wait, 2.4 is "Multiple Output Methods". "lo stesso output... si produce con più metodi".
+        - PE-002 Output: Confirmation Email, PDF Receipt, ICS File.
+        - Are they the same DET? Yes, booking details.
+        - Methods: Email, PDF, ICS.
+        - Base method: Screen? No, the requirement says "Email... ricevuta PDF e file...". The screen shows "l'invio del modulo crea la prenotazione".
+        - Is there a screen output? "Email di conferma...".
+        - If the primary output is Screen (Confirmation message), and Email/PDF/ICS are additional methods of the same data.
+        - PE-002: Screen (Success message), Email, PDF, ICS.
+        - Methods: Screen, Email, PDF, ICS.
+        - Additional methods: 3.
+        - DETs: `prenotazione` details.
+    - *PE-005:* Screen (List), Excel Export.
+        - Methods: Screen, Excel.
+        - Additional methods: 1.
+        - DETs: `prenotazione` list.
+    - *Example D:* 2.4 = 0. (Scan input/output methods were 2.3).
+    - *Example A:* 2.4 = 16 (PDF and CSV for Statistics).
+    - *Here:*
+        - PE-002: Screen + Email + PDF + ICS. (3 additional).
+        - PE-005: Screen + Excel. (1 additional).
+    - *Parameters:* `DET`, `metodi_aggiuntivi`.
+    - *Evidence:* RF02, RF05, Design.
+
+10. **3.1 Multiple Platforms:**
+    - Same functions on multiple platforms (Browsers, OS).
+    - *RNF01:* "Funziona con le ultime due versioni di Chrome, Edge e Firefox, su PC e smartphone."
+    - *Design:* "Frontend: React... compilato con Vite; i file compilati sono serviti dal backend."
+    - *RNF01:* "Chrome, Edge e Firefox, su PC e smartphone."
+    - *Browsers:* Chrome, Edge, Firefox. (Category 3: Different Browsers).
+    - *OS:* PC (Windows/Mac/Linux implied), Smartphone (iOS/Android implied).
+    - *Rules:* "Un elemento per ogni categoria applicabile... per la categoria 1, uno per ogni famiglia con almeno 2 piattaforme."
+    - *Category 3 (Browsers):* 3 browsers (Chrome, Edge, Firefox).
+    - *Count:* 3 browsers.
+    - *SP:* 10 * 3 = 30 (Low complexity for 3 browsers? Table says: 2 platforms=10, 3 platforms=20, 4+ platforms=30).
+    - Wait, Table 1-19: Category 3 (Browser): 2 platforms=10, 3 platforms=20, 4+ platforms=30.
+    - So 3 browsers = 20.
+    - *Category 1 (Same Family):* React/JS runs on all. But is it "Multiple Platforms" in 3.1?
+    - 3.1 counts "Piattaforme software: Differenti Browser".
+    - Does "PC e smartphone" count as "Multiple Platforms" (Category 4/5 Hardware)? "TBD" in manual. "Attualmente le piattaforme considerate... sono solo quelle di tipo software." (Page 5-34).
+    - So only Browsers count.
+    - *Count:* 3 Browsers.
+    - *SP:* 20 (for 3 platforms).
+    - *Evidence:* RNF01.
+
+11. **3.2 Database Technology:**
+    - Non-functional DB changes (Indexes, Views, Capacity, Decoding).
+    - *Design:* "Vincoli e indici: un vincolo del database impedisce due prenotazioni... indici su (data, ora_inizio) e su (stato, data)... indice su (utente_id, data)".
+    - *RF07:* "Promemoria partono automaticamente...". (Batch process, 3.3).
+    - *Design:* "SQLite in modalità WAL...".
+    - *Design:* "Schema creato e aggiornato con Flyway." (Versioning, not functional change).
+    - *RF02:* "Email di conferma...". (External).
+    - *RF06:* "Motivo dell'annullamento". (Data).
+    - *Design:* "Indici...".
+    - Are these "Non-functional"?
+    - Indexes are for performance (RNF11 "L'elenco del Gestore su un intervallo di 6 mesi si apre entro 2 s.").
+    - So Indexes are 3.2 Type 3.
+    - *FTR:* `prenotazione`, `campo`, `utente`.
+    - *RET/DET:* `prenotazione` has most DETs.
+    - *Modifiche:* Type 3 (Indici).
+    - *Count:* 1 FTR (Prenotazione) with Indexes.
+    - *Parameters:* `modifiche` (List of types), `FTR` (Complexity).
+    - *Evidence:* Design "Vincoli e indici", RNF11.
+
+12. **3.3 Batch Processes:**
+    - Batch job recognized by user, inside boundary.
+    - *RF07:* "Promemoria email tra 24 e 23 ore prima...".
+    - *Design:* "Elaborazione oraria dei promemoria: nello stesso backend, pianificata ogni ora con lo scheduling di Spring...".
+    - *RF07:* "I promemoria partono automaticamente...".
+    - Is this a "Batch Process" recognized by the user? "Ogni prenotazione riceve al massimo un promemoria." The user sees the result (email).
+    - *Design:* "È idempotente."
+    - *Example D:* 3.3 = 28 (Batch purchases cleanup).
+    - *Here:* Reminder job.
+    - *Parameters:* `FTR`, `DET`.
+    - *FTR:* `prenotazione`.
+    - *DET:* `data`, `ora`, `email`.
+    - *Evidence:* RF07, Design "Elaborazione oraria dei promemoria".
+
+13. **4.1 Component Based Software:**
+    - In-house or Third-party components.
+    - *Design:* "Frontend: React...". "Backend: Spring Boot...".
+    - "Nessuna dipendenza oltre a queste".
+    - Libraries (Spring, React, OpenPDF, POI) are not "Components" in SNAP sense (encapsulated, versionable, interchangeable, composable).
+    - *Example B:* 4.1 = 3 (Component "Registro ordini").
+    - *Here:* No external components mentioned that meet the criteria (Jar, Service, etc.). "Nessun servizio esterno richiesto per funzionare."
+    - *Decision:* 0.
+
+14. **4.2 Multiple Input / Output Interfaces:**
+    - Additional interfaces with same technology, same DET/FTR.
+    - *Design:* "Frontend e backend dialogano solo tramite servizi REST con dati JSON, sotto /api."
+    - *Design:* "Nessun servizio esterno richiesto per funzionare."
+    - *RNF04:* "Accesso tramite SSO con il sito del circolo...".
+    - *Design:* "Identità (SSO con il sito del circolo, simulato)... Un'implementazione OpenID Connect verso il sito del circolo potrà sostituire quella simulata...".
+    - Is the SSO interface an "Additional Interface"?
+    - *RNF04:* "Accesso tramite SSO...".
+    - *Design:* "Nel funzionamento reale l'accesso avviene sul sito del circolo...".
+    - *Design:* "In questo rilascio esiste solo l'implementazione simulata... escluso dal conteggio SNAP".
+    - So the real SSO is not in this release.
+    - Are there other interfaces? No.
+    - *Decision:* 0.
+
+**Summary of Counts:**
+1.1: 6 SCU (1 for each PE? No, 1.1 is per PE). 1.1 is per PE.
+    - PE-001: Calendar (No input validation).
+    - PE-002: Book (Phone, Privacy, Penalty, Limit).
+    - PE-003: My Bookings (No input).
+    - PE-004: Cancel Client (Confirmation).
+    - PE-005: Manager List (Date Range).
+    - PE-006: Cancel Manager (Reason).
+    - *Wait:* 1.1 is per PE.
+    - PE-001: No input.
+    - PE-002: Phone, Privacy, Limit, Penalty.
+    - PE-003: No input.
+    - PE-004: Confirmation (Logic).
+    - PE-005: Date Range.
+    - PE-006: Reason (Dropdown).
+    - *Elements:* 4 PEs with input validation (PE-002, PE-004, PE-005, PE-006).
+    - *PE-002:* Phone, Privacy, Limit, Penalty.
+    - *PE-004:* Confirmation (Penalty check).
+    - *PE-005:* Date Range.
+    - *PE-006:* Reason.
+    - *Total:* 4 Elements.
+    - *Parameters:* `livelli_annidamento`, `DET`.
+    - *Levels:* 2 (Penalty/Time).
+    - *DET:* 10-15.
+
+1.2: 0.
+
+1.3: 1 PE (PE-002, PE-005).
+    - *Wait:* 1.3 is per PE.
+    - PE-002: PDF, Email, ICS.
+    - PE-005: Excel.
+    - *Elements:* 2.
+    - *Parameters:* `trasformazione`, `DET`.
+    - *Trasformazione:* "Media".
+    - *DET:* 3.
+
+1.4: 6 PEs.
+    - *Elements:* 6.
+    - *Parameters:* `FTR`, `DET`.
+    - *FTR:* 3.
+    - *DET:* ~15.
+
+1.5: 0.
+
+2.1: 6 PEs.
+    - *Elements:* 6.
+    - *Parameters:* `proprieta`, `elementi_ui`.
+    - *Proprietà:* ~15.
+    - *Elementi:* 8.
+
+2.2: 1 PE (PE-001 - Help Icon).
+    - *Elements:* 1.
+    - *Parameters:* `help_object`, `screenshot`.
+    - *Help Object:* 1.
+    - *Screenshot:* false.
+
+2.3: 0.
+
+2.4: 2 PEs (PE-002, PE-005).
+    - *Elements:* 2.
+    - *Parameters:* `DET`, `metodi_aggiuntivi`.
+    - *PE-002:* 3 additional (Email, PDF, ICS).
+    - *PE-005:* 1 additional (Excel).
+
+3.1: 1 PE (All PEs run on Browsers).
+    - *Wait:* 3.1 is per PE.
+    - *Elements:* 6.
+    - *Parameters:* `categoria_piattaforme`, `piattaforme`.
+    - *Category:* 3 (Browsers).
+    - *Platforms:* 3 (Chrome, Edge, Firefox).
+    - *Wait:* "Un elemento per ogni categoria applicabile".
+    - So 1 element per PE for Category 3.
+    - *Total:* 6 Elements.
+
+3.2: 1 PE (All PEs use DB).
+    - *Wait:* 3.2 is per PE.
+    - *Elements:* 6.
+    - *Parameters:* `modifiche`.
+    - *Type:* 3 (Indexes).
+    - *FTR:* Prenotazione.
+
+3.3: 1 PE (Reminder Job).
+    - *Elements:* 1.
+    - *Parameters:* `FTR`, `DET`.
+
+4.1: 0.
+
+4.2: 0.
+
+**Refining 1.1:**
+- PE-001: No input.
+- PE-002: Phone, Privacy, Limit, Penalty.
+- PE-003: No input.
+- PE-004: Confirmation.
+- PE-005: Date Range.
+- PE-006: Reason.
+- *Wait:* 1.1 counts "requisito aggiunge o modifica controlli".
+- PE-001: No input.
+- PE-002: Input validation (Phone, Privacy, Limit).
+- PE-003: No input.
+- PE-004: Input (Confirmation).
+- PE-005: Input (Date Range).
+- PE-006: Input (Reason).
+- So 4 PEs have 1.1.
+- *Note:* PE-004 and PE-006 are "Annullare". PE-004 is Client (Confirmation). PE-006 is Manager (Reason).
+- *Parameters:* `livelli_annidamento` (2 for Penalty logic), `DET` (Phone, Privacy, Limit, Time, Reason, Range).
+
+**Refining 1.3:**
+- PE-002: PDF, Email, ICS.
+- PE-005: Excel.
+- *Note:* Email is not a "format" in the same sense as PDF/Excel, but RNF02 says "orari sempre in ora italiana (schermo, email, ricevuta, calendario del telefono)".
+- Formatting applies to Email, PDF, ICS, Excel.
+- So PE-002 (Email, PDF, ICS) and PE-005 (Excel).
+- *Elements:* 2.
+
+**Refining 1.4:**
+- 6 PEs.
+- *Note:* "Un attraversamento è l'insieme dei dati che il processo scambia tra le stesse due partizioni".
+- Frontend <-> Backend.
+- All 6 PEs cross this boundary.
+- *Elements:* 6.
+
+**Refining 2.1:**
+- 6 PEs.
+- *Note:* Accessibility applies to all.
+- *Elements:* 6.
+
+**Refining 2.2:**
+- RNF10: Icona "?" accanto ai prezzi del calendario.
+- Only PE-001 (Calendar) has this.
+- *Elements:* 1.
+
+**Refining 2.4:**
+- PE-002: Email, PDF, ICS. (3 additional).
+- PE-005: Excel. (1 additional).
+- *Elements:* 2.
+
+**Refining 3.1:**
+- All PEs run on Browsers.
+- *Elements:* 6.
+- *Parameters:* `categoria_piattaforme`=3, `piattaforme`=3.
+
+**Refining 3.2:**
+- All PEs use DB.
+- *Elements:* 6.
+- *Parameters:* `modifiche`=[3].
+
+**Refining 3.3:**
+- Reminder Job.
+- *Elements:* 1.
+
+**Refining 4.1:**
+- 0.
+
+**Refining 4.2:**
+- 0.
+
+**JSON Structure:**
+- 14 sub-categories.
+- `presente`: true if `elementi` not empty.
+- `codice`: "1.1", etc.
+- `elementi`: List of objects.
+- `scu`: Process Name.
+- `requisiti`: List of IDs.
+- `parametri`: Dict.
+- `stimati`: List of keys.
+- `fonte`: Doc reference.
+- `evidenza`: Quote.
+
+**Constraint Check:**
+- "Non calcolare complessità né SNAP Point: li calcola l'applicazione dai parametri che restituisci."
+- "Una voce per ognuna delle 14 sotto-categorie elencate nella <domanda>, nello stesso ordine".
+- "Un elemento per SCU".
+- "stimati": keys of parameters estimated.
+- "evidenza": max 25 words.
+
+**Specific Parameter Details:**
+- 1.1: `livelli_annidamento`, `DET`.
+- 1.3: `trasformazione`, `DET`.
+- 1.4: `FTR`, `DET`.
+- 2.1: `proprieta`, `elementi_ui`.
+- 2.2: `help_object`, `screenshot`.
+- 2.4: `DET`, `metodi_aggiuntivi`.
+- 3.1: `categoria_piattaforme`, `piattaforme`.
+- 3.2: `modifiche`, `FTR` (Complexity), `DET`, `RET` (from manual 3.2 params).
+    - Manual 3.2: "RET", "DET" = del FTR impattato più complesso; "modifiche" = LISTA dei numeri dei tipi di modifica.
+    - Catalog 3.2: "RET", "DET" = del FTR impattato più complesso; "modifiche" = LISTA.
+    - I need to include `RET` and `DET` in the parameters for 3.2.
+- 3.3: `FTR`, `DET`.
+- 4.1: `tipo_componente`, `componenti`.
+- 4.2: `direzione`, `DET`, `interfacce_aggiuntive`.
+
+**Estimation:**
+- DETs and FTRs are often estimated if not explicit. I will mark them as "stimati" if I can't find exact numbers in the text, but I should try to derive them.
+- DETs in 1.1: `cellulare` (1), `consenso` (1), `penale_saldata` (1), `numero_prenotazioni` (1), `data_inizio` (1), `data_ora_attuale` (1), `motivo` (1), `intervallo` (2). Total ~9.
+- FTRs in 1.4: `campo`, `prenotazione`, `utente`. Total 3.
+- DETs in 1.4: ~10-15.
+- DETs in 1.3: `data`, `ora`, `prezzo`. Total 3.
+- DETs in 2.4: `prenotazione` details (~10).
+- Platforms in 3.1: 3.
+- Modifications in 3.2: [3].
+- DETs/RETs in 3.2: `prenotazione` has ~15 DETs, 1 RET.
+- DETs in 3.3: `prenotazione` list (~10).
+
+**Final Check on 1.1:**
+- PE-002: Phone, Privacy, Limit.
+- PE-004: Confirmation.
+- PE-005: Date Range.
+- PE-006: Reason.
+- I will group them into 4 elements (one per PE).
+- Wait, PE-001, PE-003 have no input validation. So `presente` = false for them? No, sub-category 1.1 counts PEs that *have* validation. If a PE has no validation, it's not counted in 1.1.
+- So 1.1 will have 4 elements (PE-002, PE-004, PE-005, PE-006).
+- PE-001 and PE-003 will not appear in 1.1.
+- Wait, 1.1 is "Data Entry Validation". If a PE has no entry, it's not counted.
+- So I will list 4 elements for 1.1.
+
+**Final Check on 3.1:**
+- 3.1 is "Multiple Platforms". All PEs run on the same platforms.
+- So I can list 6 elements (one per PE).
+- Or 1 element per PE.
+- "Un elemento per ogni categoria applicabile; per la categoria 1, uno per ogni famiglia con almeno 2 piattaforme."
+- Since all PEs use the same platform stack, I list 6 elements.
+
+**Final Check on 3.2:**
+- 3.2 is "Database Technology". All PEs use the DB.
+- Indexes are created for all.
+- So 6 elements.
+
+**Final Check on 3.3:**
+- Only Reminder Job.
+- 1 element.
+
+**Final Check on 2.2:**
+- Only PE-001 has Help Icon.
+- 1 element.
+
+**Final Check on 2.4:**
+- PE-002 (Email, PDF, ICS).
+- PE-005 (Excel).
+- 2 elements.
+
+**Final Check on 1.3:**
+- PE-002 (Email, PDF, ICS).
+- PE-005 (Excel).
+- 2 elements.
+
+**Final Check on 1.4:**
+- All 6 PEs cross partitions.
+- 6 elements.
+
+**Final Check on 2.1:**
+- All 6 PEs have UI.
+- 6 elements.
+
+**Final Check on 1.2:**
+- 0 elements.
+
+**Final Check on 1.5:**
+- 0 elements.
+
+**Final Check on 2.3:**
+- 0 elements.
+
+**Final Check on 4.1:**
+- 0 elements.
+
+**Final Check on 4.2:**
+- 0 elements.
+
+**JSON Construction:**
+- Ensure valid JSON.
+- Ensure all 14 categories.
+- Ensure keys match Catalog.
+- Ensure `stimati` reflects estimation.
+
+**Note on 3.2 Parameters:**
+- Catalog says: "RET", "DET" = del FTR impattato più complesso; "modifiche" = LISTA.
+- Manual 3.2 says: "RET", "DET" = del FTR impattato più complesso.
+- I need to include `RET` and `DET` in the `parametri` object for 3.2.
+- `modifiche` is a list of integers.
+
+**Note on 3.1 Parameters:**
+- Catalog: "categoria_piattaforme", "piattaforme".
+- Manual: "categoria_piattaforme" = 1, 2, 3. "piattaforme" = number.
+
+**Note on 1.1 Parameters:**
+- Catalog: "livelli_annidamento", "DET".
+- Manual: "livelli_annidamento", "DET".
+
+**Note on 1.3 Parameters:**
+- Catalog: "trasformazione", "DET".
+- Manual: "trasformazione", "DET".
+
+**Note on 1.4 Parameters:**
+- Catalog: "FTR", "DET".
+- Manual: "FTR", "DET".
+
+**Note on 2.1 Parameters:**
+- Catalog: "proprieta", "elementi_ui".
+- Manual: "proprieta", "elementi_ui".
+
+**Note on 2.2 Parameters:**
+- Catalog: "help_object", "screenshot".
+- Manual: "help_object", "screenshot".
+
+**Note on 2.4 Parameters:**
+- Catalog: "DET", "metodi_aggiuntivi".
+- Manual: "DET", "metodi_aggiuntivi".
+
+**Note on 3.3 Parameters:**
+- Catalog: "FTR", "DET".
+- Manual: "FTR", "DET".
+
+**Note on 4.2 Parameters:**
+- Catalog: "direzione", "DET", "interfacce_aggiuntive".
+- Manual: "direzione", "DET", "interfacce_aggiuntive".
+
+**Note on 4.1 Parameters:**
+- Catalog: "tipo_componente", "componenti".
+- Manual: "tipo_componente", "componenti".
+
+**Stimati:**
+- DET counts are often estimates. I will mark "DET" as "stimati" for most categories unless exact count is in docs.
+- FTR counts are often estimates.
+- "livelli_annidamento" is derived from logic, usually not estimated.
+- "categoria_piattaforme" is known (3).
+- "piattaforme" is known (3).
+- "modifiche" is known ([3]).
+- "trasformazione" is known ("Media").
+- "elementi_ui" is known (list of types).
+- "proprieta" is estimated.
+
+**Evidence:**
+- Max 25 words.
+- Source: "R", "D".
+
+Let's assemble the JSON.

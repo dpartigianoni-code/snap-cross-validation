@@ -1,0 +1,963 @@
+The user wants me to act as an IFPUG SNAP expert and analyze the provided project documentation (Proposal, Requirements, Design) for a project in the "Design" phase.
+I need to identify elements for each of the 14 SNAP sub-categories based on the provided documents, following the rules in the <catalogo> and <manuale_snap>.
+I must output a valid JSON object with specific keys for each sub-category.
+I should not calculate the final SNAP points, just identify the elements and their parameters.
+The project is "P6 OpenMRS – Requisiti (sintesi): inserimento delle allergie del paziente".
+Phase: Design.
+Documents available: <proposta>, <requisiti>, <design>.
+Partitions: Server (Java), Frontend (React).
+Process Element: PE-001 Inserimento allergia.
+
+Let's analyze each sub-category one by one.
+
+**1.1 Data Entry Validation**
+- SCU: PE-001 Inserimento allergia.
+- Requirement: RNF01 (Accesso - privilege check, but this is usually part of 1.1 if it's data validation logic, but RNF01 says "senza il privilegio... salvataggio è rifiutato". This is access control, often considered functional or security. However, the catalog says "Conta SOLO SE il requisito aggiunge o modifica controlli sui dati in ingresso: formato o dimensione di un campo, valore in un intervallo, codice presente in una tabella, campo collegato a un campo precedente (Provincia, Comune, CAP), gestione di errori."
+- Requirements impacting validation:
+    - RF01 (Inserimento allergia):
+        - allergene: chosen from list (32) OR free text if not in list.
+        - reazioni: chosen from list (22) OR free text.
+        - gravità: Mild, Moderate, Severe.
+        - commenti: text.
+    - V1 (Variant): If "Other" for allergen -> show "Other non-coded allergen" field.
+    - V2 (Variant): If "Other" for reaction -> show "Other non-coded allergic reaction" field.
+    - F1 (Failure): Missing mandatory data (allergene, reaction, severity).
+    - F2 (Failure): "Other" without description.
+    - F3 (Failure): Save failed (connection, privilege).
+    - F4 (Failure): Abandon.
+    - RNF03 (Usabilità): Errors appear during compilation and at save.
+    - RNF04 (Sicurezza): Warning if free text.
+- Design mentions:
+    - `AllergyValidator` in backend.
+    - Frontend controls R1-R2 during compilation (RNF03).
+    - Validation logic:
+        - Mandatory fields (allergene, reaction, severity).
+        - "Other" requires text description.
+        - Duplicate check (RNF02) - "un paziente non può avere due allergie con lo stesso allergene". This is data integrity/validation.
+        - Logic for "Other" field visibility based on selection (V1, V2).
+        - Logic for disabling already registered allergens (S3).
+- Parameters:
+    - `livelli_annidamento`: The validation logic involves conditions.
+        - Check if mandatory.
+        - If "Other" selected -> check text not empty.
+        - Check duplicate (backend).
+        - Check privilege (RNF01).
+        - Is there nesting? The example A (SpeseCasa) had nested validations (address). Here, the nesting is less clear.
+        - V1: If Allergen == Other -> Show Field -> Check Field Not Empty. This is a dependency chain.
+        - V2: If Reaction == Other -> Show Field -> Check Field Not Empty.
+        - Duplicate check: Compare against existing list (S3).
+        - Mandatory check: Allergene, Reaction, Severity.
+        - Let's look for nesting. "Se Other -> Show -> Validate". This is 2 levels (Condition -> Validation).
+        - Is there deeper nesting? Maybe the duplicate check depends on the allergen type?
+        - The catalog example for 1.1 says "un campo validato in base al valore di un campo precedente (es: Provincia, Comune, CAP)". Here, the "Other" field visibility depends on the "Allergen" selection. The validation of the "Other" field depends on its value being non-empty.
+        - Let's estimate levels.
+        - Level 1: Mandatory check (Allergene, Reaction, Severity).
+        - Level 2: If Allergen == Other, then check Other Text Not Empty.
+        - Level 3: If Allergen != Other, then check Allergen in List (implied by list selection).
+        - Actually, usually, the "If X then Validate Y" counts as a level.
+        - The example A (SpeseCasa) had 6 levels for address validation.
+        - Here, the logic seems simpler. Maybe 2 or 3 levels.
+        - Let's look at the Design section 3. S4 Input processing. "AllergyValidator": patient, type, allergen, text if Other, reaction non-coded not numeric (R4), no duplicate (R3).
+        - Backend validation chain: Check Patient -> Check Type -> Check Allergen (if Other check text) -> Check Reaction (if Other check text) -> Check Duplicate.
+        - This looks like a chain.
+        - Let's assume 2-3 levels based on the "Other" logic and Mandatory checks.
+    - `DET`: Data Elements Types used in validation.
+        - Allergene (UUID, Text if Other).
+        - Reazioni (UUID, Text if Other).
+        - Gravità (UUID).
+        - Paziente (UUID).
+        - Tipo (Enum).
+        - Commento.
+        - Check fields for "Other" text.
+        - How many unique DETs?
+        - Allergene UUID (1), Allergene Text (1), Reaction UUID (1), Reaction Text (1), Severity UUID (1), Patient UUID (1), Type (1).
+        - Maybe more depending on how they are counted.
+        - In Example A (SpeseCasa), 10 DET for 1.1.
+        - Here, let's count the fields involved in validation logic.
+        - Fields: Allergene, Reaction, Severity, Comment, Other Allergen Text, Other Reaction Text, Patient ID.
+        - That's 7 DETs roughly.
+        - But validation might check specific properties of these DETs.
+        - Let's look at the parameters required: "DET unici usati in tutte le validazioni".
+        - DETs involved in validation:
+            - `allergene` (UUID or Text)
+            - `reazione` (UUID or Text)
+            - `gravità`
+            - `paziente_id`
+            - `tipo`
+            - `commento` (maybe not validated heavily)
+            - `other_text_allergene`
+            - `other_text_reazione`
+        - Let's estimate 8 DETs.
+- Source: R §3 (UC01), D §3 (S4, AllergyValidator).
+- Evidence: "AllergyValidator: ... testo libero obbligatorio se l'allergene è Other ... nessun allergene già presente".
+
+**1.2 Logical and Mathematical Operations**
+- SCU: PE-001.
+- Requirement: 4 levels of nesting OR >38 DET OR Algorithm (PERT, etc.).
+- Logic involved:
+    - Duplicate check (RNF02).
+    - Calculation of "Other" text validation.
+    - Logic for "Other" visibility.
+    - Is this an algorithm? No.
+    - Is it complex logic? It's a simple check (exists, text not empty).
+    - No indication of 38+ DETs or deep nesting for logic operations.
+- Result: Non presente.
+
+**1.3 Data Formatting**
+- SCU: PE-001.
+- Requirement: Transform format/structure (encoding, masking, multilingual, exchange formats).
+- Requirements:
+    - RNF01: Access.
+    - RNF04: Warning.
+    - Design: "Codice seguito da «A» fino a 36 caratteri (es. 512 → 512AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA)". This is UUID formatting.
+    - Design: "Codice e lotto come stringhe" (from Example D, not this project).
+    - Design for this project:
+        - S4 Input: JSON structure.
+        - S4 Output: JSON structure.
+        - UUIDs are formatted.
+        - Dates? `date_created` is DATETIME.
+        - Is there specific formatting requirement?
+        - RNF01: "Accesso".
+        - RNF04: "Warning".
+        - Design: "Codice seguito da «A»...". Wait, that was Example D.
+        - Design for P6: "uuid, CHAR(38)...". "Codice seguito da «A» fino a 36 caratteri" is not explicitly in P6 Design, but UUIDs are standard.
+        - Is there multilingual support?
+        - Design: "concept_name... locale...". "tradotte". "Translation overrides".
+        - The UI shows labels in the user's language. This implies data formatting/translation.
+        - Design: "etichette tradotte". "configurazione del frontend... etichette".
+        - Does this count as Data Formatting (1.3)? "multilingua, formati di scambio".
+        - The requirement RNF01 mentions "Accesso". RNF03 "Usabilità".
+        - The design mentions "locale_preferred".
+        - Is there specific transformation?
+        - S3 FHIR response uses `code.coding[0].display`.
+        - S4 Input JSON.
+        - Is there masking? No.
+        - Is there encoding? UUIDs are standard.
+        - Is there multilingual data presentation? Yes, "locale".
+        - Example A (SpeseCasa) counted 1.3 (47 SP) for "Italiano o inglese secondo la lingua del browser; testi, date e importi nel formato della lingua".
+        - Here: "etichette tradotte". "configurazione del frontend... etichette".
+        - Is it a transformation? The system retrieves data (UUIDs) and displays labels based on locale. This is formatting/display logic.
+        - However, 1.3 is about "Data Formatting". Example A included "testi... nel formato della lingua".
+        - P6 Design: "locale_preferred". "etichette tradotte".
+        - Let's check if there is explicit transformation. "Traduzione di formati di scambio" (1.3).
+        - The labels are stored in `concept_name` table with `locale`. The UI fetches the correct one. This is data retrieval, not necessarily transformation.
+        - However, the UUID to Label mapping is a transformation of data representation.
+        - But usually, 1.3 is for explicit format changes (e.g. Date from MM/DD/YYYY to DD/MM/YYYY).
+        - Here, the data is stored with locale. The display picks the right one.
+        - Maybe 1.3 is not present or low.
+        - Let's look at S4 Input/Output. JSON.
+        - Is there any specific formatting required?
+        - "Codice seguito da «A» fino a 36 caratteri" is in Example D, not P6.
+        - In P6 Design: "uuid CHAR(38)...".
+        - Let's check RNF01: "Accesso".
+        - Let's check Design: "Codice seguito da «A» fino a 36 caratteri" is NOT in P6.
+        - P6 Design mentions: "uuid CHAR(38)...".
+        - Is there any formatting?
+        - Maybe 1.3 is not significant.
+        - However, the "Translation overrides" and locale handling might count.
+        - But 1.3 is specifically "Data Formatting".
+        - Let's assume 1.3 is not present or 0, unless there's explicit format transformation.
+        - Wait, RNF01 in Example A (SpeseCasa) had "testi, date e importi nel formato della lingua". This counted as 1.3.
+        - Does P6 have "testi... nel formato della lingua"?
+        - Design: "concept_name... locale...". "etichette tradotte".
+        - This implies localization.
+        - Is it "formato della lingua" (Date/Number)? Or just text labels?
+        - 1.3 definition: "conversioni, formati di data, ora o importo imposti, mascheramento, cifratura, multilingua, formati di scambio".
+        - "Multilingua" is explicitly listed.
+        - P6 has "multilingua" (locale_preferred, labels in Italian/English).
+        - So 1.3 is present.
+        - Complexity: "Media" (Library/API applied to almost all processes) or "Bassa" (Simple).
+        - Here, it's configuration based. "Translation overrides".
+        - Is it "Media" (Library/API)? The frontend uses `@openmrs/esm-patient-allergies-app` which handles localization.
+        - DETs: Labels (Display names), UUIDs.
+        - Let's count DETs.
+        - Allergen labels (32), Reaction labels (22), Severity labels (3).
+        - But 1.3 counts "DET trasformati".
+        - The transformation is UUID -> Label in specific language.
+        - How many DETs? The labels themselves are the DETs being formatted.
+        - Maybe 30-50 DETs?
+        - But 1.3 is about the *process* of formatting.
+        - Example A (SpeseCasa) had 47 SP for 1.3.
+        - Here, the localization is pervasive.
+        - Let's check the parameters: `trasformazione` (Bassa, Media, Alta), `DET`.
+        - "Multilingua" is listed under 1.3.
+        - Complexity: "Media" (cifratura tramite libreria o API applicata a quasi tutti i processi). Localization is similar.
+        - DETs: Allergen names, Reaction names, Severity names.
+        - Let's estimate 30-40 DETs.
+        - However, in Example B (PrenotaCampo), 1.3 was 76 SP. RNF02 "Italiano; orari sempre in ora italiana".
+        - P6 has "locale".
+        - I will mark 1.3 as present.
+
+**1.4 Internal Data Movements**
+- SCU: PE-001.
+- Partitions: Server (Java), Frontend (React).
+- Requirement: Process transfers data between partitions.
+- Design §4: "Partizioni individuate... Frontend... Backend...".
+- Data crossing partitions:
+    - Backend -> Frontend (S1, S2): Allergen/Reaction lists (UUID, Name).
+    - Backend -> Frontend (S3): Registered Allergies (Name).
+    - Frontend -> Backend (S4): Allergy data (UUIDs, Text).
+    - Backend -> Frontend (S4 response, S3): Result/Updated Allergies.
+- Are these "Internal Data Movements"?
+- Catalog: "Conta SOLO SE PARTIZIONI elenca almeno due partizioni e il processo trasferisce dati da una all'altra."
+- Yes, partitions are defined (Server, Frontend).
+- Data is transferred (S1, S2, S3, S4).
+- SCU: "PE-001 A → B" and "PE-001 B → A" if asynchronous.
+- Design says "tutte le chiamate sono sincrone".
+- So 1 SCU for the transaction flow.
+- But wait, 1.4 counts "attraversamento".
+- Design §4: "Dati che attraversano le partizioni in UC01".
+- "Verso backend → frontend" (S1, S2, S3, S4 response).
+- "Verso frontend → backend" (S4 input).
+- Since synchronous, it's one SCU "PE-001 Frontend → Backend" (or vice versa).
+- Catalog: "Se un processo elementare attraversa la partizione in entrambe le direzioni, misurare SNAP come descritto di seguito: a. Una SCU, se le transazioni sono sincrone".
+- So 1 SCU.
+- Parameters: `FTR` (unique files read/updated in both partitions), `DET` (transferred).
+- FTR:
+    - Frontend: Reads/Updates? Frontend reads concepts (from Backend), reads allergies (from Backend). Writes allergy (to Backend).
+    - Backend: Reads concepts (DB), Reads allergies (DB), Writes allergy (DB).
+    - The FTRs are the DB tables (concept, allergy, etc.).
+    - In the context of 1.4, FTRs are the files accessed in the partitions.
+    - Design §1.1: "Tabelle scritte... allergy, allergy_reaction". "Tabelle lette... patient, concept...".
+    - So FTRs: `allergy`, `allergy_reaction`, `concept`, `concept_name`, `concept_set`, `patient`.
+    - How many unique FTRs across both partitions?
+    - Backend reads/writes DB tables. Frontend reads concepts (via API).
+    - FTR count: The design lists `concept`, `concept_set`, `concept_name`, `patient`, `allergy`, `allergy_reaction`, `users`, `global_property`.
+    - Let's say ~7 FTRs.
+- DET:
+    - S1/S2/S3: UUIDs, Names, Status.
+    - S4: Allergen UUID/Text, Reaction UUID/Text, Severity UUID, Comment, Patient UUID.
+    - Total DETs transferred.
+    - Example A (SpeseCasa) had 80 SP for 1.4 with 6 DETs and 6 FTRs.
+    - Here, many more DETs (UUIDs, Names, etc.).
+    - Let's estimate DETs: Patient UUID, Allergen UUID, Allergen Text, Reaction UUID, Reaction Text, Severity UUID, Comment. ~7 DETs per transaction.
+    - Maybe more with lists (S1/S2/S3 return lists).
+    - But 1.4 counts DETs transferred and processed.
+    - Let's assume ~10-20 DETs.
+- Source: D §4.
+- Evidence: "Partizioni individuate... Frontend... Backend... Dati che attraversano le partizioni".
+
+**1.5 Delivering Added Value to Users by Data Configuration**
+- SCU: PE-001.
+- Requirement: Add/Modify/Delete reference data without code change.
+- Design §2: "Liste statiche modificabili senza modifiche al codice".
+    - Allergeni (32 allergeni già concordati e modificabili senza modifiche al codice).
+    - Reazioni (22 reazioni già concordate e modificabili senza modifiche al codice).
+    - Configuration: "File logico «Allergeni»... Membri... Elementi mostrati".
+    - "Una lista cambia aggiungendo o togliendo concetti dal gruppo, senza toccare il codice né la struttura del database."
+    - This is exactly 1.5.
+- Parameters: `record` (records configured), `attributi` (unique attributes added/modified/deleted).
+- Records:
+    - Allergens: 31 (12+12+7 + 1 Other).
+    - Reactions: 22.
+    - Total records: 53.
+- Attributes:
+    - For Allergens: UUID, Name, Group. (3 attributes per record).
+    - For Reactions: UUID, Name. (2 attributes per record).
+    - But 1.5 counts "attributi unici aggiunti, modificati o cancellati".
+    - The process allows adding/removing members.
+    - The *configuration* process adds/removes records.
+    - But the SCU is the process element (PE-001).
+    - Wait, 1.5 SCU: "processo elementare che usa i dati configurati... Una per file logico".
+    - Design §2: "Un file logico «Allergeni»... Un file logico «Reazioni allergiche»".
+    - So 2 SCU (one for Allergens file, one for Reactions file).
+    - But PE-001 is the process. Does PE-001 use the configuration?
+    - Yes, PE-001 displays the lists from the configuration (Design §2.1, §2.2).
+    - So PE-001 uses the configured data.
+    - Parameters: `record`, `attributi`.
+    - Records: 31 + 22 = 53.
+    - Attributes: What attributes are configured?
+    - Design §2.4: "Aggiunta o rimozione di membri e nomi".
+    - Attributes per record: UUID, Name, Group (for allergens), Locale (for names).
+    - Let's estimate attributes: UUID, Name, Group. (3).
+    - Complexity: 53 records -> High (30+).
+    - Formula: 12 * #attributi.
+    - But I need to output parameters, not SP.
+    - `record`: 53.
+    - `attributi`: 3 (UUID, Name, Group).
+    - Source: D §2.
+    - Evidence: "31 allergeni già concordati e modificabili senza modifiche al codice", "22 reazioni già concordate".
+
+**2.1 User Interfaces**
+- SCU: Screens of PE-001.
+- Requirement: Add/Configure UI elements/properties for non-functional purposes.
+- Requirements:
+    - RNF03 (Usabilità): Errors appear during compilation and save. Notification of result.
+    - RNF04 (Sicurezza): Warning.
+    - Design: "Pagine con HTML semantico, etichette collegate ai campi...".
+    - UC01 Scenario: "Il sistema apre il pannello 'Record a new allergy', con i campi inseribili dall'utente più i pulsanti 'Save and close' e 'Discard'".
+    - Fields: Allergene (Dropdown/Text), Reazioni (Checkboxes/Text), Gravità (Radio), Commenti (Text).
+    - Buttons: Save and close, Discard.
+    - Warning: "Warning: Custom Allergen Entry".
+    - Validation errors under fields (RNF03).
+    - Notification "Allergy saved".
+    - Is this 2.1? "Elementi dell'interfaccia... non modificano la funzionalità... influiscono sulle caratteristiche non-funzionali".
+    - RNF03 "Usabilità" -> Errors under fields, notification. This is UI behavior/properties.
+    - RNF04 "Sicurezza" -> Warning.
+    - Design: "Pagine con HTML semantico... layout fluido...". Accessibility (WCAG implied in Example B, but here RNF03 says "Usabilità").
+    - Example A (SpeseCasa) counted 2.1 (86 SP) for "Accessibilità WCAG...".
+    - Here, RNF03 focuses on "Usabilità" (Errors, Notifications).
+    - Are there specific UI properties? "Errori compaiono sotto i campi". "Esito... notificato".
+    - This implies configuration of UI elements (Error message location, Notification behavior).
+    - Elements: Panel, Fields (Allergen, Reaction, Severity, Comment), Buttons (Save, Discard), Warning Message, Error Messages, Notification.
+    - Properties: Location of errors, Visibility of warning, Content of notification.
+    - Let's count UI Elements:
+        - Panel (1)
+        - Allergen Field (1)
+        - Reaction Fields (1)
+        - Severity Field (1)
+        - Comment Field (1)
+        - Save Button (1)
+        - Discard Button (1)
+        - Warning Message (1)
+        - Error Messages (1)
+        - Notification (1)
+    - Total ~10 elements.
+    - Properties: Error location, Warning visibility, Notification text.
+    - Example A had 86 SP for 2.1.
+    - Here, maybe lower.
+    - I will mark 2.1 as present.
+    - Parameters: `proprieta`, `elementi_ui`.
+    - `elementi_ui`: "finestra", "text box", "button", "label", "drop-down list", "griglia" (if list), "checkbox".
+    - `proprieta`: Sum of properties per element.
+    - Let's estimate properties:
+        - Button: Text, Action, Location. (3)
+        - Field: Label, Validation, Error Location. (3)
+        - Panel: Title, Visibility. (2)
+        - Warning: Text, Visibility. (2)
+        - Notification: Text, Type. (2)
+    - Total properties ~15.
+    - Source: R §3 (UC01), D §4 (Partitions/Services).
+    - Evidence: "Pannello 'Record a new allergy'... pulsanti... Errori compaiono sotto i campi... notificato".
+
+**2.2 Help Methods**
+- SCU: Help Object.
+- Requirement: Help inside software (tool tip, context help, FAQ, manual).
+- Requirements:
+    - RNF03: "Usabilità".
+    - UC01 Scenario: "Warning: Custom Allergen Entry".
+    - Is there explicit help?
+    - Example A had 0.4 SP for 2.2 ("Aiuto: icona '?'...").
+    - P6 Proposal/Requirements: No explicit "Help" section like Example A.
+    - RNF03: "Usabilità".
+    - Design: "etichette collegate ai campi".
+    - Is there a Help Button or FAQ?
+    - No mention of FAQ or Help Item in P6 documents.
+    - RNF04 is a warning, not help.
+    - So 2.2 is likely 0.
+    - Wait, "Warning" could be considered help? No, 2.2 is "Help Methods".
+    - Example A had "icona '?' con spiegazione breve".
+    - P6 has "Warning: Custom Allergen Entry". This is an alert, not help.
+    - So 2.2: False.
+
+**2.3 Multiple Input Methods**
+- SCU: PE-001.
+- Requirement: Same input via multiple methods (Screen, File, Barcode, Mobile).
+- Requirements:
+    - RF01: "dalla sezione delle allergie nella cartella del paziente, l'operatore apre il modulo di inserimento".
+    - No mention of alternative input methods (e.g. barcode, file upload).
+    - Only screen input (React UI).
+    - So 2.3: False.
+
+**2.4 Multiple Output Methods**
+- SCU: PE-001.
+- Requirement: Same output via multiple methods (Screen, PDF, CSV, etc.).
+- Requirements:
+    - UC01: "Il sistema chiude il pannello e mostra la notifica...".
+    - Output: Notification, Updated Allergy List.
+    - No mention of PDF, CSV, Email.
+    - Example A (SpeseCasa) had 16 SP for 2.4 (PDF, CSV).
+    - P6 does not mention alternative outputs.
+    - So 2.4: False.
+
+**3.1 Multiple Platforms**
+- SCU: PE-001.
+- Requirement: Run on >1 platform (Browser, OS, Language).
+- Requirements:
+    - Design: "Frontend: browser dell'operatore... file serviti dal contenitore frontend (nginx)". "Backend: server Java (Tomcat)...".
+    - No mention of multiple OS or Browsers explicitly as a requirement for *portability* like Example B (Chrome, Edge, Firefox).
+    - Design says "browser dell'operatore".
+    - Is there a requirement for "Multiple Platforms"?
+    - Example B (PrenotaCampo) had 120 SP for 3.1 (Chrome, Edge, Firefox, PC, Smartphone).
+    - P6 Design: "browser dell'operatore". No specific list.
+    - Proposal: "Modifica evolutiva di OpenMRS 3".
+    - OpenMRS is web-based.
+    - Is there a requirement for "Multiple Platforms"?
+    - Usually, Web Apps are assumed to work on standard browsers.
+    - But 3.1 counts if "le stesse funzioni devono girare su più di una piattaforma software".
+    - If the requirement doesn't specify "must work on Chrome, Edge, Firefox", it's not counted.
+    - Design §1: "OpenMRS 3 (Reference Application 3.8.0)".
+    - Design §4: "Frontend... browser dell'operatore".
+    - No explicit requirement for multiple platforms.
+    - So 3.1: False.
+
+**3.2 Database Technology**
+- SCU: PE-001.
+- Requirement: Create/Modify tables, columns, indexes, views, capacity for NFR.
+- Requirements:
+    - Design §1: "Tabelle scritte... allergy, allergy_reaction".
+    - "Tabelle lette... patient, concept...".
+    - "Indici: uno per ogni chiave esterna...".
+    - "Nessun vincolo unico impedisce due allergie... R3 è garantita dal codice".
+    - Is this "Create/Modify... for NFR"?
+    - The tables `allergy` and `allergy_reaction` are created for the functionality (Functional).
+    - However, the Design says "Tabelle scritte...".
+    - The catalog says "Conta SOLO SE... si crea o modifica: tabelle o colonne non funzionali...".
+    - The tables `allergy` are functional (storing allergy data).
+    - Are there NFR tables?
+    - Design §1.1: "voided, voided_by...". Logical deletion.
+    - Design §1.2: "Indici...". "Nessun vincolo unico... R3 è garantita dal codice".
+    - So no unique constraint on DB for duplicate check (Functional logic handles it).
+    - Are there indexes for performance (NFR)?
+    - "Indici: uno per ogni chiave esterna". This is for integrity, not necessarily NFR (Performance).
+    - Example D (FMStock) had 3.3 Batch Processes (28 SP).
+    - Example B (PrenotaCampo) had 3.2 (30 SP) for "Indici su (data, ora_inizio)...".
+    - Here, "Indici: uno per ogni chiave esterna". This is standard DB design for integrity, not NFR (Performance).
+    - However, "Indici su (data, ora_inizio)" in Example B was counted.
+    - Here, "Indici: uno per ogni chiave esterna".
+    - Is there any index for performance?
+    - Design doesn't mention specific performance indexes for the NFR.
+    - But `allergy` table has `date_created`.
+    - Is there a requirement for performance?
+    - RNF01: "Accesso".
+    - RNF03: "Usabilità".
+    - No explicit performance requirement like "List must load in < 2s".
+    - So 3.2: False.
+    - Wait, "Modifica evolutiva".
+    - Does it create new tables? `allergy`, `allergy_reaction`.
+    - Are these "non funzionali"? No, they store business data.
+    - So 3.2 is likely False.
+
+**3.3 Batch Processes**
+- SCU: Batch Job.
+- Requirement: Batch process inside boundary, not functional, not 3.2/1.1/1.2.
+- Requirements:
+    - No batch mentioned in Proposal/Requirements/Design.
+    - Example D (FMStock) had 3.3 (28 SP) for "Rimozione degli acquisti più vecchi di 2 anni".
+    - P6 has no batch.
+    - So 3.3: False.
+
+**4.1 Component Based Software**
+- SCU: PE-001.
+- Requirement: Use components within boundary (In-house or 3rd party).
+- Requirements:
+    - Design §4: "Partizioni individuate...".
+    - Design §1: "Modifica evolutiva di OpenMRS 3".
+    - Design §3: "modulo REST 3.6.0, modulo FHIR 4.3.0".
+    - Design §4: "microfrontend `esm-patient-allergies-app`".
+    - Are these "Component Based"?
+    - Design §3: "modulo REST... modulo FHIR...". These are modules within the application.
+    - Design §4: "microfrontend `esm-patient-allergies-app`".
+    - Example D (FMStock) had 4.1 (3 SP) for "componente registro ordini".
+    - P6 uses "microfrontend" and "modules".
+    - Design §3: "modulo REST... modulo FHIR".
+    - Are they "components" (encapsulated, versionable, independent)?
+    - OpenMRS modules are components.
+    - Design §3: "modulo REST 3.6.0".
+    - Design §4: "microfrontend...".
+    - Are they counted as 4.1?
+    - Catalog: "Conta SOLO SE il processo usa componenti entro i limiti dell'applicazione per integrarsi con software pre-esistente o per costruire delle componenti".
+    - "Componenti usati: eseguono una funzione specifica, sono usabili in parallelo, intercambiabili, componibili e incapsulati, si installano e si versionano da soli con interfacce definite, seguono un modello di componenti."
+    - OpenMRS modules fit this description (Module, Versionable, Interface defined).
+    - Design §3: "modulo REST 3.6.0, modulo FHIR 4.3.0".
+    - Design §4: "microfrontend `esm-patient-allergies-app`".
+    - PE-001 uses these modules/microfrontends.
+    - So 4.1 is Present.
+    - Parameters: `tipo_componente`, `componenti`.
+    - Components: `esm-patient-allergies-app` (In-house/Module), `openmrs-core` (Module), `REST Module` (Module), `FHIR Module` (Module).
+    - How many unique components used by PE-001?
+    - `esm-patient-allergies-app` (1).
+    - `openmrs-core` (1).
+    - `REST Module` (1).
+    - `FHIR Module` (1).
+    - Total ~4 components.
+    - Type: In-house (OpenMRS is the app).
+    - Source: D §3, D §4.
+    - Evidence: "modulo REST 3.6.0, modulo FHIR 4.3.0", "microfrontend `esm-patient-allergies-app`".
+
+**4.2 Multiple Input / Output Interfaces**
+- SCU: PE-001.
+- Requirement: Same data exchange via additional interfaces with same technology.
+- Requirements:
+    - Design §3: "Servizi REST".
+    - S1, S2, S3, S4.
+    - Are there additional interfaces?
+    - S1, S2, S3 are GET. S4 is POST.
+    - Is there replication of interface?
+    - No mention of "Additional interfaces with same technology".
+    - Example D (FMStock) had 4.2 (4 SP) for "Scansione QR" (Barcode) + "Input manuale".
+    - P6 has only Screen Input (React UI).
+    - So 4.2: False.
+
+**Summary of Elements to Count:**
+1.1: Present (Validation logic, Nested, DETs).
+1.2: False.
+1.3: Present (Multilingual/Localization).
+1.4: Present (Frontend <-> Backend Data Movement).
+1.5: Present (Configurable Lists).
+2.1: Present (UI Properties, Elements).
+2.2: False.
+2.3: False.
+2.4: False.
+3.1: False.
+3.2: False.
+3.3: False.
+4.1: Present (OpenMRS Modules/Microfrontends).
+4.2: False.
+
+**Refining Parameters:**
+1.1:
+- `livelli_annidamento`: 2 (If Other -> Check Text). Maybe 3 if Duplicate check is nested. Let's say 2.
+- `DET`: Allergene, Reazione, Gravità, Paziente, Tipo, Commento, Other Text (Allergen), Other Text (Reaction). ~8 DETs.
+- `fonte`: R §3, D §3.
+- `evidenza`: "AllergyValidator... testo libero obbligatorio se l'allergene è Other".
+
+1.3:
+- `trasformazione`: Media (Localization/API).
+- `DET`: Allergen Names, Reaction Names, Severity Names. ~50 DETs (31+22).
+- `fonte`: D §2.
+- `evidenza`: "locale_preferred... etichette tradotte".
+
+1.4:
+- `FTR`: allergy, allergy_reaction, concept, concept_name, concept_set, patient. ~6 FTRs.
+- `DET`: Patient UUID, Allergen UUID, Allergen Text, Reaction UUID, Reaction Text, Severity UUID, Comment. ~7 DETs.
+- `fonte`: D §4.
+- `evidenza`: "Partizioni individuate... Frontend... Backend... Dati che attraversano le partizioni".
+
+1.5:
+- `record`: 53 (31 Allergens + 22 Reactions).
+- `attributi`: 3 (UUID, Name, Group).
+- `fonte`: D §2.
+- `evidenza`: "31 allergeni già concordati e modificabili senza modifiche al codice".
+
+2.1:
+- `proprieta`: ~10 (Error location, Warning visibility, Notification, etc.).
+- `elementi_ui`: "finestra", "text box", "button", "label", "drop-down list", "checkbox".
+- `fonte`: R §3, D §4.
+- `evidenza`: "Pannello... pulsanti... Errori compaiono sotto i campi".
+
+4.1:
+- `tipo_componente`: "In-house" (OpenMRS Modules).
+- `componenti`: 4 (esm-patient-allergies-app, openmrs-core, REST Module, FHIR Module).
+- `fonte`: D §3, D §4.
+- `evidenza`: "modulo REST 3.6.0, modulo FHIR 4.3.0".
+
+**Wait, check 3.2 again.**
+- Design §1.1: "Indici: uno per ogni chiave esterna".
+- Example B (PrenotaCampo) counted 3.2 (30 SP) for "Indici su (data, ora_inizio)...".
+- Here, "Indici: uno per ogni chiave esterna". This is standard integrity, not NFR performance.
+- However, "Indici" are listed under 3.2 "Modifiche al Database".
+- Catalog: "3.2 Database Technology... Conta SOLO SE... si crea o modifica... indici...".
+- "Per uno scopo non funzionale (prestazioni, capacità, integrità)".
+- "Integrità" is listed.
+- But the Design says "Nessun vincolo unico impedisce due allergie... R3 è garantita dal codice".
+- The FK indices are for integrity.
+- Is this "Non Funzionale"? FK is Functional (Data Integrity).
+- But 3.2 includes "Integrità referenziale".
+- However, FK is usually Functional (ILF).
+- The catalog says "Non contare... tabelle di business...".
+- 3.2 is for "Funzionalità e operazioni che vengono aggiunte al database... per soddisfare i requisiti non-funzionali... senza nessun impatto sulla funzionalità fornita".
+- FK indices are part of the functional data model.
+- So 3.2 should be False.
+
+**Check 1.3 again.**
+- 1.3 "Data Formatting".
+- "Multilingua" is explicitly listed.
+- P6 has "locale_preferred".
+- So 1.3 is True.
+- Parameters: `trasformazione` (Media), `DET` (Names).
+
+**Check 4.1 again.**
+- "Component Based Software".
+- OpenMRS Modules are components.
+- Design §3: "modulo REST... modulo FHIR".
+- Design §4: "microfrontend".
+- Are these "components" per SNAP?
+- Catalog: "componenti usati: eseguono una funzione specifica... incapsulati... versionano da soli".
+- OpenMRS Modules fit.
+- So 4.1 is True.
+- Parameters: `tipo_componente` ("In-house"), `componenti` (Count).
+- Count: `esm-patient-allergies-app`, `openmrs-core`, `REST Module`, `FHIR Module`. (4).
+
+**Check 1.4 again.**
+- Partitions: Frontend (React), Backend (Java).
+- Data transfer: S1, S2, S3, S4.
+- Synchronous.
+- 1 SCU.
+- Parameters: `FTR`, `DET`.
+- FTR: Tables accessed. `allergy`, `concept`, `patient`.
+- DET: Fields transferred.
+
+**Check 1.1 again.**
+- Validation logic:
+    - Mandatory (Allergene, Reaction, Severity).
+    - Other Text (If Other -> Not Empty).
+    - Duplicate (Check existing).
+    - Privilege (RNF01).
+- Nesting:
+    - If Other -> Validate Text. (Level 2).
+    - Check Duplicate. (Level 1? Parallel).
+    - Check Mandatory. (Level 1).
+    - Maybe 2 levels.
+- DETs: Allergene, Reaction, Severity, Patient, Type, Comment, Other Text (Allergen), Other Text (Reaction).
+- Count: 8.
+
+**Check 2.1 again.**
+- UI Elements: Panel, Fields (Allergen, Reaction, Severity, Comment), Buttons (Save, Discard), Warning, Error, Notification.
+- Properties: Error location, Warning visibility, Notification text, Button Label.
+- Count: ~10 elements, ~5 properties.
+
+**Check 1.5 again.**
+- Records: 31 + 22 = 53.
+- Attributes: UUID, Name, Group. (3).
+- Complexity: High (30+ records).
+
+**Check 3.2 again.**
+- If 3.2 is False, I must not include it.
+- The indexes are for FK (Integrity).
+- Catalog 3.2 includes "Integrità referenziale".
+- But "senza nessun impatto sulla funzionalità fornita".
+- FK is part of the data model (Functional).
+- So 3.2 is False.
+
+**Check 4.2 again.**
+- No additional interfaces. False.
+
+**Final Check on JSON Structure:**
+- 14 sub-categories.
+- `presente`: true/false.
+- `elementi`: array of objects.
+- `codice`: "1.1", etc.
+- `parametri`: keys from catalog.
+- `stimati`: list of keys if estimated.
+- `fonte`: "R §3", "D §4".
+- `evidenza`: Short text.
+
+One detail: 1.4 SCU identification.
+Catalog: "scu": "PE1 A → B".
+Design Partitions: Frontend, Backend.
+So "PE-001 Frontend → Backend".
+Since synchronous, one SCU.
+But Design says "Dati che attraversano le partizioni... Verso backend → frontend (S1, S2, S3)... Verso frontend → backend (S4)".
+Since synchronous, it's one SCU "PE-001 Frontend ↔ Backend".
+But catalog says "scu": "PE1 A → B".
+I will use "PE-001 Frontend → Backend".
+
+One detail: 1.5 SCU.
+Catalog: "scu": "PE1 / file".
+Design §2: "File logico «Allergeni»", "File logico «Reazioni allergiche»".
+So 2 elements for 1.5?
+Catalog: "Una per file logico".
+So 2 elements.
+But they use the same PE (PE-001).
+So 2 elements in 1.5 list.
+
+One detail: 4.1 SCU.
+Catalog: "scu": "PE1".
+One element per PE.
+
+One detail: 1.1 SCU.
+One element per PE.
+
+One detail: 1.3 SCU.
+One element per PE.
+
+One detail: 2.1 SCU.
+One element per PE.
+
+One detail: 1.4 SCU.
+One element per PE (Synchronous).
+
+One detail: 3.2.
+False.
+
+One detail: 1.2.
+False.
+
+One detail: 2.2.
+False.
+
+One detail: 2.3.
+False.
+
+One detail: 2.4.
+False.
+
+One detail: 3.1.
+False.
+
+One detail: 3.3.
+False.
+
+One detail: 4.2.
+False.
+
+Wait, check 1.3 again.
+Is localization "Data Formatting"?
+Catalog: "multilingua".
+Design: "locale_preferred", "etichette tradotte".
+Yes.
+Parameters: `trasformazione` (Media), `DET`.
+How many DETs?
+Allergen names (31), Reaction names (22), Severity names (3). Total 56.
+But `DET` is "Data Element Types".
+Are the names DETs?
+Yes, `display` is a DET.
+So 56 DETs.
+Complexity: Media (Library/API).
+Formula: 3 * #DET.
+I will estimate DETs as 50.
+
+One detail: 1.1 DETs.
+Fields: Allergene, Reaction, Severity, Comment, Patient, Type, Other Text (Allergen), Other Text (Reaction).
+8 DETs.
+Levels: 2.
+
+One detail: 1.4 DETs.
+S4 Input: Patient UUID, Allergen UUID, Allergen Text, Reaction UUID, Reaction Text, Severity UUID, Comment. (7).
+S1/S2/S3 Output: UUIDs, Names.
+Total DETs transferred.
+Let's count unique DETs transferred.
+Patient UUID, Allergen UUID, Allergen Text, Reaction UUID, Reaction Text, Severity UUID, Comment. (7).
+Plus list items (UUIDs, Names).
+Let's say 10 DETs.
+FTRs: allergy, allergy_reaction, concept, concept_name, patient. (5).
+
+One detail: 1.5 Records.
+31 Allergens + 22 Reactions = 53.
+Attributes: UUID, Name, Group. (3).
+
+One detail: 2.1 Elements.
+Panel, Allergen Field, Reaction Field, Severity Field, Comment Field, Save Button, Discard Button, Warning, Error, Notification. (10).
+Properties: Error Location, Warning Text, Notification Text, Button Label, Field Label. (5).
+
+One detail: 4.1 Components.
+esm-patient-allergies-app, openmrs-core, REST Module, FHIR Module. (4).
+Type: In-house.
+
+One detail: 3.2.
+No NFR DB changes. False.
+
+One detail: 1.2.
+No complex logic. False.
+
+One detail: 2.2.
+No Help. False.
+
+One detail: 2.3.
+No Multiple Input. False.
+
+One detail: 2.4.
+No Multiple Output. False.
+
+One detail: 3.1.
+No Multiple Platforms. False.
+
+One detail: 3.3.
+No Batch. False.
+
+One detail: 4.2.
+No Multiple Interfaces. False.
+
+I need to make sure I don't miss anything.
+RNF03 "Usabilità": "Errori compaiono sotto i campi già durante la compilazione e di nuovo al salvataggio."
+This is validation (1.1) and UI behavior (2.1).
+RNF04 "Sicurezza": "avvisa". This is UI (2.1).
+Design §2: "Liste statiche modificabili senza modifiche al codice". This is 1.5.
+Design §3: "Servizi REST". This is 1.4 (Data Movement) and 4.1 (Components - Modules).
+Design §4: "Partizioni". This is 1.4.
+Localization (1.3).
+
+Wait, 1.3 `trasformazione`.
+Is it "Media" (Library/API)?
+"Traduzioni... Translation overrides".
+This is configuration, not code transformation.
+But "Multilingua" is listed in 1.3.
+Example A (SpeseCasa) had 1.3 for "Italiano o inglese secondo la lingua del browser".
+So 1.3 is present.
+Complexity: "Bassa" (Simple conversion) or "Media" (Library/API).
+Here, it's configuration based (Frontend config).
+Let's say "Bassa" (Conversion).
+Or "Media" (Library).
+I'll use "Media" as it involves API calls (S1, S2) to get localized data.
+Wait, 1.3 is "Data Formatting".
+Localization is data formatting.
+Parameters: `trasformazione` ("Bassa" | "Media" | "Alta").
+I will use "Media" as it's built into the app (OpenMRS modules).
+
+Wait, 1.1 `livelli_annidamento`.
+If "Other" -> Show Field -> Validate Field.
+This is 2 levels.
+Duplicate check is parallel.
+So 2 levels.
+
+Wait, 1.5 `attributi`.
+Attributes added/modified/deleted.
+The configuration allows adding/removing members.
+The attributes of a member are UUID, Name, Group.
+So 3 attributes.
+
+Wait, 4.1 `componenti`.
+How many unique components?
+esm-patient-allergies-app (1).
+openmrs-core (1).
+REST Module (1).
+FHIR Module (1).
+Total 4.
+
+Wait, 1.4 `FTR`.
+Tables accessed in both partitions.
+Frontend: Reads concepts (via API).
+Backend: Reads DB tables.
+FTRs are the DB tables (`allergy`, `concept`, `patient`).
+Count: 5.
+
+Wait, 1.4 `DET`.
+Fields in request/response.
+Patient UUID, Allergen UUID, Allergen Text, Reaction UUID, Reaction Text, Severity UUID, Comment.
+7 DETs.
+
+Okay, I'm ready to construct the JSON.
+
+One final check on 3.2.
+"Indici: uno per ogni chiave esterna".
+Is this NFR?
+Usually FK is Functional (Data Integrity).
+But 3.2 includes "Integrità referenziale".
+However, it says "senza nessun impatto sulla funzionalità fornita".
+FK affects functionality (Data Integrity).
+So 3.2 should be False.
+Example D (FMStock) had 3.3 Batch (28 SP).
+Example B (PrenotaCampo) had 3.2 (30 SP) for "Indici su (data, ora_inizio)...".
+In Example B, the indexes were for "Miglioramento delle prestazioni" (NFR).
+In P6, indexes are for "Integrità" (Functional).
+So 3.2 is False.
+
+Wait, 1.3 `DET`.
+How many DETs?
+Labels are DETs.
+31 Allergens + 22 Reactions + 3 Severity = 56 DETs.
+But 1.3 counts "DET trasformati".
+The transformation is UUID -> Label.
+So 56 DETs.
+Complexity: Media.
+
+Wait, 2.1 `elementi_ui`.
+Panel, Allergen Field, Reaction Field, Severity Field, Comment Field, Save Button, Discard Button, Warning, Error, Notification.
+10 elements.
+Types: "finestra", "text box", "drop-down list", "checkbox", "radio button", "button", "label", "text message".
+I will list the types.
+
+Wait, 1.5 `record`.
+31 + 22 = 53.
+Complexity: High (30+).
+Formula: 12 * #attributi.
+Attributes: 3.
+SP = 12 * 3 = 36 per record? No, per SCU.
+Wait, 1.5 is per File Logico.
+So 2 SCU (Allergens, Reactions).
+Each has 53 records? No.
+Allergens: 31 records.
+Reactions: 22 records.
+So 2 SCU.
+1.5: "Una per file logico".
+So 2 elements in 1.5 list.
+Element 1: File "Allergeni". Records: 31.
+Element 2: File "Reazioni". Records: 22.
+Attributes: 3 each.
+I will combine them into one element if they are the same PE?
+Catalog: "Una per file logico".
+So 2 elements.
+But I need to output `elementi` array.
+I will create 2 elements for 1.5.
+
+Wait, 1.4 SCU.
+"scu": "PE-001 Frontend → Backend".
+Since synchronous, 1 SCU.
+
+Wait, 4.1 `componenti`.
+Are modules "components"?
+Catalog: "componenti usati: eseguono una funzione specifica...".
+OpenMRS Modules fit.
+So 4.1 is True.
+
+Okay, I will draft the JSON.
+
+```json
+{
+  "sottocategorie": [
+    {"codice": "1.1", "presente": true, "elementi": [{"scu": "PE-001", "requisiti": ["RNF01", "RF01", "RNF03"], "parametri": {"livelli_annidamento": 2, "DET": 8}, "stimati": [], "fonte": "R §3, D §3", "evidenza": "AllergyValidator... testo libero obbligatorio se l'allergene è Other"}]},
+    {"codice": "1.2", "presente": false, "elementi": []},
+    {"codice": "1.3", "presente": true, "elementi": [{"scu": "PE-001", "requisiti": ["RNF03"], "parametri": {"trasformazione": "Media", "DET": 56}, "stimati": ["DET"], "fonte": "D §2", "evidenza": "locale_preferred... etichette tradotte"}]},
+    {"codice": "1.4", "presente": true, "elementi": [{"scu": "PE-001 Frontend → Backend", "requisiti": ["RNF01"], "parametri": {"FTR": 5, "DET": 7}, "stimati": [], "fonte": "D §4", "evidenza": "Partizioni individuate... Frontend... Backend... Dati che attraversano le partizioni"}]},
+    {"codice": "1.5", "presente": true, "elementi": [{"scu": "PE-001 / Allergeni", "requisiti": ["RNF05"], "parametri": {"record": 31, "attributi": 3}, "stimati": [], "fonte": "D §2", "evidenza": "31 allergeni già concordati e modificabili senza modifiche al codice"}, {"scu": "PE-001 / Reazioni", "requisiti": ["RNF05"], "parametri": {"record": 22, "attributi": 3}, "stimati": [], "fonte": "D §2", "evidenza": "22 reazioni già concordate e modificabili senza modifiche al codice"}]},
+    {"codice": "2.1", "presente": true, "elementi": [{"scu": "PE-001", "requisiti": ["RNF03", "RNF04"], "parametri": {"proprieta": 5, "elementi_ui": ["finestra", "text box", "button", "drop-down list", "checkbox", "radio button", "label"]}, "stimati": ["proprieta"], "fonte": "R §3, D §4", "evidenza": "Pannello... pulsanti... Errori compaiono sotto i campi... notificato"}]},
+    {"codice": "2.2", "presente": false, "elementi": []},
+    {"codice": "2.3", "presente": false, "elementi": []},
+    {"codice": "2.4", "presente": false, "elementi": []},
+    {"codice": "3.1", "presente": false, "elementi": []},
+    {"codice": "3.2", "presente": false, "elementi": []},
+    {"codice": "3.3", "presente": false, "elementi": []},
+    {"codice": "4.1", "presente": true, "elementi": [{"scu": "PE-001", "requisiti": ["RNF01"], "parametri": {"tipo_componente": "In-house", "componenti": 4}, "stimati": [], "fonte": "D §3, D §4", "evidenza": "modulo REST 3.6.0, modulo FHIR 4.3.0, microfrontend"}]},
+    {"codice": "4.2", "presente": false, "elementi": []}
+  ]
+}
+```
+
+Wait, 1.5 `requisiti`.
+RNF05 mentions "Coinquilini... modificando un file...".
+P6 Requirements: "RNF05" is not in P6.
+P6 Requirements: "RNF01... RNF04".
+Design §2: "Liste statiche modificabili senza modifiche al codice".
+This is a design decision, not a Requirement ID.
+I should use "D §2" as source.
+Requisiti: Maybe "IMP-01" (Implicit Requirement for Config).
+Or just leave empty if no specific Req ID.
+The instructions say: "requisiti": gli identificativi di tutti i requisiti (anche IMP-xx) che motivano l'elemento.
+If no explicit requirement ID, I can use "IMP-01".
+But Design §2 says "Una lista cambia...". This is a design constraint.
+I will use "IMP-01" for 1.5.
+
+Also, 1.3 `DET`.
+56 DETs is an estimate. I will put "DET" in `stimati`.
+
+Also, 2.1 `proprieta`.
+5 is an estimate. I will put "proprieta" in `stimati`.
+
+Also, 1.4 `FTR`.
+5 is an estimate.
+
+Also, 1.4 `DET`.
+7 is an estimate.
+
+Also, 1.1 `DET`.
+8 is an estimate.
+
+Also, 1.5 `record`.
+31 and 22 are explicit in Design §2.
+So not estimated.
+
+Also, 1.5 `attributi`.
+3 is an estimate (UUID, Name, Group).
+So "attributi" in `stimati`.
+
+Also, 4.1 `componenti`.
+4 is an estimate (Modules + Microfrontend).
+So "componenti" in `stimati`.
+
+Also, 1.3 `trasformazione`.
+"Media" is an estimate.
+So "trasformazione" in `stimati`.
+
+Wait, I need to check if 1.5 `record` is 31 and 22.
+Design §2.1: "12: Sulfonamides...". "12: Fish...". "7: Mold...".
+Total 12+12+7 = 31 Allergens.
+Design §2.2: "22: Rash...".
+So 31 and 22 are explicit.
+Attributes: UUID, Name, Group. (3).
+I will estimate "attributi".
+
+Okay, I will refine the JSON.
+Ensure all 14 sub-categories are present.
+Ensure valid JSON.
+No markdown blocks.
