@@ -1,0 +1,529 @@
+The user wants me to act as an expert in the IFPUG SNAP (Assessment Practices Manual 2.4) method and software requirements analysis.
+I need to identify the elements that an expert would count in the final software of the project based on the provided documents (Proposal, Requirements, Design).
+The project is in the **Design** phase.
+I must return a valid JSON object with specific keys for each of the 14 sub-categories listed in the <domanda>.
+I must not calculate the SNAP Points, only identify the elements and their parameters.
+
+**Project Details:**
+- **Project Name:** P5 GiroPalestre (Gym Deliveries)
+- **Phase:** Design
+- **Documents:** Proposal, Requirements, Design
+- **Boundary:** Inside: batch organizing delivery rounds. Outside: order registration component (used within application limits).
+- **Partitions:** None defined in Design phase.
+- **Elementary Process:** PE1 - Pianificazione e invio ordini (Planning and sending orders).
+
+**Analysis of Sub-categories based on Documents:**
+
+**1.1 Data Entry Validation**
+- *Rule:* Count if requirement adds/modifies controls on input data (format, size, range, code check, linked fields, error handling).
+- *Documents:*
+    - Proposal: Mentions checking orders manually before, now batch does it automatically but uses the "Registro ordini" component which does checks.
+    - Requirements (US01): "Il batch passa al Registro ordini tutti i file... Vengono pianificati tutti e soli gli ordini che il Registro ordini restituisce come validi; il batch non ripete alcun controllo su di essi." -> The batch itself does *not* repeat validation controls. It relies on the external component.
+    - Design: "Il job non contiene alcun controllo sugli ordini." (The job contains no validation controls on orders).
+    - Input data formats: JSON, CSV. No specific validation rules described for the batch processing logic itself (e.g., checking if a field is numeric > 0) are explicitly detailed as requirements for the batch logic, other than relying on the component.
+    - *Conclusion:* No validation logic is implemented *inside* the PE1 batch process for the order data. The component does it outside. The batch just takes valid orders.
+    - *Verdict:* **False**.
+
+**2. Logical and Mathematical Operations**
+- *Rule:* Count if there is a logical operation with >= 4 nesting levels OR > 38 DET, OR a mathematical operation using an algorithm (PERT, linear programming, shortest path, tax calculation, etc.).
+- *Documents:*
+    - Requirements (US02): "Nessun altro ordine di visita delle stesse palestre ha una durata inferiore, dalla partenza dal magazzino al rientro." (No other visiting order has a lower duration...).
+    - Requirements (Regole di pianificazione): "Un giro con meno di 5 palestre viene completato con le palestre delle zone più vicine...".
+    - Design (Regole di realizzazione): "Ordine di visita: quello di durata minima, trovato provando tutte le permutazioni (al massimo 5! = 120 per giro, quindi risultato esatto); a parità di durata si sceglie la sequenza di codici palestra alfabeticamente minore."
+    - *Analysis:* This describes a "shortest path" or "traveling salesman problem" optimization logic (finding the best order of visits). The manual defines "Logical and Mathematical Operations" to include "trovare il percorso più breve attraverso una rete" (finding the shortest path through a network).
+    - *Parameters:*
+        - `tipo_ep`: "Matematico" (because it involves an algorithm for optimization/shortest path).
+        - `FTR`: The logic reads `dati/tempi.csv` (Time data) and `Ordini` data. The time data is a reference file (CSV). The orders data comes from the component. The logic uses these to calculate duration.
+        - `DET`: The DET involved in the operation. The logic uses `minuti` (time), `partenza`, `arrivo` (from times.csv) and `palestra` data.
+        - *Specifics:* The requirement says "trovando tutte le permutazioni". This is an algorithm.
+        - *Threshold:* Is it >= 4 levels of nesting or > 38 DET? The manual says "un'operazione logica con almeno 4 livelli di annidamento o più di 38 DET, oppure un'operazione matematica che usa un algoritmo". Since it uses an algorithm (finding shortest path/permutations), it qualifies as a complex mathematical operation regardless of DET count (though the manual says "algoritmo... per produrre risultati identificabili dall'utente").
+        - *Parameters:* `tipo_ep` = "Matematico". `FTR`: `dati/tempi.csv` (1 FTR). `DET`: The data elements used in the calculation.
+        - *Wait:* The rule says "Conta SOLO SE... un'operazione matematica che usa un algoritmo".
+        - *Evidence:* Design: "Ordine di visita: quello di durata minima, trovato provando tutte le permutazioni".
+        - *Det count:* The logic uses `minuti`, `partenza`, `arrivo` (3 DET from times.csv) + `palestra` info (code, name, etc. from orders). The DETs involved in the calculation are the ones used to compute duration.
+        - *Verdict:* **True**.
+
+**3. Data Formatting**
+- *Rule:* Count if requirement asks to transform format/structure of data: conversions, date/time formats, masking, encryption, multilingual, exchange formats (XML, EDI).
+- *Documents:*
+    - Design:
+        - "JSON per gli ordini validi restituiti dal componente e per l'elenco dei giri".
+        - "CSV per il file dei tempi".
+        - "Codifica UTF-8. Date in JSON come AAAA-MM-GG (ISO 8601)."
+        - "Scrittura atomica: ogni file di uscita è scritto con un nome temporaneo e poi rinominato".
+        - "Palmare e fatturazione lo leggono con librerie standard."
+    - *Analysis:* The system reads CSV and JSON and writes JSON. The requirement specifies formats (JSON, CSV) and specific date formats (ISO 8601). This is "Data Formatting".
+    - *Parameters:*
+        - `trasformazione`: "Bassa" (conversion or simple formatting, max 2 operators). Converting CSV to JSON or date format is simple.
+        - `DET`: DETs transformed. All data elements in the input/output are transformed into the JSON structure.
+    - *Verdict:* **True**.
+
+**4. Internal Data Movements**
+- *Rule:* Count if process transfers data between partitions.
+- *Documents:*
+    - Design: "PARTIZIONI (nella fase Design): nessuna".
+    - *Analysis:* The rule says "Conta SOLO SE PARTIZIONI elenca almeno due partizioni". Here, partitions are listed as "nessuna".
+    - *Verdict:* **False**.
+
+**5. Delivering Added Value to Users by Data Configuration**
+- *Rule:* Count if user value is obtained by configuring reference/decoding data without code modification.
+- *Documents:*
+    - Proposal: "Oggi la segreteria... decide a mano il percorso."
+    - Requirements: "Le palestre con ordini validi sono raggruppate per zona...".
+    - *Analysis:* The configuration is hardcoded in the logic (zones, max 5 gyms per trip, etc.). There is no mention of a configuration screen or data setup to change behavior without code. The "Registro ordini" component is reused, but that's a component, not configuration data.
+    - *Verdict:* **False**.
+
+**6. User Interfaces**
+- *Rule:* Count if requirement adds/configures UI elements/properties for non-functional purposes (layout, text, accessibility) or non-functional screens (admin).
+- *Documents:*
+    - Design: "Job batch giornaliero, senza interfaccia utente e senza avvio manuale." (Daily batch job, without user interface and without manual launch).
+    - *Analysis:* No UI exists for this batch process.
+    - *Verdict:* **False**.
+
+**7. Help Methods**
+- *Rule:* Count if requirement asks for help inside software (tooltips, manual, etc.).
+- *Documents:*
+    - Design: "Log tecnico con java.util.logging...". No user help mentioned.
+    - *Analysis:* No help methods described.
+    - *Verdict:* **False**.
+
+**8. Multiple Input Methods**
+- *Rule:* Count if same input (same DET/logic) arrives via more methods (screen, file, barcode, mobile, etc.).
+- *Documents:*
+    - Requirements: "Ordini dalle palestre, in tre forme diverse secondo la tipologia di gestionale: tipo A (testo...), tipo B (Excel...), tipo C (strutturato...)".
+    - Requirements (US01): "Il batch passa al Registro ordini tutti i file arrivati dalle tre tipologie di gestionale."
+    - Design: "Il job non contiene alcun controllo sugli ordini... Chiamata: RegistroOrdini.elabora(List<Path> file)...".
+    - *Analysis:* The *batch process itself* (PE1) receives the *output* of the "Registro Ordini" component. The "Registro Ordini" component receives the raw files (A, B, C).
+    - *SNAP Rule:* "Conta SOLO SE lo stesso input (stessi DET e stessa logica) arriva con più metodi".
+    - The PE1 (Pianificazione) receives *valid orders* from the component. It does not receive the raw files directly (A, B, C). The component does the normalization.
+    - The PE1 input is the JSON from the component. It's a single method (component call).
+    - Therefore, for PE1, there is no multiple input methods.
+    - The component "Registro Ordini" is outside the boundary ("Fuori: componente registro ordini").
+    - *Verdict:* **False**.
+
+**9. Multiple Output Methods**
+- *Rule:* Count if same output (same DET/logic) is produced via more methods (screen, PDF, CSV, etc.).
+- *Documents:*
+    - Requirements (US02, US03): "Entrambi devono ricevere la stessa cosa: l'elenco dei giri...".
+    - Requirements: "I giri organizzati devono arrivare a due destinazioni: al palmare del corriere... e al programma di fatturazione...".
+    - Design: "uscita/palmare/giri_AAAA-MM-GG.json ... uscita/fatturazione/giri_AAAA-MM-GG.json / stesso contenuto".
+    - *Analysis:* The same output (elenco dei giri, same content) goes to two destinations (palmare, fatturazione).
+    - The format is JSON for both ("byte per byte").
+    - Is this "Multiple Output Methods"? The manual says "Same output... produced with more methods: screen, PDF, CSV, Excel". Here it is the same file (JSON) sent to two different folders/systems.
+    - Section 4.2 covers "Multiple Input / Output Interfaces" (interfaces with other systems).
+    - Section 2.4 covers "Multiple Output Methods" (methods like screen, PDF).
+    - Design says: "uscita/palmare/giri_AAAA-MM-GG.json ... uscita/fatturazione/giri_AAAA-MM-GG.json". This looks like writing the file to two different locations.
+    - Is this a "method"? The requirement says "al palmare... e al programma di fatturazione".
+    - 2.4 Definition: "capacità dell'applicazione di fornire le sue funzionalità con l'utilizzo di più metodi di output... come il fax, un PDF, dei documenti di Office, uno schermo...".
+    - 4.2 Definition: "supportare più interfacce di input e di output (file utente con lo stesso formato)...".
+    - In this case, the output is a file (JSON). It goes to two destinations.
+    - The output content is identical ("stesso contenuto byte per byte").
+    - The destinations are distinct systems (Palmare, Fatturazione).
+    - This looks more like **4.2 Multiple Input / Output Interfaces** (interfaces to external systems) rather than 2.4 (Output Methods like Screen/PDF).
+    - However, 2.4 counts "methods". Is "folder A" and "folder B" a method? Usually, 2.4 is about the *form* of the output (e.g., Screen vs PDF). Here the form is the same (JSON file).
+    - 4.2 counts "interfacce aggiuntive". "Due interfacce aggiuntive" in the example were A1, A2, A3.
+    - Here we have two interfaces: "Palmare" and "Fatturazione".
+    - So this belongs to 4.2, not 2.4.
+    - *Verdict for 2.4:* **False**.
+
+**10. Multiple Platforms**
+- *Rule:* Count if same functions run on >1 platform (OS, language, browser).
+- *Documents:*
+    - Design: "Java 21... Windows con Java 21... cron su Linux".
+    - Design: "Il job è registrato nello scheduler del sistema operativo (Utilità di pianificazione di Windows; cron su Linux)".
+    - *Analysis:* The software runs on Windows and Linux.
+    - *Parameters:*
+        - `categoria_piattaforme`: "3" (Browser)? No. "1" (Same family)? "2" (Different family)?
+        - Java is the language. OS is Windows/Linux.
+        - Manual says: "Le piattaforme software possono essere aggiunte o rimosse...". "Piattaforme software: ... framework software...".
+        - Note 1: "Lavorare su una sola piattaforma è un requisito fondamentale... pertanto, una sola piattaforma non genera SNAP Point".
+        - Note 5 (Maintenance): "dimensionare la sotto-categoria Multiple Platforms per ogni SCU impattata alla fine del progetto...".
+        - Here we have Windows and Linux. Are they different families? They are different Operating Systems.
+        - Manual Table 1-19: Category 2 (Different family software) = 40, 60, 80. Category 1 (Same family) = 20, 30, 40.
+        - Are Windows and Linux "Different family"? Usually, OS support counts as Platforms (Software).
+        - Design says: "Java 21... Windows... Linux". Java code is platform independent, but the *execution environment* (OS Scheduler) differs.
+        - Manual: "La piattaforma informatica comprende un'architettura hardware e un framework software (compresi i framework applicativi)..." "Piattaforme software: ... sistemi operativi...".
+        - "Piattaforme software: ... sistemi operativi...".
+        - If it runs on Windows and Linux, that is 2 platforms.
+        - Are they different families? Windows and Linux are different OS families.
+        - *Parameters:* `categoria_piattaforme`: 2 (Different family software - OS). `piattaforme`: 2.
+        - *Wait:* The rule says "Conta SOLO SE le stesse funzioni devono girare su più di una piattaforma software".
+        - The job is distributed as `giropalestre-batch.jar`. It runs on both.
+        - *Verdict:* **True**.
+
+**11. Database Technology**
+- *Rule:* Count if requirement adds/modifies DB tables, indexes, integrity, etc. for NFR.
+- *Documents:*
+    - Design: "Nessun database, nessun server, nessuna interfaccia grafica."
+    - *Analysis:* No database usage.
+    - *Verdict:* **False**.
+
+**12. Batch Processes**
+- *Rule:* Count batch work recognized by user, runs inside boundary, data doesn't cross boundary.
+- *Documents:*
+    - Proposal: "Vorremmo un programma che lavori da solo ogni mattina, senza che nessuno debba lanciarlo".
+    - Requirements: "Scopo: ogni mattina, senza intervento manuale, organizzare nei giri più brevi le consegne".
+    - Design: "Job batch giornaliero, senza interfaccia utente e senza avvio manuale...".
+    - *Analysis:* This is a batch process (PE1).
+    - It runs inside the boundary.
+    - It processes data.
+    - *Parameters:* `FTR` (Files read/updated), `DET` (Data processed).
+    - Files: `dati/tempi.csv`, Input (JSON from component), Output (JSON).
+    - *Verdict:* **True**.
+
+**13. Component Based Software**
+- *Rule:* Count if process uses components within limits for integration.
+- *Documents:*
+    - Proposal: "Vorremmo usarlo così com'è, senza toccarlo." (Referring to Registro Ordini).
+    - Design: "Componente riusato (obbligatorio) `componenti/registro-ordini.jar`...".
+    - *Analysis:* The batch process uses an external component (`registro-ordini.jar`).
+    - *Parameters:* `tipo_componente`: "Terze parti" (Provided with project, but external to the batch logic, likely 3rd party or internal reused). Design says "fornito con il progetto". This implies it's a component. Is it "In-house" or "Terze parti"? It says "fornito con il progetto", likely developed by the same vendor or internal team but reused. However, the rule says "integrarsi con software pre-esistente".
+    - If it's "fornito con il progetto" (provided with the project), it might be considered "In-house" (Internal Reuse) if it's part of the same organization's codebase. But it is a separate JAR.
+    - Manual: "Componenti di Terze parti" vs "In-house".
+    - Proposal: "programma fatto sviluppare in passato". So it's existing software.
+    - Design: "fornito con il progetto".
+    - Usually, if it's a pre-existing component used as a library, it counts.
+    - Is it "In-house"? It was developed in the past ("sviluppato in passato"). It's likely internal.
+    - *Parameters:* `componenti`: 1 (Registro Ordini).
+    - *Verdict:* **True**.
+
+**14. Multiple Input / Output Interfaces**
+- *Rule:* Count if same data exchange with other systems passes through additional interfaces with same technology.
+- *Documents:*
+    - Design: "uscita/palmare/giri_AAAA-MM-GG.json ... uscita/fatturazione/giri_AAAA-MM-GG.json".
+    - Requirements: "I giri organizzati devono arrivare a due destinazioni: al palmare del corriere... e al programma di fatturazione...".
+    - *Analysis:* The output goes to two systems (Palmare, Fatturazione).
+    - This is "Multiple Output Interfaces".
+    - *Parameters:* `direzione`: "output". `DET`: DETs in the output (Elenco dei giri). `interfacce_aggiuntive`: 1 (since Palmare is the first, Fatturazione is the additional one, or vice versa). The requirement says "Entrambi devono ricevere...".
+    - In the example 3 of the manual, they counted 2 interfaces added for A1, A2, A3.
+    - Here we have 2 destinations. If one is the "base" (e.g. Palmare), the other is +1. Or both are interfaces.
+    - Usually, the first interface is the standard requirement. Additional ones count.
+    - So `interfacce_aggiuntive`: 1.
+    - *Verdict:* **True**.
+
+**Summary of findings:**
+1.1: False
+1.2: True (Mathematical operation - Shortest path/Permutations)
+1.3: True (JSON/CSV formatting, Date format)
+1.4: False (No partitions defined)
+1.5: False
+2.1: False (No UI)
+2.2: False (No Help)
+2.3: False (Component handles raw input, PE1 gets normalized JSON)
+2.4: False (Output format is same JSON, handled by 4.2)
+3.1: True (Windows/Linux)
+3.2: False (No DB)
+3.3: True (Batch Process)
+4.1: True (Component Registro Ordini)
+4.2: True (Output to Palmare + Fatturazione)
+
+**Parameter Details:**
+
+**1.2 Logical and Mathematical Operations**
+- SCU: PE1
+- Requisiti: US02, US03, Regole di pianificazione.
+- Parametri: `tipo_ep`: "Matematico". `FTR`: 1 (dati/tempi.csv). `DET`: DETs used in calculation.
+- DETs involved in the algorithm: `minuti`, `partenza`, `arrivo` (from times.csv). Plus `palestra` data (code, etc.) to identify gyms.
+- The manual says "DET necessari all'operazione".
+- Evidence: Design "Ordine di visita: quello di durata minima, trovato provando tutte le permutazioni".
+
+**1.3 Data Formatting**
+- SCU: PE1
+- Requisiti: Design (Formati di scambio).
+- Parametri: `trasformazione`: "Bassa" (JSON/CSV conversion, ISO date). `DET`: All data elements in the flow (Input + Output).
+- Evidence: Design "Codifica UTF-8. Date in JSON come AAAA-MM-GG (ISO 8601)."
+
+**3.1 Multiple Platforms**
+- SCU: PE1
+- Requisiti: Design (Scelte tecnologiche).
+- Parametri: `categoria_piattaforme`: 2 (Different family software - OS). `piattaforme`: 2 (Windows, Linux).
+- Evidence: Design "Windows con Java 21; ... cron su Linux".
+
+**3.3 Batch Processes**
+- SCU: PE1
+- Requisiti: US01, Design (Job batch giornaliero).
+- Parametri: `FTR`: `dati/tempi.csv`, Input JSON, Output JSON. (3 FTRs? Or just the DB files? Batch reads times.csv and writes JSON). The rule says "FTR letti o aggiornati". The JSON files are files. `dati/tempi.csv` is a file.
+- `DET`: Data elements processed.
+- Evidence: Design "Job batch giornaliero, senza interfaccia utente e senza avvio manuale."
+
+**4.1 Component Based Software**
+- SCU: PE1
+- Requisiti: Design (Componente riusato).
+- Parametri: `tipo_componente`: "In-house" (since it was developed in the past for the same context, provided with project) OR "Terze parti" (if external). Proposal says "programma fatto sviluppare in passato". Likely internal legacy. Let's assume "In-house" or "Terze parti"? "Fornito con il progetto" suggests it's part of the solution package. Let's check manual: "Componenti di Terze parti" vs "In-house". If it's a pre-existing program from the past, it might be considered internal reuse if it's the same company. I will use "In-house" as it's likely internal legacy software reused.
+- `componenti`: 1.
+- Evidence: Design "Componente riusato (obbligatorio) `componenti/registro-ordini.jar`".
+
+**4.2 Multiple Input / Output Interfaces**
+- SCU: PE1
+- Requisiti: US02, US03, Design (Uscita).
+- Parametri: `direzione`: "output". `DET`: DETs in the output (elenco dei giri). `interfacce_aggiuntive`: 1 (Fatturazione is the additional interface beyond Palmare).
+- Evidence: Design "uscita/palmare/giri_AAAA-MM-GG.json ... uscita/fatturazione/giri_AAAA-MM-GG.json".
+
+**Refinement on 1.2:**
+The rule says "Conta SOLO SE... un'operazione matematica che usa un algoritmo".
+Does "provando tutte le permutazioni" count as an algorithm? Yes, brute force permutation is an algorithm for TSP.
+Is it "Matematico"? Yes.
+Parameters: `tipo_ep` = "Matematico". `FTR` = `dati/tempi.csv` (1). `DET` = DETs used in the logic.
+The logic uses `minuti` (3 DETs from times.csv: partenza, arrivo, minuti) + `palestra` data (from orders).
+The DETs count should be unique DETs involved in the calculation.
+I will estimate the DETs based on the input/output structure.
+Input: Orders (number, date, palestra.codice, palestra.nome, palestra.indirizzo, zona, prodotti.codice, prodotti.descrizione, prodotti.quantita).
+Times: partenza, arrivo, minuti.
+Output: giro data, numero_giro, zone, durata_minuti, tappe (posizione, palestra, ordini).
+The calculation uses `minuti` and `palestra` codes.
+I will list `DET` as a parameter value. I need to estimate the number.
+The input has 9 properties. The times file has 3.
+Total DETs involved in the calculation logic: `minuti`, `partenza`, `arrivo` (3) + `palestra` codes (1) + `numero_ordine` (1) + `quantita` (1) + `data` (1) + `zona` (1).
+Approx 8-10 DETs.
+I will put a reasonable estimate or null if not clear. The prompt says "Se un valore è scritto nei documenti o si ricava con certezza, usalo. Se l'elemento c'è ma il valore non è scritto, stimalo nel modo più probabile...".
+I can count the DETs listed in the Design section for Input/Output.
+Input 1 (Valid Orders): 9 properties (number_ordine, data_ordine, palestra.codice, palestra.nome, palestra.indirizzo, palestra.zona, prodotti.codice, prodotti.descrizione, prodotti.quantita).
+Input 2 (Times): 3 properties (partenza, arrivo, minuti).
+Total DETs available: 12.
+The algorithm uses Time (minuti) + Locations (partenza, arrivo, codice palestra).
+I will estimate `DET` around 8-10. I will write 8 in "stimati" if needed, or just provide the key. The prompt asks to return parameters. I should provide the key and value.
+Let's check the request: "I parametri che servono a misurarli... Non calcolare complessità né SNAP Point".
+So I must provide the parameters keys and values.
+For 1.2: `tipo_ep`, `FTR`, `DET`.
+I will estimate DET = 8.
+
+**Refinement on 3.1:**
+`categoria_piattaforme`: 2 (Different family software).
+`piattaforme`: 2.
+Wait, is Java/OS considered "Software Platforms"?
+Manual: "Piattaforme software: La piattaforma software è una struttura utilizzata per lo sviluppo di applicazioni software. ... I diversi linguaggi di programmazione possono essere raggruppati in diverse piattaforme...". "Piattaforme software: ... sistemi operativi...".
+So Windows and Linux are platforms.
+Are they different families? Yes.
+So Category 2.
+Value: `categoria_piattaforme` = 2. `piattaforme` = 2.
+Wait, the table in manual says "Categoria 2: Piattaforme software: Differente famiglia".
+Is Windows/Linux different family? Yes.
+So `categoria_piattaforme` = 2. `piattaforme` = 2.
+
+**Refinement on 4.1:**
+`tipo_componente`: "In-house".
+`componenti`: 1.
+
+**Refinement on 4.2:**
+`direzione`: "output".
+`DET`: DETs in the output (Elenco dei giri).
+`interfacce_aggiuntive`: 1.
+Output DETs: data, numero_giro, zone, durata_minuti, tappe (posizione, palestra, ordini).
+Total output DETs: data, numero_giro, zone, durata_minuti, posizione, palestra.codice, palestra.nome, palestra.indirizzo, ordine.numero_ordine, ordine.data_ordine, prodotto.codice, prodotto.descrizione, prodotto.quantita.
+Count: 1 + 1 + 1 + 1 + 1 + 3 + 3 + 1 + 1 + 1 + 1 = ~15 DETs.
+I will estimate DET = 15.
+
+**Refinement on 1.3:**
+`trasformazione`: "Bassa".
+`DET`: DETs transformed. All input/output DETs.
+Estimate: 10.
+
+**Refinement on 3.3:**
+`FTR`: `dati/tempi.csv`, Input JSON, Output JSON. (3 FTRs).
+`DET`: DETs processed.
+Estimate: 12.
+
+**Refinement on 1.2:**
+`tipo_ep`: "Matematico".
+`FTR`: 1 (tempi.csv).
+`DET`: 8.
+
+**Refinement on 3.1:**
+`categoria_piattaforme`: 2.
+`piattaforme`: 2.
+
+**Check 2.4 again:**
+Is writing to two folders "Multiple Output Methods"?
+Manual 2.4: "Metodi di Output... come il fax, un PDF, dei documenti di Office, uno schermo...".
+Manual 4.2: "interfacce aggiuntive con la stessa tecnologia".
+Since the output format is identical (JSON file) and sent to two systems (Palmare, Fatturazione), it fits 4.2 better. 2.4 is about the *format* of the output (e.g. PDF vs Screen). 4.2 is about the *system* receiving the output (Interface).
+So 2.4 = False. 4.2 = True.
+
+**Check 2.3 again:**
+Input to PE1 is JSON from the component.
+The Component handles the 3 file types (A, B, C).
+PE1 does not handle them.
+So 2.3 = False.
+
+**Check 1.4:**
+Partitions are "nessuna". So 1.4 = False.
+
+**Check 1.1:**
+Batch does not validate orders (component does).
+So 1.1 = False.
+
+**Check 1.5:**
+No configuration data to change behavior.
+So 1.5 = False.
+
+**Check 2.1:**
+No UI.
+So 2.1 = False.
+
+**Check 2.2:**
+No Help.
+So 2.2 = False.
+
+**Check 3.2:**
+No DB.
+So 3.2 = False.
+
+**Check 4.1:**
+Component `registro-ordini.jar`.
+So 4.1 = True.
+
+**Check 3.1:**
+Windows + Linux.
+So 3.1 = True.
+
+**Check 3.3:**
+Batch process.
+So 3.3 = True.
+
+**Check 4.2:**
+Output to Palmare + Fatturazione.
+So 4.2 = True.
+
+**Check 1.2:**
+Algorithm (Permutations).
+So 1.2 = True.
+
+**Check 1.3:**
+JSON/CSV/Date formatting.
+So 1.3 = True.
+
+**JSON Structure:**
+14 sub-categories in order.
+`presente`: true/false.
+`elementi`: list of objects.
+`scu`: process name.
+`requisiti`: IDs.
+`parametri`: keys and values.
+`stimati`: list of keys if estimated.
+`fonte`: doc reference.
+`evidenza`: short quote.
+
+Let's assemble the JSON content.
+
+**Sub-category 1.1:** False.
+**Sub-category 1.2:** True.
+- `scu`: "PE1 - Pianificazione e invio ordini"
+- `requisiti`: ["US02", "Regole di pianificazione"]
+- `parametri`: {"tipo_ep": "Matematico", "FTR": 1, "DET": 8}
+- `stimati`: ["DET"]
+- `fonte`: "D §Regole di realizzazione"
+- `evidenza`: "Ordine di visita: quello di durata minima, trovato provando tutte le permutazioni"
+
+**Sub-category 1.3:** True.
+- `scu`: "PE1 - Pianificazione e invio ordini"
+- `requisiti`: ["Design Formati di scambio"]
+- `parametri`: {"trasformazione": "Bassa", "DET": 10}
+- `stimati`: ["DET"]
+- `fonte`: "D §Formati di scambio"
+- `evidenza`: "JSON per gli ordini validi... CSV per il file dei tempi. Date in JSON come AAAA-MM-GG"
+
+**Sub-category 1.4:** False.
+**Sub-category 1.5:** False.
+**Sub-category 2.1:** False.
+**Sub-category 2.2:** False.
+**Sub-category 2.3:** False.
+**Sub-category 2.4:** False.
+**Sub-category 3.1:** True.
+- `scu`: "PE1 - Pianificazione e invio ordini"
+- `requisiti`: ["Design Scelte tecnologiche"]
+- `parametri`: {"categoria_piattaforme": 2, "piattaforme": 2}
+- `stimati`: []
+- `fonte`: "D §Scelte tecnologiche"
+- `evidenza`: "Windows con Java 21; ... cron su Linux"
+
+**Sub-category 3.2:** False.
+**Sub-category 3.3:** True.
+- `scu`: "PE1 - Pianificazione e invio ordini"
+- `requisiti`: ["US01", "Design Job batch"]
+- `parametri`: {"FTR": 3, "DET": 12}
+- `stimati`: ["DET"]
+- `fonte`: "D §Job batch giornaliero"
+- `evidenza`: "Job batch giornaliero, senza interfaccia utente e senza avvio manuale."
+
+**Sub-category 4.1:** True.
+- `scu`: "PE1 - Pianificazione e invio ordini"
+- `requisiti`: ["Design Componente riusato"]
+- `parametri`: {"tipo_componente": "In-house", "componenti": 1}
+- `stimati`: ["tipo_componente"] (Could be In-house or 3rd party, "fornito con il progetto" suggests internal reuse). I'll mark as "In-house" based on "programma fatto sviluppare in passato".
+- `fonte`: "D §Componente riusato"
+- `evidenza`: "Componente riusato (obbligatorio) `componenti/registro-ordini.jar`"
+
+**Sub-category 4.2:** True.
+- `scu`: "PE1 - Pianificazione e invio ordini"
+- `requisiti`: ["US02", "US03", "Design Uscita"]
+- `parametri`: {"direzione": "output", "DET": 15, "interfacce_aggiuntive": 1}
+- `stimati`: ["DET"]
+- `fonte`: "D §Uscita"
+- `evidenza`: "uscita/palmare/giri_AAAA-MM-GG.json ... uscita/fatturazione/giri_AAAA-MM-GG.json"
+
+Wait, regarding 4.1 `tipo_componente`: "In-house" vs "Terze parti".
+The design says "fornito con il progetto". The proposal says "programma fatto sviluppare in passato". This implies the same organization developed it previously. So "In-house" is appropriate.
+Regarding 3.1: `categoria_piattaforme`: 2 (Different family). Windows and Linux are different families. `piattaforme`: 2.
+Regarding 1.2: `DET`: I estimated 8. `FTR`: 1 (times.csv).
+Regarding 1.3: `DET`: I estimated 10.
+Regarding 3.3: `FTR`: 3 (Times, Input, Output). `DET`: 12.
+Regarding 4.2: `DET`: I estimated 15. `interfacce_aggiuntive`: 1 (Fatturazione adds to Palmare).
+
+Let's double check 3.1.
+Manual: "Piattaforme software: ... sistemi operativi...".
+Table 1-19: Category 2: Piattaforme software: Differente famiglia.
+Windows and Linux are different families.
+So `categoria_piattaforme` = 2.
+`piattaforme` = 2.
+
+Let's double check 4.2.
+`interfacce_aggiuntive`: 1 (Fatturazione is the second interface).
+`direzione`: "output".
+`DET`: 15 (Output structure).
+
+Let's double check 1.2.
+`tipo_ep`: "Matematico".
+`FTR`: 1.
+`DET`: 8.
+
+Let's double check 1.3.
+`trasformazione`: "Bassa".
+`DET`: 10.
+
+Let's double check 3.3.
+`FTR`: 3.
+`DET`: 12.
+
+Let's double check 4.1.
+`tipo_componente`: "In-house".
+`componenti`: 1.
+
+One detail on 1.2: "Se un valore è scritto nei documenti o si ricava con certezza, usalo. Se l'elemento c'è ma il valore non è scritto, stimalo nel modo più probabile, coerente con i documenti, e metti la chiave in "stimati"."
+DET counts are estimates. So I should add "DET" to "stimati".
+
+One detail on 3.1: `categoria_piattaforme` and `piattaforme` are written in the document (Windows, Linux). So not estimated.
+One detail on 4.2: `interfacce_aggiuntive` is 1 (2 interfaces total - 1 base). This is derived. I will mark it as estimated or not? The document says "due destinazioni". So 1 additional. I will mark `interfacce_aggiuntive` as estimated. `DET` is also estimated.
+
+One detail on 1.3: `trasformazione` is "Bassa" (simple conversion). This is derived from "JSON, CSV, Date". I will mark it as estimated. `DET` is estimated.
+
+One detail on 1.2: `tipo_ep` is "Matematico" (derived from "algoritmo"). `FTR` is 1 (derived from `tempi.csv`). `DET` is estimated.
+
+One detail on 3.3: `FTR` is 3 (Times, Input, Output). `DET` is estimated.
+
+One detail on 4.1: `tipo_componente` is "In-house" (derived from "sviluppato in passato"). `componenti` is 1.
+
+Final check on JSON format.
+Keys: `codice`, `presente`, `elementi`.
+Inside `elementi`: `scu`, `requisiti`, `parametri`, `stimati`, `fonte`, `evidenza`.
+`requisiti` is an array of strings.
+`stimati` is an array of strings (keys).
+`parametri` is an object.
+
+I need to make sure I cover all 14 sub-categories in the output.
+
+One correction on 4.1: The manual says "Componenti di Terze parti" vs "In-house".
+If the component is "fornito con il progetto" and "programma fatto sviluppare in passato", it's likely internal to the company building the project. So "In-house".
+One correction on 3.1: `categoria_piattaforme` = 2. `piattaforme` = 2.
+One correction on 4.2: `interfacce_aggiuntive` = 1. `DET` = 15.
+
+I will write the JSON now.

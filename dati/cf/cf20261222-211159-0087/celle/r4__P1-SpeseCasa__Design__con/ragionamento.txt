@@ -1,0 +1,691 @@
+The user wants me to act as an expert in the IFPUG SNAP (Assessment Practices Manual 2.4) method and software requirements analysis.
+I need to identify the elements that an expert would count in the final software of the provided project, categorized by the 14 SNAP sub-categories.
+The project is in the **Design** phase.
+I have access to the following documents:
+- <proposta> (Proposal)
+- <requisiti> (Requirements)
+- <design> (Design)
+
+I need to output a valid JSON without any text before or after.
+The JSON must contain a list of objects, one for each of the 14 sub-categories, in the specified order.
+Each object must have:
+- `codice`: The sub-category code (e.g., "1.1").
+- `presente`: Boolean, true if there are elements, false otherwise.
+- `elementi`: A list of elements found for that sub-category.
+  - Each element must have:
+    - `scu`: The Source Counting Unit (usually the process element name).
+    - `requisiti`: List of requirement identifiers (e.g., "RF01", "RNF01").
+    - `parametri`: The specific parameters defined in the catalog for that sub-category.
+    - `stimati`: List of parameter keys that were estimated (if any), otherwise empty.
+    - `fonte`: Reference to the document (e.g., "R §X", "D §Y").
+    - `evidenza`: The exact text from the document motivating the element (max 25 words).
+
+I need to follow the rules in the <catalogo> and <manuale_snap>.
+Crucially, I must not calculate the complexity or SNAP Points. I just provide the parameters.
+I must only count elements that are clearly evidenced in the documents of the current phase (Design).
+I must use the provided Process Elements (PE) and Partitions defined in the project data.
+
+**Project Data:**
+- **Phase:** Design
+- **Documents:** Proposta, Requisiti, Design
+- **Boundary:** Inside: web app. Outside: roommates and screen reader.
+- **Partitions:** Server (one partition) + one extra partition for PE-CASA-003 "Visualizza statistiche spese" for category totals of the chart. So effectively 2 partitions involved in transactions for that PE.
+- **Process Elements (PE):**
+  - PE-CASA-001: Inserimento spesa
+  - PE-CASA-002: Registrazione Rimborso
+  - PE-CASA-003: Visualizza statistiche spese
+  - PE-CASA-005: Saldi
+  - PE-CASA-006: Pagina di login
+
+**Analysis of Sub-Categories:**
+
+1.  **1.1 Data Entry Validation:**
+    - Look for validation rules on input data (format, range, code existence, dependency).
+    - RF01: Descrizione (1-100), importo (>0, ≤9.999,99, max 2 decimali), data (non futura), pagante, categoria, coinquilini coinvolti (≥1), divisione (percentuale somma = 100).
+    - RF03: importo (>0).
+    - RNF06: 5 tentativi errati -> blocco 15 min (validation of attempts).
+    - Design: "Nomi dei coinquilini e codici delle categorie unici". "Valori iniziali indicati nei requisiti".
+    - D: "Valore importi in centesimi". "Data come AAAA-MM-GG".
+    - D: "Divisione in parti uguali: quota intera in centesimi, resto attribuito al pagante".
+    - D: "Percentuali: quota arrotondata al centesimo, resto come sopra".
+    - D: "Password... hash è letto dall'ambiente e non è mai presente nel codice". "5 tentativi errati... bloccano l'accesso".
+    - D: "Se il file non è valido si continua con l'ultima configurazione valida e si mostra un avviso".
+    - RNF01: Formati di date e importi.
+    - RNF02: Accessibilità.
+    - RNF05: "Se il file non è valido, compare un avviso che indica l'errore e si continua con le ultime impostazioni valide".
+    - RNF05: "Nomi dei coinquilini e codici delle categorie unici".
+    - RNF05: "Coinquilini e categorie tolti non sono più selezionabili ma restano nelle spese già registrate".
+    - RF01: "max 2 decimali".
+    - RF01: "percentuale per cinquilino e somma = 100".
+    - RF03: "importo (>0)".
+    - RF06: "password condivisa della casa".
+    - RNF06: "5 tentativi errati... accesso bloccato per 15 min".
+    - Design: "Nomi dei coinquilini e codici delle categorie unici".
+    - Design: "Valori iniziali indicati nei requisiti".
+
+    Let's group by PE.
+    PE-CASA-001 (Inserimento spesa): RF01. Validation on description length, amount range, date, category existence, roommate selection, percentage sum.
+    PE-CASA-002 (Registrazione Rimborso): RF03. Amount > 0.
+    PE-CASA-006 (Login): RNF06. 5 attempts, 15 min lock.
+    PE-CASA-005 (Saldi): RNF05 config validation.
+    PE-CASA-003 (Visualizza statistiche): RNF05 config validation.
+
+    Let's check the examples to see how they handle validation. Example A (PrenotaCampo) counted 1.1. They listed levels of nesting and DET.
+    Example C (OpenMRS) counted 1.1.
+    I need to list elements per PE.
+    PE-CASA-001:
+    - Validation on Description (1-100 chars).
+    - Validation on Amount (>0, <=9999.99, 2 decimals).
+    - Validation on Date (not future).
+    - Validation on Category (must exist in config).
+    - Validation on Roommates (>=1).
+    - Validation on Division (Percentages sum = 100).
+    - Validation on Roommate Name uniqueness (Design).
+    - Validation on Category Code uniqueness (Design).
+    - Validation on Config File (RNF05).
+    
+    PE-CASA-002:
+    - Validation on Amount (>0).
+    
+    PE-CASA-006:
+    - Validation on Password attempts (5 attempts).
+    - Validation on Lockout (15 min).
+    
+    PE-CASA-005:
+    - Validation on Config File (RNF05).
+    
+    PE-CASA-003:
+    - Validation on Config File (RNF05).
+
+    Wait, RNF05 says "Coinquilini e categorie... si aggiungono, rinominano o tolgono modificando un file di impostazioni...". This implies the creation/maintenance of config is done via file edit (manual) or via the app?
+    "basta che uno di noi possa aggiornarli ogni tanto, senza chiamare un tecnico".
+    "modificando un file di impostazioni, senza modificare il programma".
+    This suggests the configuration update is manual (file edit), not a transaction in the app.
+    However, the app *reads* this file and validates it.
+    "A ogni richiesta si verifica se il file è cambiato e, se valido, si aggiornano person e category".
+    So the app validates the file content on load.
+    RNF05: "Se il file non è valido, compare un avviso che indica l'errore e si continua con le ultime impostazioni valide".
+    This validation happens in the app (Design: "A ogni richiesta si verifica se il file è cambiato").
+    Which PE triggers this?
+    "A ogni richiesta". Likely all PEs or a global check.
+    Let's assume it affects all PEs that read config.
+    PE-CASA-001, PE-CASA-003, PE-CASA-005 seem to need config. PE-CASA-002 (Refund) might also need it (roommates). PE-CASA-006 (Login) might not need it but needs the password hash.
+    
+    Let's refine 1.1 elements.
+    For each PE, I need to count DETs and levels of nesting.
+    PE-CASA-001:
+    - Desc length (1-100).
+    - Amount range (>0, <=9999.99, 2 decimals).
+    - Date (not future).
+    - Category (exist in config).
+    - Roommates (>=1).
+    - Percentage sum (100).
+    - Level of nesting: Are they independent? "Divisione in parti uguali o in percentuali". If percentages, sum must be 100. This depends on the values entered.
+    - DETs: description, amount, date, payer, category, roommates[], percentages[].
+    - Validation rules:
+      - Description: 1-100.
+      - Amount: >0, <=9999.99, 2 decimals.
+      - Date: <= today.
+      - Category: in config.
+      - Roommates: >=1.
+      - Percentages: sum = 100.
+    - Example A counted 1.1 with levels and DET.
+    - I should list the PE as SCU.
+    - Requirements: RF01.
+    - Source: R §RF01, D §Regole di realizzazione.
+    - Evidence: "importo (>0, ≤9.999,99, max 2 decimali)", "percentuale per cinquilino e somma = 100".
+    
+    PE-CASA-002:
+    - RF03: importo (>0).
+    - Source: R §RF03.
+    - Evidence: "importo (>0)".
+    
+    PE-CASA-006:
+    - RNF06: 5 tentativi errati -> blocco 15 min.
+    - Source: R §RNF06.
+    - Evidence: "5 tentativi errati... accesso bloccato per 15 min".
+    
+    PE-CASA-003, PE-CASA-005:
+    - RNF05: Config validation ("Se il file non è valido...").
+    - Source: R §RNF05, D §Impostazioni.
+    - Evidence: "Se il file non è valido, compare un avviso che indica l'errore".
+    - However, is this "Data Entry Validation"? It's validation of an external file read by the system.
+    - Catalog 1.1: "validazioni... formato o dimensione di un campo, valore in un intervallo, codice presente in una tabella...".
+    - Validating a TOML file structure fits "formato o dimensione... codice presente in una tabella" (config file acts as a table).
+    - But usually, 1.1 is for user input. RNF05 says "modificando un file di impostazioni". The user modifies the file outside the app? "basta che uno di noi possa aggiornarli ogni tanto".
+    - If the user edits the file, the app validates it on load. This is a validation of input data (the file content) during processing.
+    - Example A (PrenotaCampo) had RNF01 (Browser versions), RNF03 (Accessibility), RNF05 (CSRF). They counted 1.1 for validations.
+    - Let's check Example C (OpenMRS). They counted 1.1 for "Dati obbligatori mancanti", "Other senza descrizione". These are direct user inputs.
+    - RNF05 validation is checking the config file against rules defined in the app ("codici delle categorie unici", "nome 2-30 car.", "Altro sempre presente").
+    - Is this 1.1? It validates data entering the system (the file).
+    - However, usually, 1.1 is associated with a specific PE's input. Here, the file is read by the system.
+    - Let's look at Example D (FMStock). They counted 1.3 for QR code formatting. 2.3 for Barcode input.
+    - In this project, RNF05 validation happens "A ogni richiesta".
+    - I will include PE-CASA-001, PE-CASA-003, PE-CASA-005 for this validation if it's triggered.
+    - But PE-CASA-001 is the main one where config is used (categories, roommates).
+    - PE-CASA-003 and PE-CASA-005 also display data derived from config (categories).
+    - I'll focus on the main input validation in PE-CASA-001 and PE-CASA-002.
+    - The config validation (RNF05) is a system check on a file. It might be counted under 1.1 (validation of data entering the system via file read) or 3.2 (Database Technology - updating person/category tables).
+    - Design says: "se valido, si aggiornano person e category". This is a database update (3.2).
+    - The validation itself (checking TOML structure) could be 1.1.
+    - Given "modificando un file di impostazioni... senza modificare il programma", this is often considered a configuration feature (1.5) or Database update (3.2).
+    - However, 1.1 covers "validazioni... codice presente in una tabella". The file acts as a source.
+    - Let's check 1.5: "Valore di business unico aggiuntivo fornito agli utenti tramite l'aggiunta, la modifica o la cancellazione di dati di riferimento... senza modifiche al codice".
+    - RNF05 says "si aggiungono, rinominano o tolgono modificando un file... senza modificare il programma". This matches 1.5 criteria (adding/modifying reference data without code change).
+    - BUT, 1.5 counts the *process element that uses the configured data* (e.g., "Inserimento spesa" uses the new categories).
+    - So 1.5 would apply to PE-CASA-001, PE-CASA-003, PE-CASA-005.
+    - Does RNF05 validation count as 1.1? It ensures data integrity.
+    - Example A (PrenotaCampo) counted 1.1 for "Consenso privacy... casella da spuntare... non è preselezionata" (RF06). This is UI validation.
+    - I will stick to User Input Validation for 1.1. The config file validation is a system check, likely covered by 1.5 (value added by config) or 3.2 (DB update).
+    - Let's focus on RF01 and RF03 for 1.1.
+    - PE-CASA-001: RF01.
+    - PE-CASA-002: RF03.
+    - PE-CASA-006: RNF06 (Login validation).
+    
+2.  **1.2 Logical and Mathematical Operations:**
+    - Complex logic (>4 levels nesting or >38 DET) or Math algorithms (PERT, tax, etc.).
+    - Design: "Il calcolo delle quote, dei saldi e dei pagamenti suggeriti è realizzato come funzioni pure".
+    - PE-CASA-005 (Saldi): "pagato − dovuto + rimborsi dati − ricevuti". "pagamenti suggeriti sono un elenco che azzera tutti i saldi, il più corto possibile".
+    - "Il più corto possibile" suggests an optimization algorithm (Shortest Path / Settlement optimization).
+    - Example A (PrenotaCampo) had 0 for 1.2.
+    - Example B (GiroPalestre) had 36 for 1.2 (Traveling Salesman Problem logic: "ordine di visita... durata minima, trovato provando tutte le permutazioni").
+    - Here: "pagamenti suggeriti... il più corto possibile". This is a debt simplification algorithm.
+    - Is it >38 DET or >4 nesting?
+    - DETs: Person list, Expense list, Refund list.
+    - Logic: Calculate net balance, then simplify.
+    - This looks like a complex operation similar to Example B.
+    - PE-CASA-005: "pagamenti suggeriti... il più corto possibile".
+    - Requirements: RF05.
+    - Design: "I pagamenti suggeriti sono un elenco che azzera tutti i saldi, il più corto possibile".
+    - I should count this.
+    - SCU: PE-CASA-005.
+    - Parameters: FTR (expense, share, refund, person), DET (balances), Tipo (Matematico).
+
+3.  **1.3 Data Formatting:**
+    - Transformations, formats (date, currency), encryption, multilingual.
+    - RNF01: "Italiano o inglese secondo la lingua del browser... formati di date e importi nel formato della lingua".
+    - D: "Testi, etichette delle categorie, formati di date e importi coerenti con la lingua anche nei file scaricati".
+    - D: "PDF con fpdf2".
+    - RNF04: "scaricabili in PDF e CSV, nella lingua dell'utente".
+    - This applies to PE-CASA-003 (Visualizza statistiche) and PE-CASA-005 (Saldi) for export?
+    - RF04: "Visualizza statistiche spesa... totale per categoria con grafico a torta".
+    - RNF04: "Visualizza statistiche spesa (RF04) e saldi (RF05) scaricabili in PDF e CSV".
+    - So PE-CASA-003 and PE-CASA-005 have output formatting (PDF/CSV) and display formatting (Date/Currency/Language).
+    - Example A (PrenotaCampo) had 76 for 1.3 (Data Formatting). They counted "Italiano; orari sempre in ora italiana" (RNF02).
+    - RNF01 here: "formati di date e importi nel formato della lingua".
+    - RNF04: "PDF e CSV... nella lingua dell'utente".
+    - This is a transformation of format (Date, Currency, Language).
+    - SCU: PE-CASA-003, PE-CASA-005.
+    - Parameters: trasformazione (Bassa/Media/Alta), DET.
+    - D: "Testi, etichette... formati di date e importi coerenti con la lingua".
+    - This is multilingual support (1.3).
+    - Also Date/Currency formatting.
+    - I will count this for the PEs involved in display/export.
+    - PE-CASA-003: Display stats, export PDF/CSV.
+    - PE-CASA-005: Display balances, export PDF/CSV.
+    - DET: date, amount, text (labels).
+    
+4.  **1.4 Internal Data Movements:**
+    - Data crossing partitions.
+    - Project Design: "PARTIZIONI (nella fase Design): una partizione server in più solo per il processo elementare 'Visualizza statistiche spese' per i totali per categoria del grafico."
+    - So PE-CASA-003 crosses a partition.
+    - PE-CASA-001, PE-CASA-002, PE-CASA-005, PE-CASA-006 likely stay in one partition (Server).
+    - PE-CASA-003: "Visualizza statistiche spese... I totali per categoria del grafico sono forniti dal server in JSON e disegnati dal JavaScript della pagina".
+    - Wait, "una partizione server in più solo per il processo elementare...".
+    - Does this mean the PE itself is split? Or there's a backend partition and a frontend partition?
+    - "PARTIZIONI...: una partizione server in più solo per il processo elementare...".
+    - This implies PE-CASA-003 has data moving between partitions.
+    - Usually, in web apps, Frontend <-> Backend is a movement.
+    - If the project explicitly defines "una partizione server in più", it suggests a split architecture for that PE.
+    - Example A (PrenotaCampo) had "backend: java. frontend: react". They counted 1.4 for PE-CASA-001, PE-CASA-002, etc. (228 SP).
+    - In Example A, Partitions were defined.
+    - Here, Partitions are defined: "una partizione server in più solo per il processo elementare 'Visualizza statistiche spese'".
+    - This implies PE-CASA-003 involves data movement between partitions.
+    - What about the others? "Tutta l'applicazione web". Usually implies Frontend <-> Backend.
+    - If Partitions are not explicitly defined for others, but the project is a web app, typically Frontend/Backend exist.
+    - However, the prompt says: "PARTIZIONI (nella fase Design): una partizione server in più solo per il processo elementare 'Visualizza statistiche spese' per i totali per categoria del grafico."
+    - This phrasing is specific. It highlights *only* that PE has an extra partition (maybe a dedicated service for the chart).
+    - Does the general app have Frontend/Backend partitions?
+    - Design: "Pagine HTML generate dal server con Jinja2 e JavaScript essenziale...". This is Server-Side Rendering (SSR).
+    - If it's SSR, there might not be a Frontend/Backend separation in the same way as SPA.
+    - However, "JavaScript essenziale... con sotto una tabella equivalente".
+    - If it's SSR, the partition is likely just "Server".
+    - But RNF04 says "scaricabili in PDF e CSV".
+    - If there is a "partizione server in più" for PE-CASA-003, it means PE-CASA-003 crosses partitions.
+    - So PE-CASA-003 counts for 1.4.
+    - Do others? "Tutta l'applicazione web". If no other partitions are defined, 1.4 is not counted for others.
+    - Example A (PrenotaCampo) counted 1.4 for all PEs because Partitions were defined (Backend/React).
+    - Here, Partitions are specific: "una partizione server in più solo per...".
+    - I should only count 1.4 for PE-CASA-003.
+    - SCU: PE-CASA-003 A -> B.
+    - Requirements: RF04.
+    - Evidence: "una partizione server in più solo per il processo elementare 'Visualizza statistiche spese'".
+    - DET: Totali per categoria (amounts).
+    - FTR: Category, Expense.
+
+5.  **1.5 Delivering Added Value to Users by Data Configuration:**
+    - Configuring data without code change.
+    - RNF05: "Coinquilini e categorie... si aggiungono, rinominano o tolgono modificando un file di impostazioni, senza modificare il programma".
+    - This adds value to the user by allowing dynamic configuration.
+    - Which PEs use this data?
+    - PE-CASA-001 (Inserimento spesa): Uses Categories and Roommates.
+    - PE-CASA-003 (Visualizza statistiche): Uses Categories.
+    - PE-CASA-005 (Saldi): Uses Roommates.
+    - PE-CASA-002 (Rimborso): Uses Roommates.
+    - PE-CASA-006 (Login): Does not use config (uses password hash).
+    - Parameters: record (config records), attributes (name, labels).
+    - Source: R §RNF05, D §Impostazioni.
+    - Evidence: "modificando un file di impostazioni, senza modificare il programma".
+    - I need to identify the SCU. The SCU is the PE that *uses* the configured data (per catalog).
+    - So PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005.
+    - Record: Person and Category records.
+    - Attributes: Name, Code, Labels.
+    - Example C (OpenMRS) counted 1.5 for "Inserimento allergia" using concepts (allergens, reactions).
+    - Here, Categories and Roommates are the configured data.
+    - I should list the PEs that use them.
+    - PE-CASA-001: Uses Categories, Roommates.
+    - PE-CASA-003: Uses Categories.
+    - PE-CASA-005: Uses Roommates.
+    - PE-CASA-002: Uses Roommates.
+    - I will group them by PE.
+
+6.  **2.1 User Interfaces:**
+    - Non-functional UI properties (accessibility, layout, texts).
+    - RNF02: "Accessibilità WCAG 2.1 AA e Usabilità".
+    - RNF03: "Aiuto: icona '?'... pagina con almeno 3 domande frequenti".
+    - D: "Pagine con HTML semantico, etichette collegate ai campi, messaggi d'errore annunciati ai lettori di schermo, layout fluido fino a 320 px, alternativa testuale al grafico".
+    - RNF01: "Italiano o inglese...".
+    - This affects all UI screens.
+    - PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005, PE-CASA-006.
+    - Parameters: proprieta (accessibility, layout, help), elementi_ui (buttons, text boxes, etc.).
+    - Example A (PrenotaCampo) counted 2.1 for "accessibilità WCAG 2.1 AA".
+    - I will count this for all PEs.
+    - Evidence: "Pagine con HTML semantico... layout fluido...". "Accessibilità WCAG 2.1 AA".
+
+7.  **2.2 Help Methods:**
+    - Help inside software (tooltips, FAQ, manual).
+    - RNF03: "Aiuto: icona '?' con spiegazione breve accanto a divisione e saldi; pagina con almeno 3 domande frequenti".
+    - SCU: Help Object.
+    - Objects: "?" icon (tooltip/contextual help), FAQ page.
+    - Example A (PrenotaCampo) had 0 for 2.2.
+    - Example C (OpenMRS) had 0.
+    - Example D (FMStock) had 0.
+    - Here RNF03 explicitly asks for Help.
+    - PE-CASA-005 (Saldi) has "?" help.
+    - PE-CASA-001 (Inserimento spesa) has "?" help (divisione).
+    - FAQ page is a global help object.
+    - SCU: "FAQ", "Aiuto divisione", "Aiuto saldi".
+    - I will count these.
+    - Parameters: help_object, screenshot.
+    - Evidence: "icona '?' con spiegazione breve... pagina con almeno 3 domande frequenti".
+
+8.  **2.3 Multiple Input Methods:**
+    - Same input via screen, file, barcode, mobile, etc.
+    - No mention of multiple input methods for the same data.
+    - RNF01: "Italiano o inglese secondo la lingua del browser". This is formatting, not input method.
+    - Example A (PrenotaCampo) had 0.
+    - Example D (FMStock) had 12 for 2.3 (Barcode input).
+    - Here, no barcode mentioned.
+    - I will mark as false (presente: false).
+
+9.  **2.4 Multiple Output Methods:**
+    - Same output via screen, PDF, CSV, etc.
+    - RNF04: "Visualizza statistiche spesa (RF04) e saldi (RF05) scaricabili in PDF e CSV".
+    - PE-CASA-003: Screen + PDF + CSV.
+    - PE-CASA-005: Screen + PDF + CSV.
+    - Example A (PrenotaCampo) had 4 for 2.4 (Excel).
+    - Example D (FMStock) had 0.
+    - Here, Screen + PDF + CSV.
+    - SCU: PE-CASA-003, PE-CASA-005.
+    - Parameters: DET, metodi_aggiuntivi.
+    - Evidence: "scaricabili in PDF e CSV".
+
+10. **3.1 Multiple Platforms:**
+    - Same functions on multiple platforms (browsers, OS).
+    - RNF01: "secondo la lingua del browser".
+    - RNF02: "Accessibilità WCAG 2.1 AA".
+    - Design: "Pagine HTML generate dal server...".
+    - Proposal: "Lo useremmo soprattutto dal telefono".
+    - Design: "layout fluido fino a 320 px".
+    - This implies responsiveness, not necessarily multiple platforms (OS/Browser).
+    - RNF01: "Italiano o inglese secondo la lingua del browser".
+    - If it runs on any browser, is that 3.1?
+    - Catalog 3.1: "funzionare su più di una piattaforma software: più browser, più sistemi operativi o più linguaggi".
+    - Example A (PrenotaCampo) had 120 for 3.1 (Chrome, Edge, Firefox).
+    - Here, no specific browser support list like "Chrome, Edge, Firefox".
+    - "secondo la lingua del browser".
+    - But standard web app implies any browser.
+    - However, without explicit requirement for specific browsers like Example A, I should be careful.
+    - Proposal: "Lo useremmo soprattutto dal telefono".
+    - Design: "layout fluido fino a 320 px".
+    - This suggests mobile responsiveness.
+    - Is this "Multiple Platforms"? Usually, responsiveness is 2.1 (UI).
+    - 3.1 is for different tech stacks (Java vs C#, Windows vs Linux).
+    - If it's a web app, it runs on any browser. Is that counted?
+    - Example A counted it explicitly ("Ultimi due versioni di Chrome, Edge e Firefox").
+    - Here, no explicit list.
+    - I will assume 3.1 is not counted unless specified.
+    - Wait, "secondo la lingua del browser".
+    - I'll mark as false to be safe, as no explicit multi-platform requirement text like "run on Windows, Linux, Mac".
+
+11. **3.2 Database Technology:**
+    - DB modifications for NFR (indexes, views, capacity, etc.).
+    - D: "Indice sulla data delle spese".
+    - D: "Valori iniziali indicati nei requisiti".
+    - RNF05: "Se il file non è valido... si continua con le ultime impostazioni valide". (Config validation).
+    - D: "A ogni richiesta si verifica se il file è cambiato e, se valido, si aggiornano person e category".
+    - Updating tables (person, category) based on file is a DB modification (3.2).
+    - Is it for NFR? "modificando un file... senza modificare il programma". This is for maintainability/extensibility (NFR).
+    - D: "Indice sulla data delle spese". This is for performance (NFR).
+    - D: "password con bcrypt". (Security, NFR).
+    - D: "login_block... i blocchi sono conservati nel database".
+    - So:
+      - Index on Expense Date (3.2).
+      - Update Person/Category tables from file (3.2).
+      - Login Block table (3.2 - structure).
+    - SCU: PE-CASA-001 (uses config), PE-CASA-003 (uses config), PE-CASA-006 (login block).
+    - Parameters: RET, DET, modifiche (list of types).
+    - Evidence: "Indice sulla data delle spese", "si aggiornano person e category".
+
+12. **3.3 Batch Processes:**
+    - Batch jobs inside boundary, not functional.
+    - No batch mentioned in Requirements or Design.
+    - "Tutta l'applicazione web".
+    - Example B (GiroPalestre) had 0 for 3.3 (but had 0 for SNAP Point in example summary? No, Example B had 0 for 3.3).
+    - Example D (FMStock) had 28 for 3.3 (Batch for cleaning purchases).
+    - Here, no batch.
+    - Mark as false.
+
+13. **4.1 Component Based Software:**
+    - Reusable components (In-house or 3rd party) meeting criteria.
+    - Design: "Grafico con Chart.js".
+    - Chart.js is a 3rd party library. Does it meet Component criteria (encapsulated, versionable, etc.)?
+    - Catalog 4.1: "componenti... usabili in parallelo, intercambiabili...".
+    - Libraries like Chart.js are often counted if they meet the criteria.
+    - Design: "Nessuna dipendenza oltre a queste".
+    - D: "Grafico con Chart.js".
+    - D: "Python 3.11; FastAPI; SQLAlchemy 2; SQLite... Jinja2... fpdf2... Babel... bcrypt... tomllib".
+    - Are these components?
+    - Example B (GiroPalestre) counted 4.1 (Componente riusato: Registro ordini).
+    - Here, Chart.js is a library.
+    - "Nessuna dipendenza oltre a queste".
+    - If they are standard libraries (SQLAlchemy, Jinja2), they might not be counted as "Components" in the SNAP sense (which implies business components or significant modules).
+    - Example C (OpenMRS) had 0 for 4.1.
+    - Example D (FMStock) had 0.
+    - Example B (GiroPalestre) had 3 for 4.1 because of "Registro ordini" (custom component).
+    - Here, no custom component described as "componente".
+    - I will mark as false.
+
+14. **4.2 Multiple Input / Output Interfaces:**
+    - Additional interfaces (same tech) for same data.
+    - RNF04: "scaricabili in PDF e CSV". (Output methods, 2.4).
+    - No mention of API interfaces or other systems.
+    - Mark as false.
+
+**Refining Parameters:**
+
+1.1:
+- PE-CASA-001:
+  - Requisiti: RF01.
+  - Parametri: livelli_annidamento, DET.
+  - DETs: description, amount, date, payer, category, roommates, percentages.
+  - Nesting: Independent validations mostly. "Percentuale... somma = 100" depends on values.
+  - Source: R §RF01, D §Regole.
+- PE-CASA-002:
+  - Requisiti: RF03.
+  - DET: amount.
+- PE-CASA-006:
+  - Requisiti: RNF06.
+  - DET: password, attempts.
+
+1.2:
+- PE-CASA-005:
+  - Requisiti: RF05.
+  - Parametri: FTR, tipo_ep, DET.
+  - Tipo: Matematico (optimization).
+  - Source: R §RF05, D §Regole.
+
+1.3:
+- PE-CASA-003, PE-CASA-005:
+  - Requisiti: RNF01, RNF04.
+  - Parametri: trasformazione, DET.
+  - Trasformazione: Media (Multilingual + Date/Currency).
+  - Source: R §RNF01, RNF04, D §Scelte tecnologiche.
+
+1.4:
+- PE-CASA-003:
+  - Requisiti: RF04.
+  - SCU: PE-CASA-003 Server -> Server (Extra Partition).
+  - Parametri: FTR, DET.
+  - Source: Design §PARTIZIONI.
+
+1.5:
+- PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005:
+  - Requisiti: RNF05.
+  - Parametri: record, attributi.
+  - Source: R §RNF05, D §Impostazioni.
+
+2.1:
+- All PEs:
+  - Requisiti: RNF02, D §Regole.
+  - Parametri: proprieta, elementi_ui.
+  - Source: R §RNF02, D §Regole.
+
+2.2:
+- PE-CASA-001, PE-CASA-005, Global FAQ.
+  - Requisiti: RNF03.
+  - Parametri: help_object, screenshot.
+  - Source: R §RNF03.
+
+2.3: False.
+
+2.4:
+- PE-CASA-003, PE-CASA-005:
+  - Requisiti: RNF04.
+  - Parametri: DET, metodi_aggiuntivi.
+  - Source: R §RNF04.
+
+3.1: False.
+
+3.2:
+- PE-CASA-001, PE-CASA-003, PE-CASA-005, PE-CASA-006.
+  - Requisiti: RNF05, D §Modello dati.
+  - Parametri: FTR, modifiche.
+  - Source: D §Modello dati, §Impostazioni.
+
+3.3: False.
+
+4.1: False.
+
+4.2: False.
+
+**Checking Constraints:**
+- JSON format.
+- 14 sub-categories.
+- "presente": true if elements not empty.
+- "stimati": keys if estimated.
+- "fonte": short ref.
+- "evidenza": max 25 words.
+
+**Specifics for 1.1:**
+- PE-CASA-001:
+  - DET: description, amount, date, payer, category, roommates[], percentages[].
+  - Nesting: "percentuale... somma = 100". This is a dependency.
+  - Levels: 1 (if simple) or 2 (if percentage depends on sum).
+  - Let's assume 2 levels (Percentage sum check depends on entered percentages).
+  - DET count: description(1), amount(1), date(1), payer(1), category(1), roommates(1), percentages(1). Total 7 DET.
+  - Requirements: RF01.
+- PE-CASA-002:
+  - DET: amount(1).
+  - Requirements: RF03.
+- PE-CASA-006:
+  - DET: password(1), attempts(1).
+  - Requirements: RNF06.
+
+**Specifics for 1.2:**
+- PE-CASA-005:
+  - FTR: expense, share, refund, person.
+  - DET: balances.
+  - Tipo: Matematico.
+  - Requirements: RF05.
+
+**Specifics for 1.3:**
+- PE-CASA-003, PE-CASA-005:
+  - Transformation: Multilingual + Date/Currency.
+  - DET: date, amount, text.
+  - Requirements: RNF01, RNF04.
+
+**Specifics for 1.4:**
+- PE-CASA-003:
+  - SCU: PE-CASA-003 Server -> Server (Extra).
+  - DET: totali per categoria.
+  - FTR: expense, category.
+  - Requirements: RF04.
+
+**Specifics for 1.5:**
+- PEs using config: 001, 002, 003, 005.
+- Record: Person, Category.
+- Attributes: name, code, label_it, label_en.
+- Requirements: RNF05.
+
+**Specifics for 2.1:**
+- All PEs.
+- Properties: accessibility, layout, help.
+- Elements: button, text box, label, etc.
+- Requirements: RNF02.
+
+**Specifics for 2.2:**
+- FAQ page.
+- Help icon.
+- Requirements: RNF03.
+
+**Specifics for 2.4:**
+- PE-CASA-003, PE-CASA-005.
+- Output methods: Screen, PDF, CSV.
+- Additional methods: 2 (PDF, CSV).
+- Requirements: RNF04.
+
+**Specifics for 3.2:**
+- Index on Expense Date.
+- Update Person/Category from file.
+- Login Block table.
+- Requirements: RNF05, D §Modello dati.
+
+**Final check on JSON structure:**
+- Must be valid JSON.
+- Keys: "sottocategorie".
+- List of objects.
+- Each object: "codice", "presente", "elementi".
+- Elements: "scu", "requisiti", "parametri", "stimati", "fonte", "evidenza".
+- Ensure all 14 codes are present.
+- Order: 1.1 to 4.2.
+
+**Refinement on 1.1 Nesting:**
+- RF01: "percentuale per cinquilino e somma = 100".
+- This is a validation rule.
+- Levels: 1 (Sum check).
+- DETs: percentages[].
+- I will estimate DETs based on the fields.
+
+**Refinement on 1.2:**
+- Example B (GiroPalestre) had 1.2 for "ordinare i giri" (TSP).
+- Here: "pagamenti suggeriti... il più corto possibile".
+- This is a settlement optimization problem.
+- I will count it.
+
+**Refinement on 3.1:**
+- "layout fluido fino a 320 px".
+- This is responsive design (2.1).
+- No explicit "run on Windows, Linux, Mac" requirement.
+- So 3.1 is False.
+
+**Refinement on 3.2:**
+- "Indice sulla data delle spese" (Type 3).
+- "si aggiornano person e category" (Type 1 - Business/Ref tables).
+- "login_block" (Type 1 - Business table).
+- I will list these modifications.
+
+**Refinement on 1.5:**
+- "modificando un file... senza modificare il programma".
+- This is 1.5.
+- PEs: 001, 002, 003, 005.
+- I will list them.
+
+**Refinement on 1.4:**
+- "una partizione server in più solo per il processo elementare 'Visualizza statistiche spese'".
+- SCU: PE-CASA-003.
+- Source: Design §PARTIZIONI.
+
+**Refinement on 2.2:**
+- "icona '?' con spiegazione breve".
+- "pagina con almeno 3 domande frequenti".
+- Help Object: FAQ.
+- Help Item: FAQ page.
+- Help Object: Icon (Contextual Help).
+- I will count FAQ as one element, Icon as another.
+- SCU: "FAQ", "Aiuto".
+
+**Refinement on 2.1:**
+- RNF02: "Accessibilità WCAG 2.1 AA e Usabilità".
+- D: "Pagine con HTML semantico...".
+- Properties: Accessibility, Layout.
+- Elements: Button, Text, Label, etc.
+
+**Refinement on 2.4:**
+- RNF04: "scaricabili in PDF e CSV".
+- Output methods: Screen, PDF, CSV.
+- Additional: 2.
+- DETs: Data in the report/balance.
+
+**Refinement on 3.2:**
+- Modifications:
+  - Type 1 (Tables): Person, Category, Expense, Share, Refund, LoginBlock. (Updates from file).
+  - Type 3 (Index): Expense Date.
+  - Type 5 (Capacity): Not mentioned.
+  - Type 6 (Query): Not mentioned.
+- I will focus on Type 1 and 3.
+
+**Refinement on 1.3:**
+- RNF01: "formati di date e importi nel formato della lingua".
+- RNF04: "nella lingua dell'utente".
+- Transformation: Multilingual + Date/Currency.
+- DETs: Date, Amount, Text.
+- Level: Media (Multilingual).
+
+**Refinement on 4.1:**
+- Chart.js.
+- Is it a component? "Grafico con Chart.js".
+- Usually libraries are not counted unless they are complex components.
+- Example B counted a custom component.
+- I will mark 4.1 as False to be consistent with Example C and D.
+
+**Refinement on 2.3:**
+- No multiple input methods (Screen, File, etc.).
+- False.
+
+**Refinement on 4.2:**
+- No multiple interfaces (APIs).
+- False.
+
+**Final check on JSON keys:**
+- "codice", "presente", "elementi".
+- Inside "elementi": "scu", "requisiti", "parametri", "stimati", "fonte", "evidenza".
+- Ensure "stimati" is a list of strings.
+- Ensure "parametri" matches the catalog keys exactly.
+
+**1.1 Parameters:** "livelli_annidamento", "DET".
+**1.2 Parameters:** "FTR", "tipo_ep", "DET".
+**1.3 Parameters:** "trasformazione", "DET".
+**1.4 Parameters:** "FTR", "DET".
+**1.5 Parameters:** "record", "attributi".
+**2.1 Parameters:** "proprieta", "elementi_ui".
+**2.2 Parameters:** "help_object", "screenshot".
+**2.3 Parameters:** "DET", "metodi_aggiuntivi".
+**2.4 Parameters:** "DET", "metodi_aggiuntivi".
+**3.1 Parameters:** "categoria_piattaforme", "piattaforme".
+**3.2 Parameters:** "RET", "DET", "modifiche".
+**3.3 Parameters:** "FTR", "DET".
+**4.1 Parameters:** "tipo_componente", "componenti".
+**4.2 Parameters:** "direzione", "DET", "interfacce_aggiuntive".
+
+**Constructing the JSON.**

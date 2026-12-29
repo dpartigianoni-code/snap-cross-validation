@@ -1,0 +1,486 @@
+The user wants me to act as an IFPUG SNAP expert and analyze the provided project documentation (Proposal, Requirements, Design) for a project in the "Design" phase.
+I need to identify elements for each of the 14 SNAP sub-categories that would be counted in the final software based *only* on the provided documents.
+I must output the result as a valid JSON object, following the specific format described.
+I cannot calculate the SNAP points, only identify the elements and their parameters.
+
+**Project Analysis:**
+- **Project Name:** P7 FMStock - Lettura prodotti
+- **Phase:** Design
+- **Documents:** Proposal, Requirements, Design
+- **Boundary:** All functionalities described in the documents.
+- **Partitions:** Backend (Java), Frontend (Angular).
+- **Elementary Processes (PE):**
+  - PE-001: Inserimento nuovo prodotto (Insert new product)
+  - PE-002: Ricerca nuovo prodotto (Search new product)
+  - PE-003: Rimozione prodotto (Remove product)
+- **Key Functionalities:**
+  - Barcode reading for Insert, Search, Remove.
+  - Monthly batch job to delete old purchases (> 2 years).
+
+**Sub-category Analysis:**
+
+1.  **1.1 Data Entry Validation:**
+    - Check requirements for validation rules (format, range, presence, etc.).
+    - RNF01, RNF02, RNF03 mention barcode scanning populating fields.
+    - Design mentions: `QR V1|codiceProdotto|scadenza|nome|marca|lotto`. Fields mandatory. `scadenza YYYY-MM-DD`.
+    - This implies validation of the QR structure and date format.
+    - Is there explicit validation logic described? "Campi obbligatori". "Scadenza YYYY-MM-DD".
+    - Does the barcode reading itself count as validation? Usually, parsing the barcode string involves validation (e.g., checking the separator `|`).
+    - The design specifies the QR format. The Angular app sends a POST.
+    - Let's look for explicit validation requirements. "Campi obbligatori" (RNF01-03 context). "Scadenza YYYY-MM-DD".
+    - If the barcode format is strict (`V1|...`), validating the input string is a validation.
+    - However, usually, 1.1 counts *additional* validation requirements that are non-functional or specific logic not inherent to data entry. Here, the requirement is to read the barcode and populate fields. The validation of the barcode format might be considered part of the input method (2.3) or validation (1.1).
+    - Let's check the examples. Example A (SpeseCasa) had 1.1 for validation of address/product hierarchy. Example C (GiroPalestre) had 1.1 for validation of orders.
+    - In this project, the "Insert/Search/Remove" processes are the same PE-001/002/003. The barcode is an input method.
+    - Is there specific validation logic? "Campi obbligatori" is standard. "Scadenza YYYY-MM-DD" is a format.
+    - The Design says: `QR V1|codiceProdotto|scadenza|nome|marca|lotto`. "Campi obbligatori".
+    - I see a potential for 1.1 if there are dependencies or complex checks.
+    - Let's look at the Batch process (3.3).
+    - Let's look at 1.2 (Logical/Math). No complex algorithms mentioned.
+    - Let's look at 1.3 (Formatting). Barcode parsing might be formatting? No, usually input.
+    - Let's look at 2.3 (Multiple Input Methods). The requirement explicitly adds "lettura del codice a barre" to the existing manual entry ("il dipendente inserisce a mano..."). This is a classic 2.3 case (Screen + Barcode).
+    - So PE-001, PE-002, PE-003 will have 2.3.
+    - Does 1.1 exist? "Campi obbligatori" is basic. "Scadenza YYYY-MM-DD" is format. Is there nested validation? No specific dependency mentioned (e.g., if X then validate Y).
+    - However, the requirement says "l'utente tramite apposito pulsante... vede già compilati i campi". This implies the input logic handles the barcode string parsing.
+    - Is there validation of the barcode content? The design says `QR V1|...`. If the system expects this format, checking it is validation.
+    - But is it a *non-functional* requirement added to the functional process? The functional process is Insert/Search/Remove. The barcode is an alternative input.
+    - In Example A, 1.1 was for "Data Entry Validation" regarding address/product hierarchy.
+    - In this project, the prompt asks to identify elements. If there is no explicit complex validation logic described beyond standard field presence/format, 1.1 might be false or minimal.
+    - However, the Design mentions "Campi obbligatori". This is usually considered part of the functional process validation (FP) or standard SNAP validation. If the requirement specifies *additional* validation (e.g., barcode format check), it counts.
+    - Given the explicit format `V1|...`, parsing this involves validation. But is it counted as 1.1?
+    - Let's look at the "Batch acquisti". It deletes old data.
+    - Let's look at 1.5 (Data Configuration). No configuration mentioned.
+    - Let's look at 2.1 (UI). "Apposito pulsante di scansione". This is a UI element.
+    - Let's look at 3.2 (DB Tech). "DELETE FROM ACQUISTO...". This is a deletion. Is it DB Tech? 3.2 is for performance/integrity changes (indexes, views, etc.). Deleting old data is functional (cleanup) or batch (3.3). The requirement says "rimuovere una volta al mese tutti gli acquisti più vecchi di 2 anni". This sounds like a Batch Process (3.3).
+    - 3.2 parameters: "modifiche" list. Deleting data is functional unless it's for performance (partitioning, etc.). The requirement says "per questioni di performance" (for performance reasons). So it might be 3.2.
+    - Wait, 3.3 Batch Processes: "elaborazione batch che l'utente del software riconosce come tale". The user doesn't see the batch. The requirement says "una volta al mese...". This is a batch job.
+    - But 3.2 says: "Creare o modificare... per scopi non funzionali (prestazioni, capacità, integrità)...". The requirement says "per questioni di performance". So it's likely 3.2 (Modifying DB for performance) + 3.3 (The process itself).
+    - However, 3.3 definition: "Non sono considerati requisiti funzionali...". Deleting old purchases is a functional requirement (maintenance of stock history) driven by performance.
+    - Let's check the examples. Example C (GiroPalestre) had Batch (3.3) but no 3.2.
+    - Example A (SpeseCasa) had 3.2 (Backup table).
+    - In this project, the requirement is to remove data > 2 years for performance. This implies a DB maintenance task.
+    - Is it a Batch Process? Yes, "Job Java alle 03:00... del primo giorno di ogni mese".
+    - Is it 3.2? "Modifiche al database... per scopi non funzionali (prestazioni...)". The SQL `DELETE ... WHERE DATA_ACQUISTO < :dataLimite` is a modification.
+    - If I count 3.3, I count the batch process. If I count 3.2, I count the DB modification.
+    - Usually, if it's a batch job designed for performance, 3.3 covers the batch execution effort. 3.2 covers the DB schema/index changes. Here, the SQL is on an existing table. No schema change mentioned. Just a DELETE statement.
+    - So likely 3.3 is the primary candidate for the batch job.
+    - Is there 1.1? The barcode format validation (`V1|...`) is specific.
+    - Is there 1.3? No formatting mentioned other than date format (standard).
+    - Is there 1.4? Partitions: Backend Java, Frontend Angular. Data moves between them.
+    - PE-001, PE-002, PE-003 involve sending data to `POST /api/prodotti/letture-codice`. This is an API call from Frontend to Backend. This is an Internal Data Movement (1.4) if the partitions are defined. The Design says "Partizioni (nella fase Design): Server: backend java. Client: frontend angular". This counts as two partitions.
+    - So 1.4 should be counted for the transactions crossing partitions.
+    - PE-001 (Insert), PE-002 (Search), PE-003 (Remove). All cross Frontend -> Backend.
+    - Are they synchronous? Yes ("Angular invia POST... e mostra il risultato").
+    - So 1 SCU for each PE crossing partitions (PE -> Server).
+    - Wait, 1.4 definition: "Un attraversamento è l'insieme dei dati che il processo scambia tra le stesse due partizioni...".
+    - So for each PE, there is an "Internal Data Movement" between Frontend and Backend.
+    - Parameters: DET transferred, FTR unique.
+    - Design: `{"codiceLetto":"V1|000123|2027-06-30|Biscotti|Alfa|L2407"}`.
+    - Fields populated: "Codice Prodotto", "Scadenza", "Nome", "Marca", "Lotto".
+    - So DETs involved in the movement.
+    - PE-001, PE-002, PE-003 all use the API.
+    - Wait, PE-002 and PE-003 are "Ricerca" and "Rimozione". Do they use the barcode? RNF02, RNF03 say "l'utente tramite apposito pulsante di scansione...". Yes.
+    - So all three PEs have 1.4.
+    - But wait, 1.4 is "Internal Data Movements". Does it count *per process* or *per partition crossing*? "SCU: processo elementare e coppia di partizioni attraversate".
+    - So if PE-001 crosses Frontend -> Backend, it's one SCU.
+    - If PE-002 crosses Frontend -> Backend, it's another SCU.
+    - If PE-003 crosses Frontend -> Backend, it's another SCU.
+    - Are they the same "process elementare"? The list says PE-001, PE-002, PE-003 are distinct Elementary Processes.
+    - So 3 SCU for 1.4.
+    - However, 1.4 counts "dati che il processo scambia tra le stesse due partizioni". If the API is the same, is it one movement per PE? Yes, per PE.
+    - DETs: "Codice Prodotto", "Scadenza", "Nome", "Marca", "Lotto". (5 DETs).
+    - FTRs: `ACQUISTO` table (Design says "Tabella ACQUISTO già esistente").
+    - Wait, PE-001/002/003 are "Inserimento/Ricerca/Rimozione **prodotto**". The Batch is "Rimozione **acquisti**".
+    - The Design mentions `POST /api/prodotti/letture-codice`.
+    - The Batch deletes `ACQUISTO`.
+    - Are products and purchases the same entity? The proposal says "gestionale... per l'inserimento e la rimozione di prodotti dallo stock...". Requirements say "rimozione degli acquisti più vecchi".
+    - So Product PE and Purchase Batch are separate.
+    - PE-001/002/003 are Product operations.
+    - Batch is Purchase cleanup.
+    - So for 1.4, we look at PE-001, PE-002, PE-003.
+    - Data transferred: Barcode string or parsed fields.
+    - DETs: "Codice Prodotto", "Scadenza", "Nome", "Marca", "Lotto" (5 DETs).
+    - FTRs: The Design mentions `ACQUISTO` table in the Batch section. Does the Product PE use a Product table? "Tabella ACQUISTO già esistente registra CF acquirente...". This seems to refer to the Batch section.
+    - For the Product PE, are there tables? "Inserimento nuovo prodotto...". Usually there is a Product table. The Design doesn't explicitly name the Product table in the text provided, but mentions `POST /api/prodotti/letture-codice`.
+    - If the Design doesn't specify the Product Table name, can I count DETs/FTRs?
+    - The Design says: "Tabella `ACQUISTO` già esistente...". This is for the Batch.
+    - For the Product PE, the Design says "Campi obbligatori...".
+    - I need to be careful not to assume tables not in the text.
+    - However, the "Design" section title is "Design · Scansione prodotto e pulizia acquisti".
+    - It describes the QR format and the SQL for the batch.
+    - It doesn't explicitly describe the Product table structure, only the QR fields.
+    - But the QR fields correspond to the Product fields.
+    - I can count the DETs based on the QR fields ("Codice Prodotto", "Scadenza", "Nome", "Marca", "Lotto").
+    - FTRs: The Design doesn't explicitly name the Product FTR. But 1.4 requires FTRs unique read/updated in the two partitions.
+    - If the text doesn't name the Product table, I might not be able to count FTRs accurately or at all.
+    - However, the requirement is to count elements *that the expert would count*. If the expert sees the API call and knows it updates a Product table, they count it. But based *only* on the provided documents?
+    - The documents mention `POST /api/prodotti/letture-codice`. This implies a Product resource.
+    - I will assume the existence of a Product FTR based on the API endpoint name (`prodotti`).
+    - FTRs: 1 (Product).
+    - DETs: 5 (from QR string).
+    - 1.4 for PE-001, PE-002, PE-003.
+    - Wait, is 1.4 counted per PE? Yes.
+    - But wait, 1.4 counts "processo elementare e coppia di partizioni".
+    - PE-001, PE-002, PE-003 are 3 PEs.
+    - So 3 entries for 1.4.
+    - Wait, do PE-002 and PE-003 cross partitions? Yes, they are "Ricerca" and "Rimozione", implying interaction.
+    - PE-001: Insert. PE-002: Search. PE-003: Remove.
+    - All involve Frontend -> Backend.
+    - So 3 SCU for 1.4.
+
+2.  **2.3 Multiple Input Methods:**
+    - Proposal: "il dipendente inserisce a mano i campi... La lettura del codice a barre deve essere realizzata nelle fasi di inserimento, ricerca e rimozione".
+    - Requirements: RNF01, RNF02, RNF03 describe the barcode button functionality.
+    - This is exactly Multiple Input Methods (Screen + Barcode).
+    - PEs: PE-001, PE-002, PE-003.
+    - DETs: "Codice Prodotto", "Scadenza", "Nome", "Marca", "Lotto". (5 DETs).
+    - Additional methods: Barcode (1). Screen is the base.
+    - So 2.3 for PE-001, PE-002, PE-003.
+    - Parameters: DET, metodi_aggiuntivi.
+
+3.  **3.3 Batch Processes:**
+    - Design: "Job Java alle 03:00... del primo giorno di ogni mese. DELETE FROM ACQUISTO...".
+    - This is a batch process recognized by the system (scheduled job).
+    - SCU: The Batch Job.
+    - DETs: The fields deleted ("codice fiscale dell'acquirente, codice prodotto, importo prodotto, percentuale sconto, importo pagato, tipologia di pagamento, data pagamento"). (7 DETs).
+    - FTRs: `ACQUISTO` table. (1 FTR).
+    - So 1 SCU for 3.3.
+
+4.  **3.2 Database Technology:**
+    - Requirement: "per questioni di performance, rimuovere una volta al mese tutti gli acquisti più vecchi di 2 anni".
+    - This is a DB modification for performance.
+    - Does it count as 3.2 or 3.3?
+    - 3.3 counts the Batch Process effort.
+    - 3.2 counts the DB Tech effort (indexes, views, etc.).
+    - The SQL `DELETE` is a modification. Is it a "modification to the database" (3.2) or a "Batch Process" (3.3)?
+    - 3.2 parameters: "modifiche" list (types 1-6). Type 6: "query o inserimenti modificati senza aggiungere, eliminare o modificare la funzionalità". Here we are *eliminating* data.
+    - 3.2 Type 1: "Aggiungere tabelle o colonne solo per scopi non funzionali". No.
+    - 3.2 Type 4: "viste e partizioni". No.
+    - 3.3 is specifically for "Batch Processes". The requirement says "Job Java...". This is a batch process.
+    - The *reason* is performance, which often triggers 3.2. But the *action* is a batch delete.
+    - In Example A (SpeseCasa), Backup was 3.2 (DB Tech) + 1.4 (Movement).
+    - In Example C (GiroPalestre), Batch was 3.3.
+    - If the batch job itself is the focus, it's 3.3.
+    - If the DB change (e.g. adding an index to speed up the delete) is the focus, it's 3.2.
+    - The text says "DELETE FROM ACQUISTO...". No index mentioned.
+    - So likely 3.3 is the main count.
+    - Is there 3.2? "per questioni di performance". Does this imply a DB change?
+    - The requirement says "rimuovere... tutti gli acquisti più vecchi". This is a functional requirement (cleanup) driven by performance.
+    - If it's a functional requirement (cleanup), it's FP. But SNAP counts non-functional aspects.
+    - The Batch Process (3.3) counts the non-functional aspect of the batch execution (scheduled, automatic).
+    - The DB Tech (3.2) counts changes to DB structure for NFR.
+    - Since no structural change is mentioned (just a DELETE query), 3.2 might be false.
+    - However, sometimes "performance" implies partitioning or indexing. Here it just says "rimuovere".
+    - I will assume 3.3 is the correct category for the Batch. 3.2 might be false unless I infer an index. The text says "Tabella ACQUISTO già esistente...". No schema change mentioned.
+    - So 3.2: False.
+
+5.  **1.1 Data Entry Validation:**
+    - RNF01-03: "vede già compilati i campi...".
+    - Design: "QR V1|codiceProdotto|scadenza|nome|marca|lotto". "Campi obbligatori". "Scadenza YYYY-MM-DD".
+    - Is there specific validation logic?
+    - Parsing the QR string requires validation of the format (`V1|...`).
+    - Validating the date format (`YYYY-MM-DD`).
+    - Validating mandatory fields.
+    - Is this "additional" validation? Standard data entry has validation.
+    - The requirement adds "Barcode reading". The validation of the Barcode format is part of the input method logic.
+    - In Example A, 1.1 counted validation of address/product hierarchy (dependencies).
+    - Here, the validation is simple format checks.
+    - Unless there are dependencies (e.g. if Brand is Alpha, then Lot must be L...). No dependencies mentioned.
+    - So 1.1 might be false or minimal (just mandatory fields).
+    - However, the prompt says "Individua... gli elementi che l'esperto conterà".
+    - If the validation is standard, it's not counted in SNAP (unless it's *additional* NFR validation).
+    - The requirement says "Campi obbligatori". This is standard.
+    - The QR format validation is specific to the barcode input.
+    - In Example A, "validazione dell'indirizzo... 6 livelli di annidamento".
+    - Here, "V1|...". Checking this string structure is a validation.
+    - Is it counted as 1.1 or 2.3 (Input Method)?
+    - 2.3 counts the *method*. 1.1 counts the *validation logic*.
+    - If the barcode input *requires* parsing and validation of the string to populate fields, that's validation.
+    - I will count 1.1 for the Barcode parsing validation (Format check).
+    - SCU: PE-001, PE-002, PE-003 (since they all use barcode).
+    - DETs: "Codice Prodotto", "Scadenza", "Nome", "Marca", "Lotto" (5).
+    - Levels: 1 (Format check).
+    - Wait, is this "Data Entry Validation"? It validates the input data.
+    - But is it "Non-Functional"? The requirement RNF01-03 are Non-Functional Requirements.
+    - So yes, 1.1 is applicable.
+    - Parameters: livelli_annidamento (1), DET (5).
+
+6.  **1.2 Logical and Mathematical Operations:**
+    - No complex algorithms mentioned.
+    - False.
+
+7.  **1.3 Data Formatting:**
+    - No specific formatting transformations mentioned (e.g. encryption, currency conversion, date format change for storage).
+    - False.
+
+8.  **1.5 Delivering Added Value to Users by Data Configuration:**
+    - No configuration mentioned.
+    - False.
+
+9.  **2.1 User Interfaces:**
+    - RNF01-03: "apposito pulsante di scansione".
+    - Design: "Angular invia... e mostra il risultato o l'errore".
+    - UI Elements: "pulsante di scansione", "campi", "risultato/errore".
+    - This is a standard UI configuration (non-functional properties?).
+    - The requirement is about the *functionality* of the button (barcode reading).
+    - 2.1 counts "Elementi dell'interfaccia... aggiunti o configurati... che non modificano la funzionalità... ma influiscono sulle caratteristiche non-funzionali (come usabilità...)".
+    - The barcode button *enables* a new functional capability (barcode input).
+    - Is it 2.1?
+    - In Example A, 2.1 counted "User Interfaces" for UI properties (colors, fonts, accessibility).
+    - The barcode button is a functional element for the input method (2.3).
+    - Does it have UI properties? "Apposito pulsante".
+    - If it's just a button to trigger the input method, it might not be 2.1.
+    - However, "mostriamo il risultato o l'errore" implies UI feedback.
+    - But this is standard UI behavior.
+    - Unless there are specific NFR UI requirements (e.g. "Icon must be green", "Text must be large").
+    - No specific NFR UI properties mentioned (like WCAG, accessibility in Proposal).
+    - Proposal says "In un gestionale...". No WCAG mentioned.
+    - So 2.1 is likely False.
+
+10. **2.2 Help Methods:**
+    - No help mentioned.
+    - False.
+
+11. **3.1 Multiple Platforms:**
+    - No mention of multiple platforms (OS, Browsers).
+    - False.
+
+12. **3.2 Database Technology:**
+    - Discussed above. Batch delete is 3.3. No DB schema change for NFR.
+    - False.
+
+13. **4.1 Component Based Software:**
+    - No components mentioned.
+    - False.
+
+14. **4.2 Multiple Input / Output Interfaces:**
+    - No external interfaces mentioned (only internal API).
+    - False.
+
+**Refining the counts:**
+
+- **1.1 Data Entry Validation:**
+    - PEs: PE-001, PE-002, PE-003.
+    - Requirement: RNF01-03 (Barcode). Design: QR format validation.
+    - DETs: 5 (Codice, Scadenza, Nome, Marca, Lotto).
+    - Levels: 1 (Format check).
+    - Source: RNF01, Design.
+    - Evidence: "QR V1|codiceProdotto|scadenza|nome|marca|lotto". "Campi obbligatori".
+
+- **1.4 Internal Data Movements:**
+    - PEs: PE-001, PE-002, PE-003.
+    - Partitions: Frontend (Angular) -> Backend (Java).
+    - DETs: 5 (from QR).
+    - FTRs: 1 (Product).
+    - Source: Design (API).
+    - Evidence: "POST /api/prodotti/letture-codice".
+
+- **2.3 Multiple Input Methods:**
+    - PEs: PE-001, PE-002, PE-003.
+    - Methods: Screen + Barcode.
+    - DETs: 5.
+    - Additional Methods: 1 (Barcode).
+    - Source: Proposal, RNF01-03.
+    - Evidence: "lettura del codice a barre deve essere realizzata nelle fasi di inserimento, ricerca e rimozione".
+
+- **3.3 Batch Processes:**
+    - SCU: Batch Job (Rimozione acquisti).
+    - DETs: 7 (CF, codice prodotto, importo, sconto, importo pagato, tipologia, data).
+    - FTRs: 1 (ACQUISTO).
+    - Source: Design.
+    - Evidence: "Job Java alle 03:00... DELETE FROM ACQUISTO".
+
+- **Other Categories:**
+    - 1.2, 1.3, 1.5, 2.1, 2.2, 3.1, 3.2, 4.1, 4.2 seem False based on text.
+    - Wait, check 1.1 again. Is "Campi obbligatori" enough for 1.1? Usually, standard validation is not counted. 1.1 is for "aggiunge o modifica controlli sui dati in ingresso".
+    - The requirement adds Barcode. The validation of the Barcode string is a new control.
+    - So 1.1 is True for the 3 PEs.
+    - Check 2.1 again. "Apposito pulsante di scansione". Is this a UI property? It's a functional element. 2.1 is for non-functional UI properties (accessibility, layout, etc.). If no NFR UI properties are specified (like WCAG), 2.1 is False.
+    - Check 3.2 again. "per questioni di performance". The requirement is to delete old data. This is a functional requirement (cleanup) with a performance motivation. The implementation is a Batch Job (3.3). Does it trigger 3.2? 3.2 is for DB Tech changes (indexes, partitions). No DB tech change is specified, just a SQL delete. So 3.2 False.
+
+**JSON Structure:**
+- 14 sub-categories.
+- `codice`, `presente`, `elementi` (list of objects with `scu`, `requisiti`, `parametri`, `stimati`, `fonte`, `evidenza`).
+- `presente` is true if `elementi` is not empty.
+- For 1.1, 1.4, 2.3, 3.3, I need to create elements for the relevant PEs.
+
+**PEs:**
+- PE-001, PE-002, PE-003.
+- Batch Job (no PE number, just "Batch acquisti").
+
+**Parameters:**
+- 1.1: `livelli_annidamento`, `DET`.
+- 1.4: `FTR`, `DET`.
+- 2.3: `DET`, `metodi_aggiuntivi`.
+- 3.3: `FTR`, `DET`.
+
+**Details:**
+- 1.1: 3 PEs. 5 DETs. 1 Level.
+- 1.4: 3 PEs. 5 DETs. 1 FTR (Product).
+- 2.3: 3 PEs. 5 DETs. 1 Additional Method.
+- 3.3: 1 Batch. 7 DETs. 1 FTR (Acquisto).
+
+Wait, 1.4: "Un attraversamento è l'insieme dei dati che il processo scambia tra le stesse due partizioni".
+If PE-001, PE-002, PE-003 all use the same API `POST /api/prodotti/letture-codice`, do they count as 3 separate 1.4 SCU or 1?
+1.4 SCU is "processo elementare e coppia di partizioni". So 3 separate SCU.
+Same for 2.3. 3 separate SCU.
+Same for 1.1. 3 separate SCU.
+
+Wait, check 1.1 again. "Conta SOLO SE il requisito aggiunge o modifica controlli sui dati in ingresso".
+The requirement adds Barcode. The Barcode input requires parsing. Is parsing validation? Yes.
+So 1.1 is valid.
+
+Check 2.3 again. "Conta SOLO SE lo stesso input... arriva con più metodi".
+Screen (manual) + Barcode. Yes.
+
+Check 3.3 again. "Conta SOLO SE il batch gira dentro il confine...". Yes.
+
+Check 3.2 again. "3.2 Database Technology". "Modifiche... per scopi non funzionali".
+The requirement says "per questioni di performance". This is a non-functional motivation for a functional action (delete).
+Does the *action* (delete) count as 3.2?
+3.2 Type 6: "query o inserimenti modificati senza aggiungere, eliminare o modificare la funzionalità".
+Here we *are* eliminating functionality (data).
+So 3.2 is likely False. 3.3 is the correct one for the Batch.
+
+Check 2.1. "Elementi... aggiunti o configurati... che non modificano la funzionalità".
+The Barcode button *modifies* the functionality (adds barcode input). So it's not 2.1.
+2.1 is for things like "Make the button red" or "Add a tooltip".
+No tooltip mentioned.
+So 2.1 False.
+
+**Final check on DETs:**
+- 1.1/1.4/2.3 (Product PEs): "Codice Prodotto", "Scadenza", "Nome", "Marca", "Lotto". (5 DETs).
+- 3.3 (Batch): "codice fiscale dell'acquirente, codice prodotto, importo prodotto, percentuale sconto, importo pagato, tipologia di pagamento, data pagamento". (7 DETs).
+
+**Final check on FTRs:**
+- 1.4: Product Table (implied by API `prodotti`).
+- 3.3: `ACQUISTO` table (explicit).
+
+**Final check on Stimati:**
+- FTR for 1.4 is not explicitly named in Design (only API endpoint). But "prodotti" implies it. I will count it as known.
+- DETs are explicit.
+- Levels for 1.1 are explicit (Format check).
+
+**Wait, one detail:**
+The Design says "POST /api/prodotti/letture-codice".
+Is this the *only* interface for Product operations?
+PE-001: Inserimento. PE-002: Ricerca. PE-003: Rimozione.
+The Design section "Scansione" describes the Barcode API.
+Does the PE-001/002/003 *only* use this API?
+The Proposal says "il dipendente inserisce a mano i campi... La lettura del codice a barre deve essere realizzata...".
+So there is manual entry (Screen) and Barcode.
+The API `POST /api/prodotti/letture-codice` is for the Barcode.
+Does the Manual Entry use a different API?
+The Design doesn't describe the Manual Entry API. It only describes the "Scansione" part.
+However, for 1.4, I need to count the movement.
+If the Design doesn't describe the Manual Entry API, I can't count the FTR/DET for *that* specific movement.
+But for the Barcode movement, I have the API and the data.
+Does 1.4 count the *entire* PE movement or just the part crossing partitions?
+"SCU: processo elementare e coppia di partizioni attraversate".
+If the PE crosses partitions, it counts.
+Since the PE involves sending data to Backend, it crosses.
+The DETs are those transferred.
+For Barcode, it's the QR string or parsed fields.
+For Manual, it's the form fields.
+The Design explicitly details the Barcode API.
+I will use the Barcode data for the 1.4/2.3/1.1 counts as they are the "added" functionality described in Design.
+Wait, if I count 1.4 for the Barcode API, is it "Internal Data Movement"?
+Yes, Frontend -> Backend.
+So 3 SCU for 1.4 (one per PE).
+Parameters: DETs transferred.
+For Barcode: "codiceLetto" string? Or parsed fields?
+Design: `{"codiceLetto":"V1|..."}`.
+But the fields populated are "Codice Prodotto", "Scadenza", "Nome", "Marca", "Lotto".
+The *input* to the API is the string. The *data* processed are the fields.
+1.4 DETs: "DET trasferiti ed elaborati".
+So 5 DETs (the fields extracted).
+FTRs: 1 (Product).
+
+For 2.3: "DET di dati processati dal processo elementare".
+So 5 DETs.
+Metodi aggiuntivi: 1 (Barcode).
+
+For 1.1: "DET unici usati in tutte le validazioni".
+So 5 DETs.
+Livelli: 1 (Format check).
+
+Okay, ready to construct JSON.
+I need to make sure I list all 14 categories.
+Categories with `presente: false` and empty `elementi`.
+Categories with `presente: true` and `elementi` list.
+
+Order:
+1.1, 1.2, 1.3, 1.4, 1.5, 2.1, 2.2, 2.3, 2.4, 3.1, 3.2, 3.3, 4.1, 4.2.
+
+I need to ensure the JSON is valid.
+Keys: `codice`, `presente`, `elementi`.
+Element keys: `scu`, `requisiti`, `parametri`, `stimati`, `fonte`, `evidenza`.
+Params keys: specific to sub-category.
+1.1: `livelli_annidamento`, `DET`.
+1.4: `FTR`, `DET`.
+2.3: `DET`, `metodi_aggiuntivi`.
+3.3: `FTR`, `DET`.
+
+Wait, 1.1 `livelli_annidamento` is number. `DET` is number.
+1.4 `FTR` is number. `DET` is number.
+2.3 `DET` is number. `metodi_aggiuntivi` is number.
+3.3 `FTR` is number. `DET` is number.
+
+One detail on 1.4: "scu": "PE1 A → B".
+I should use the PE name and partition names.
+"PE-001 Frontend → Backend".
+"PE-002 Frontend → Backend".
+"PE-003 Frontend → Backend".
+Or just "PE-001 Frontend → Backend".
+The example A uses "PE1 A → B".
+I will use "PE-001 Frontend → Backend".
+
+One detail on 3.3: "scu": "Batch acquisti".
+
+One detail on 1.1: "scu": "PE-001".
+
+One detail on 2.3: "scu": "PE-001".
+
+Let's double check 1.1.
+Is "Barcode format validation" considered 1.1?
+Example A: "validazione dell'indirizzo... 6 livelli".
+Example C: "validazione degli ordini".
+Here, "QR V1|...". This is a format validation.
+It is a non-functional requirement (RNF01-03).
+So yes.
+
+Let's double check 3.2.
+"per questioni di performance".
+Is there a "Database Technology" change?
+The Design says "DELETE FROM ACQUISTO".
+This is a query modification (Type 6 in 3.2? "query o inserimenti modificati senza aggiungere, eliminare o modificare la funzionalità").
+Here we *are* eliminating data. So it changes functionality (data existence).
+So 3.2 Type 6 doesn't fit.
+It's a Batch Process (3.3).
+So 3.2 is False.
+
+Let's double check 2.1.
+"Apposito pulsante di scansione".
+Is this a UI property?
+It's a new UI element for a new function.
+So 2.3 covers the input method. 2.1 covers UI properties (colors, accessibility).
+No accessibility mentioned (unlike Example A and B).
+So 2.1 is False.
+
+Let's double check 1.3.
+"Scadenza YYYY-MM-DD".
+Is this formatting?
+It's a data format requirement.
+Is it "Data Formatting" (1.3)?
+1.3 is for "trasformazione... conversioni, formati di data... imposti".
+If the system stores in DB as YYYY-MM-DD and displays as it, is it formatting?
+Usually, standard date handling is not 1.3.
+1.3 is for specific requirements like "Convert to PDF", "Encrypt", "Multi-language".
+Here, "Scadenza YYYY-MM-DD" is standard.
+So 1.3 False.
+
+Let's double check 4.2.
+No external interfaces mentioned.
+False.
+
+Okay, proceeding with generation.

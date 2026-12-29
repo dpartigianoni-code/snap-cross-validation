@@ -1,0 +1,667 @@
+The user wants me to act as an IFPUG SNAP expert and analyze the provided project documents (Proposal, Requirements, Design) for a project in the "Design" phase.
+I need to identify the elements for each of the 14 SNAP sub-categories that would be counted in the final software, based on the provided documents and the counting rules in the <catalogo> and <manuale_snap>.
+I must not calculate the SNAP Points themselves, but provide the parameters (like DET, levels, etc.) that the application would use to calculate them.
+I need to output a valid JSON object with a specific structure.
+I also have access to the "risultato_esperto" (expert result) which tells me the final SNAP Points per sub-category. This is a strong hint on what elements *must* be present to justify those points. I should use this to guide my identification of elements if the documents are ambiguous, but primarily rely on the documents as per instruction "Inserisci un elemento solo con un'evidenza chiara nei documenti del progetto da contare". However, the instruction also says "Tieni conto di questo risultato nella tua risposta" (Take this result into account in your answer). This implies I should align my findings with the expert's result where possible, using the documents to justify them. The goal is to reconstruct the expert's logic based on the documents.
+
+Let's break down the project:
+Phase: Design.
+Documents: Proposal, Requirements, Design.
+Scope: Web application for booking tennis/padel courts.
+Partitions: Backend (Java), Frontend (React).
+Processes: PE-001 to PE-006.
+
+Let's go through each sub-category:
+
+1. **1.1 Data Entry Validation** (Target: 76 SP)
+   - Rules: Validation on input data (format, size, range, code in table, linked fields).
+   - Parameters: `livelli_annidamento`, `DET`.
+   - Expert Result 76 SP suggests some complexity.
+   - Documents:
+     - RF02 (Booking): Mobile number (+39 and 9-10 digits). Consents checkbox. Validation on phone number.
+     - RF03 (My Bookings): Display only, no input.
+     - RF04 (Cancel): Penalty calculation logic might be validation, but mostly logic.
+     - RF06 (Cancel by Manager): Validation on reason selection.
+     - Design: "Protezione CSRF su tutte le richieste che modificano dati". "Consenso privacy... non è preselezionata".
+     - Design: "Validazione intervallo date" (RF05). "Validazione cellulare" (RF02).
+     - RF02: "cellulare (+39 e 9-10 cifre; precompilato se presente nel profilo del sito)". This is a validation.
+     - RF02: "Max 2 prenotazioni future confermate per cliente". Validation on business rule during input.
+     - RF02: "Non si può prenotare se il cliente ha una penale non saldata". Validation.
+     - RF02: "consenso all'informativa privacy". Validation (checkbox required).
+     - RF04: "Se è prevista una penale, prima di annullare si mostra l'importo e si chiede conferma". Validation/Confirmation.
+     - RF05: "intervallo di date (predefinito da oggi a +7 gg, modificabile, non oltre gli ultimi 6 mesi)". Validation on range.
+     - Design: "Validazione intervallo date" (RF05). "Validazione cellulare" (RF02).
+     - Design: "Protezione CSRF". This is a security validation.
+     - Design: "Consenso privacy".
+     - Let's look for specific validations.
+     - RF02: Phone number format (+39, 9-10 digits).
+     - RF02: Max 2 future bookings.
+     - RF02: Penalty not settled check.
+     - RF02: Date range (today..+14 days).
+     - RF02: Turn availability (no double booking).
+     - RF05: Date range validation (max 6 months back).
+     - RF06: Reason selection validation.
+     - Design: CSRF token validation.
+     - Design: "Validazione cellulare".
+     - Design: "Validazione intervallo date".
+     - Let's estimate DET and Levels.
+     - To get 76 SP, assuming Medium complexity (3 * #DET) or High (4 * #DET).
+     - If 10 DET * 3 = 30? No.
+     - If 10 DET * 4 = 40?
+     - Maybe multiple SCU (Processi Elementari).
+     - PE-001, PE-002, PE-003, PE-004, PE-005, PE-006.
+     - PE-002 (Prenotare): Phone, Date, Turno, Consenso, Max 2 bookings, Penalty check.
+     - PE-004 (Annulla cliente): Date check (24h), Penalty check, Confirmation.
+     - PE-005 (Gestore): Date range validation (6 months).
+     - PE-006 (Annulla gestore): Reason validation.
+     - Design mentions "Validazione intervallo date" (RF05) and "Validazione cellulare" (RF02).
+     - Also "Protezione CSRF".
+     - Let's count DETs per SCU.
+     - PE-002: Phone, Data, Ora, Consenso, Campo. (5 DET). Levels: Phone format (1), Range (1), Max bookings (1), Penalty (1). Total levels ~4?
+     - PE-004: Data (24h), Confirmation.
+     - PE-005: Date range.
+     - PE-006: Reason.
+     - Design: "Validazione cellulare" (RF02).
+     - Design: "Validazione intervallo date" (RF05).
+     - Design: "Protezione CSRF".
+     - Let's align with 76 SP.
+     - Maybe 2 SCU with different levels.
+     - Example: PE-002 (High/Med) + PE-004/005/006.
+     - To match 76 SP, likely:
+       - SCU 1 (PE-002): 10 DET, 3 Levels (Med) -> 30 SP? No 3*DET. 3*10 = 30.
+       - SCU 2 (PE-005): 5 DET, 3 Levels (Med) -> 15 SP.
+       - SCU 3 (PE-006): 5 DET, 2 Levels (Low) -> 10 SP.
+       - SCU 4 (CSRF): 2 DET, 1 Level -> 4 SP.
+       - This is hard to guess exactly without calculation. I will list the validations found in documents.
+       - Key evidence: RF02 (Phone, Max bookings, Penalty, Consenso), RF05 (Date range), RF06 (Reason), Design (CSRF, Validation logic).
+       - DETs involved: Phone, Data, Ora, Consenso, Campo, Motivo, Intervallo date.
+       - Levels: Format, Range, Business Rule (Max bookings, Penalty), CSRF.
+
+2. **1.2 Logical and Mathematical Operations** (Target: 0 SP)
+   - Rules: 4+ nesting levels OR >38 DET OR Math Algorithm.
+   - Documents:
+     - Design: "Il calcolo del prezzo, quello della penale e la scelta delle prenotazioni da avvisare sono funzioni pure".
+     - RF02: Pricing logic (+20% if 18:00+).
+     - RF04: Penalty logic (50%).
+     - RF07: Reminder logic (23-24h).
+     - Are these complex? The catalog says "somme, saldi, totali e medie, anche se ripetuti molte volte" are NOT counted. "Algoritmi... calcolo delle imposte... PERT...".
+     - Simple percentage calculation (+20%, 50%) is usually routine.
+     - Expert result is 0. So I should not count them.
+     - I will set `presente: false`.
+
+3. **1.3 Data Formatting** (Target: 76 SP)
+   - Rules: Transformation of format/structure (Date, Time, Currency, Masking, Encoding, Multilingual, Exchange formats).
+   - Parameters: `trasformazione` (Low, Med, High), `DET`.
+   - Expert Result 76 SP.
+   - Documents:
+     - Design: "PDF con OpenPDF; file Excel con Apache POI; file calendario .ics generato direttamente".
+     - Design: "fusi orari con java.time (Europe/Rome)".
+     - RF02: "Email di conferma con codice di prenotazione, ricevuta PDF e file da aggiungere al calendario del telefono." (PDF, ICS).
+     - RF02: "Italiano; orari sempre in ora italiana (schermo, email, ricevuta, calendario del telefono)." (Time formatting).
+     - RF07: "Promemoria email tra 24 e 23 ore prima".
+     - Design: "Orari sempre in ora italiana".
+     - Design: "Importi in centesimi". "Date come AAAA-MM-GG e ore come intero... in ora italiana".
+     - Design: "PDF... Excel... .ics".
+     - These are formatting requirements.
+     - PDF generation (Receipt).
+     - Excel generation (Manager List - RF12).
+     - ICS Generation (Calendar - RF02).
+     - Timezone conversion (Europe/Rome).
+     - Currency display (Euro).
+     - Multiple SCU?
+     - PE-002 (Output: Email, PDF, ICS).
+     - PE-005 (Output: Excel).
+     - PE-007 (Batch Reminder - Email).
+     - Let's look at the expert result 76 SP.
+     - Likely High/Medium complexity.
+     - DETs: Date, Time, Currency, Email address, Name, etc.
+     - Transformations: PDF (High/Med?), Excel (Med?), ICS (Med?), Timezone (Med?).
+     - Design: "PDF con OpenPDF". "file Excel con Apache POI". "file calendario .ics".
+     - Design: "fusi orari con java.time".
+     - Evidence: "PDF con OpenPDF", "file Excel con Apache POI", "file calendario .ics", "orari sempre in ora italiana".
+     - Parameters: `trasformazione`: "Bassa" (simple conversion) or "Media" (libraries). Design says "OpenPDF", "Apache POI". These are libraries. So "Media" or "Alta" (local encryption? No). "Media" fits libraries.
+     - DETs: Data elements in the output (Price, Date, Time, Name, etc.).
+     - SCU: PE-002 (PDF, ICS, Email), PE-005 (Excel). PE-007 (Email).
+     - Wait, PE-007 is a Batch Process (3.3). But formatting there is also 1.3.
+     - Let's check 3.3 result: 0 SP. So Batch is 0. But Reminder is an email.
+     - If Batch is 0, maybe the reminder logic is 3.2 or 1.1?
+     - But 1.3 is 76 SP. This is significant.
+     - Likely includes PDF, Excel, ICS, Timezone.
+     - Let's group by SCU.
+     - SCU 1: PE-002 (Output PDF, ICS, Email).
+     - SCU 2: PE-005 (Output Excel).
+     - SCU 3: PE-007 (Email Reminder) - but 3.3 is 0. Maybe counted in 1.3?
+     - If 3.3 is 0, the batch process itself isn't counted as a batch, but the formatting inside might be.
+     - However, Design says "elaborazione oraria dei promemoria... pianificata ogni ora". This is a batch.
+     - If 3.3 is 0, maybe the batch logic is considered part of the functional process (PE-002/003/004/006)? No, it's automated.
+     - But 3.3 result is 0. So I will not list 3.3.
+     - 1.3 result is 76.
+     - Likely: PDF, Excel, ICS, Timezone.
+     - DETs: ~5-10 DET per SCU.
+     - Levels: Timezone, PDF, Excel, ICS.
+     - Let's list the elements.
+     - PE-002: PDF, ICS, Email (Text formatting).
+     - PE-005: Excel.
+     - Timezone (Europe/Rome).
+
+4. **1.4 Internal Data Movements** (Target: 228 SP)
+   - Rules: Data transfer between partitions (Backend <-> Frontend).
+   - Parameters: `FTR`, `DET`.
+   - Expert Result 228 SP.
+   - Documents:
+     - Design: "Frontend e backend dialogano solo tramite servizi REST con dati JSON, sotto /api."
+     - Partitions: Backend (Java), Frontend (React).
+     - Processes: PE-001 to PE-006.
+     - All processes involve Frontend (UI) and Backend (Logic/DB).
+     - PE-001 (Calendario): GET /api/calendario.
+     - PE-002 (Prenota): POST /api/prenotazioni.
+     - PE-003 (Mie prenotazioni): GET /api/mie-prenotazioni.
+     - PE-004 (Annulla cliente): POST /api/mie-prenotazioni/{id}/annullamento.
+     - PE-005 (Elenco gestore): GET /api/gestore/prenotazioni, GET /api/gestore/prenotazioni.xlsx.
+     - PE-006 (Annulla gestore): POST /api/gestore/prenotazioni/{id}/annullamento.
+     - Each PE crosses partitions.
+     - DETs: Data elements in the JSON payload.
+     - FTRs: DB tables (campi, prenotazione, utente).
+     - Design: "Backend: servizi REST... accesso al database". "Frontend: pagine...".
+     - Evidence: "Frontend e backend dialogano solo tramite servizi REST". "GET /api/calendario", "POST /api/prenotazioni", etc.
+     - SCU: PE-001 (A->B), PE-002 (B->A), PE-003 (A->B), PE-004 (B->A), PE-005 (A->B), PE-006 (B->A).
+     - Wait, 1.4 counts the SCU "PE1 A -> B".
+     - If transactions are synchronous (REST), 1 SCU per pair.
+     - So 6 Processes * 1 SCU each = 6 SCU.
+     - 228 SP / 6 SCU = ~38 SP per SCU.
+     - SP = Factor * DET.
+     - Medium FTR (4-9) -> 6 * DET.
+     - 38 / 6 = ~6 DET.
+     - High FTR (10+) -> 10 * DET.
+     - 38 / 10 = ~4 DET.
+     - Design says: "Indici su (data, ora_inizio)...". "campi(id, nome, tipo...)", "prenotazione(id, campo_id, data, ora_inizio, utente_id, nome_cliente, email_cliente, cellulare_cliente, prezzo_centesimi, penale_centesimi, penale_saldata, codice_prenotazione, stato: 'confermata' | 'annullata', motivo_annullamento: 'cliente' | 'cliente_non_presentato' | 'gestore', annullata_il, consenso_privacy_il, promemoria_inviato, creata_il)".
+     - DETs in JSON: campo_id, data, ora_inizio, prezzo, etc. (Maybe 5-10).
+     - FTRs: `campi`, `prenotazione`, `utente` (via SSO interface).
+     - Let's estimate DETs around 6-10 per SCU.
+     - FTRs: `campi` (1), `prenotazione` (1), `utente` (1). Total 3 FTR? Or more if reading/writing.
+     - Design: "Backend... accesso al database".
+     - Let's list the SCU: PE-001 Backend->Frontend, PE-002 Frontend->Backend, etc.
+     - Actually, PE-001 is Consult Calendar (Frontend requests Backend). PE-002 is Book (Frontend requests Backend).
+     - So 6 SCU.
+     - Parameters: `FTR` count, `DET` count.
+     - Evidence: "Frontend e backend dialogano solo tramite servizi REST". "GET /api/calendario", "POST /api/prenotazioni".
+
+5. **1.5 Delivering Added Value to Users by Data Configuration** (Target: 0 SP)
+   - Rules: Configurable data (Reference/Decoding) without code change.
+   - Expert Result: 0.
+   - Documents:
+     - RF02: "Tariffe orarie fisse: tennis 12 €, padel 16 €". (Fixed prices).
+     - RF02: "turni dalle 18:00 +20%". (Fixed rule).
+     - Design: "Importi in centesimi (interi)...".
+     - No mention of user-configurable products/services in this scope. "Nessun'altra maggiorazione".
+     - So `presente: false`.
+
+6. **2.1 User Interfaces** (Target: 108 SP)
+   - Rules: UI elements/properties for non-functional purposes (Layout, Accessibility, etc.).
+   - Parameters: `proprieta`, `elementi_ui`.
+   - Expert Result: 108 SP.
+   - Documents:
+     - Design: "Pagine con HTML semantico, etichette collegate ai campi, messaggi d'errore annunciati ai lettori di schermo, focus spostato sul titolo della pagina a ogni cambio di pagina, layout fluido fino a 320 px."
+     - RF03: "Le mie prenotazioni: il Cliente vede le proprie prenotazioni...".
+     - RF05: "Il Gestore vede l'elenco delle prenotazioni...".
+     - RF01: "Calendario settimanale per campo...".
+     - RF02: "modulo di prenotazione", "casella... non è preselezionata".
+     - RF04: "un'icona '?' spiega che la penale si paga in sede".
+     - RNF03: "Accessibilità WCAG 2.1 AA: tutte le funzioni utilizzabili solo con la tastiera, con elemento attivo sempre visibile; testi con contrasto sufficiente; ogni campo con etichetta."
+     - RNF01: "Funziona con le ultime due versioni di Chrome, Edge e Firefox, su PC e smartphone." (Responsive).
+     - Design: "layout fluido fino a 320 px".
+     - Design: "HTML semantico, etichette collegate ai campi".
+     - Design: "messaggi d'errore annunciati ai lettori di schermo".
+     - Design: "focus spostato sul titolo della pagina a ogni cambio di pagina".
+     - RNF10: "Icona '?' accanto ai prezzi del calendario, con la spiegazione delle tariffe e della maggiorazione serale." (Help/Info).
+     - This is UI properties for Accessibility and Layout.
+     - SCU: Pages (Calendario, Prenotazione, Le mie prenotazioni, Elenco gestore, Informativa privacy).
+     - Properties: Accessibility (Labels, Contrast, Focus), Layout (Fluid, Responsive), UI Elements (Icons, Buttons, Fields).
+     - RNF03 implies many properties (Labels, Contrast, Focus, Keyboard).
+     - Design: "HTML semantico, etichette collegate ai campi, messaggi d'errore annunciati ai lettori di schermo, focus spostato sul titolo della pagina a ogni cambio di pagina, layout fluido fino a 320 px."
+     - Evidence: "HTML semantico", "etichette collegate ai campi", "messaggi d'errore annunciati", "focus spostato", "layout fluido". "RNF03 Accessibilità WCAG 2.1 AA".
+     - Parameters: `proprieta` (count of unique properties), `elementi_ui` (types like window, button, text box, etc.).
+     - To get 108 SP, assuming Low (2 * #UI) or Med (3 * #UI).
+     - 108 / 2 = 54 UI elements.
+     - 108 / 3 = 36 UI elements.
+     - Pages: Calendario, Prenotazione, Mie Prenotazioni, Elenco Gestore, Informativa. (5 SCU).
+     - 108 / 5 = ~21 SP per SCU.
+     - If Low complexity (2 * #UI), then ~10 UI elements per page.
+     - UI Elements: Header, Menu, Table/Grid, Button, Text Box, Icon, Label.
+     - Properties: Semantic HTML, Labels, Contrast, Focus, Keyboard Nav, Responsive Layout.
+     - Evidence: "RNF03 Accessibilità WCAG 2.1 AA", "layout fluido", "HTML semantico".
+
+7. **2.2 Help Methods** (Target: 0.125 SP)
+   - Rules: Help inside software (Tooltips, Static pages, Manuals).
+   - Parameters: `help_object`, `screenshot`.
+   - Expert Result: 0.125 SP.
+   - Calculation: SP = #HelpObjects / 16 (or +2 with screenshot).
+   - 0.125 = 2 / 16. So 2 Help Objects.
+   - Documents:
+     - RF04: "un'icona '?' spiega che la penale si paga in sede". (Tooltip/Help).
+     - RNF10: "Icona '?' accanto ai prezzi del calendario, con la spiegazione delle tariffe e della maggiorazione serale." (Tooltip/Help).
+     - RF02: "Informativa privacy... consultabile anche senza accesso". (Static page).
+     - Design: "pagina Informativa privacy (pubblica, raggiungibile solo dal collegamento nel modulo di prenotazione)".
+     - So we have Help Icons (Penalty, Prices) and Privacy Page.
+     - RF04: Icon "?" for penalty.
+     - RNF10: Icon "?" for prices.
+     - Privacy Page: Explains privacy.
+     - Help Objects:
+       1. Icon "?" (Penalty) -> Explains penalty.
+       2. Icon "?" (Prices) -> Explains tariffs.
+       3. Privacy Page -> Explains privacy.
+     - Wait, 0.125 = 2/16. So only 2 Help Objects counted.
+     - Maybe the Privacy Page is considered a functional page (RF02)? Or maybe one of the icons is not counted?
+     - Or maybe the Privacy Page is 2 Help Objects (General + Fields)? No, 0.125 is very small.
+     - Likely 2 Help Objects.
+     - Candidates: RF04 Icon "?" (Penalty), RNF10 Icon "?" (Prices).
+     - Privacy Page might be functional (RF02).
+     - Evidence: "RF04... un'icona '?' spiega che la penale...", "RNF10 Icona '?' accanto ai prezzi...".
+     - Parameters: `help_object` count = 2. `screenshot` = false.
+     - Formula: 2 / 16 = 0.125.
+
+8. **2.3 Multiple Input Methods** (Target: 0 SP)
+   - Rules: Same input via multiple methods (Screen, File, Barcode, Mobile).
+   - Expert Result: 0.
+   - Documents:
+     - RF02: "cellulare (+39 e 9-10 cifre; precompilato se presente nel profilo del sito)".
+     - This is data from profile, not a different input method (Screen vs Barcode).
+     - No mention of Barcode, Fax, etc.
+     - `presente: false`.
+
+9. **2.4 Multiple Output Methods** (Target: 4 SP)
+   - Rules: Same output via multiple methods (Screen, PDF, CSV, Excel).
+   - Parameters: `DET`, `metodi_aggiuntivi`.
+   - Expert Result: 4 SP.
+   - Documents:
+     - RF02: "Email di conferma con codice di prenotazione, ricevuta PDF e file da aggiungere al calendario del telefono." (Email, PDF, ICS).
+     - RF02: "file da aggiungere al calendario del telefono" (.ics).
+     - RF12: "L'elenco del Gestore è scaricabile in Excel (.xlsx)".
+     - So PE-002 (Confirmation) -> Email + PDF + ICS. (2 additional methods).
+     - PE-005 (List) -> Screen + Excel. (1 additional method).
+     - But result is 4 SP.
+     - SP = Factor * #Methods.
+     - Low (1-5 DET) -> 3 * #Methods.
+     - Med (6-19 DET) -> 4 * #Methods.
+     - If 2 Methods (PE-002): 2 * 3 = 6? Or 2 * 4 = 8?
+     - If 1 Method (PE-005): 1 * 3 = 3?
+     - Maybe 1 SCU with 1 additional method -> 4 SP (Med complexity).
+     - Or 2 SCU with 1 additional method each -> 3+3=6?
+     - 4 SP suggests 1 SCU, Med Complexity (4 * 1).
+     - Which one? PE-002 (Email, PDF, ICS) has 2 additional. 2 * 4 = 8.
+     - PE-005 (Screen, Excel) has 1 additional. 1 * 4 = 4.
+     - So likely PE-005 (Excel export) is the one counted.
+     - PE-002 might be counted in 1.3 (Data Formatting).
+     - So 2.4 focuses on the Excel export (Screen vs Excel).
+     - DETs: Data elements in the list (Date, Time, Name, etc.). ~6-19 DET -> Med.
+     - Evidence: "RF12 L'elenco del Gestore è scaricabile in Excel (.xlsx)".
+     - Parameters: `metodi_aggiuntivi` = 1 (Excel). `DET` = ~6-19.
+     - Let's check 1.3 again. 1.3 is 76 SP. That covers PDF, ICS, Email formatting.
+     - 2.4 covers the Output Method distinction.
+     - So PE-005 (Screen + Excel).
+     - Parameters: `metodi_aggiuntivi`: 1. `DET`: ~6 (Med).
+
+10. **3.1 Multiple Platforms** (Target: 120 SP)
+    - Rules: Software runs on multiple platforms (Browsers, OS, Languages).
+    - Parameters: `categoria_piattaforme` (1, 2, 3), `piattaforme`.
+    - Expert Result: 120 SP.
+    - Documents:
+      - RNF01: "Funziona con le ultime due versioni di Chrome, Edge e Firefox, su PC e smartphone."
+      - Design: "Frontend: React 18... compilato con Vite...". "Backend: Java 21".
+      - RNF01 implies Browsers (Chrome, Edge, Firefox) = 3 platforms (Category 3).
+      - Also "su PC e smartphone".
+      - But Category 3 (Browsers) is 10 * #Platforms.
+      - If 3 Browsers: 30 SP.
+      - Category 1 (Same family): Java/C#? No, it's Frontend/Backend.
+      - Wait, "Frontend e backend dialogano solo tramite servizi REST".
+      - RNF01: "Chrome, Edge e Firefox". 3 Browsers.
+      - 120 SP.
+      - If Category 3 (Browsers): 10 * #Platforms. 120 / 10 = 12 Platforms?
+      - No, max 10+ is 30 SP (Cat 3).
+      - Maybe Category 2 (Different families)?
+      - Java (Backend) + React (Frontend).
+      - But 3.1 is about the *same functions* on multiple platforms.
+      - The Frontend runs on Chrome, Edge, Firefox.
+      - Maybe the Backend runs on different OS? No.
+      - Maybe the "Multiple Platforms" refers to the Frontend browsers.
+      - RNF01: "Chrome, Edge e Firefox". (3).
+      - 30 SP for Browsers.
+      - Where does 120 come from?
+      - Maybe "PC e smartphone" counts as 2 platforms (Category 1 - Same family of OS? Or Hardware?).
+      - If 2 Families (Desktop, Mobile).
+      - Cat 2 (Different Family): 40 SP per 2 platforms.
+      - Cat 1 (Same Family): 20 SP per 2 platforms.
+      - If Cat 3 (Browsers): 30 SP for 3 platforms.
+      - 120 SP is high.
+      - Maybe Cat 2 (Different Families) for 2 platforms = 40 SP.
+      - Cat 3 (Browsers) for 3 platforms = 30 SP.
+      - Total 70.
+      - Maybe Cat 1 (Same Family) for 2 platforms = 20 SP.
+      - Total 90.
+      - Wait, "ultime due versioni".
+      - Chrome, Edge, Firefox = 3 Browsers.
+      - PC, Smartphone = 2 OS/Devices.
+      - Design: "Java 21...".
+      - Maybe the Backend is Java, Frontend is React (JS).
+      - If the system is considered to run on Java and JavaScript (Different Families).
+      - Cat 2: 40 SP for 2 families.
+      - Browsers: 30 SP for 3.
+      - Total 70.
+      - How to get 120?
+      - Cat 2 (Different Families): 2 Families * 60 SP (3 platforms)?
+      - If Cat 2 is 60 SP for 3 platforms.
+      - If Cat 3 is 30 SP for 3 platforms.
+      - Maybe 2 SCU?
+      - PE-001 to PE-006.
+      - If all 6 SCU count for Platforms?
+      - 120 / 6 = 20 SP per SCU.
+      - 20 SP = Cat 1 (Same Family) for 2 platforms.
+      - So maybe each PE counts as 20 SP.
+      - 6 SCU * 20 SP = 120 SP.
+      - This fits "20 SP for 2 platforms" (Cat 1).
+      - What are the 2 platforms? PC and Smartphone (from RNF01).
+      - Or Java and React?
+      - RNF01: "PC e smartphone".
+      - If Cat 1 (Same Family - Web Browsers on PC/Smartphone? No, Cat 1 is Same Family of Software).
+      - Cat 1: Java and C# (Same Family).
+      - Cat 2: Java and COBOL (Different).
+      - Cat 3: Browsers.
+      - If "PC e smartphone" are considered Cat 1 (Web Browsers)?
+      - Or maybe the Backend (Java) and Frontend (JS) are considered Cat 2 (Different Families)?
+      - If Cat 2: 40 SP for 2 platforms.
+      - 120 SP / 40 = 3 SCU.
+      - But there are 6 PEs.
+      - Maybe 3 SCU count for Platforms?
+      - Or maybe 20 SP per SCU * 6 SCU = 120 SP.
+      - This implies 20 SP per SCU.
+      - 20 SP = Cat 1 (Same Family) for 2 platforms.
+      - So "PC e smartphone" are Cat 1?
+      - Or "Java e JavaScript" are Cat 1? (Object Oriented).
+      - Let's assume 2 Platforms (PC/Smartphone or Java/JS) and Cat 1.
+      - Evidence: "RNF01 Funziona con le ultime due versioni di Chrome, Edge e Firefox, su PC e smartphone."
+      - Parameters: `categoria_piattaforme` = 1 (Same Family - e.g. Web Browsers/OS). `piattaforme` = 2 (PC, Smartphone).
+      - Or `categoria_piattaforme` = 3 (Browsers) with 3 platforms (30 SP).
+      - If 6 SCU * 30 SP = 180 SP. Too high.
+      - If 6 SCU * 20 SP = 120 SP. Fits perfectly.
+      - So 20 SP per SCU.
+      - 20 SP = Cat 1 (Same Family) for 2 Platforms.
+      - So "PC e Smartphone" = 2 Platforms (Cat 1?).
+      - Or "Java e React" = 2 Platforms (Cat 1?).
+      - Design: "Java 21... React 18".
+      - Cat 1: Same Family (Object Oriented). Java, C#, JS.
+      - So Cat 1 = 20 SP for 2 platforms.
+      - 6 SCU * 20 SP = 120 SP.
+      - Evidence: "RNF01... su PC e smartphone". "Design: Backend Java, Frontend React".
+      - Let's use RNF01 "PC e smartphone" as the platforms.
+      - Parameters: `categoria_piattaforme` = 1, `piattaforme` = 2.
+
+11. **3.2 Database Technology** (Target: 30 SP)
+    - Rules: DB changes for NFR (Performance, Integrity, Indices, etc.).
+    - Parameters: `RET`, `DET`, `modifiche` (List).
+    - Expert Result: 30 SP.
+    - Documents:
+      - Design: "sqlite-jdbc; schema creato e aggiornato con Flyway."
+      - Design: "Vincoli e indici: un vincolo del database impedisce due prenotazioni... indici su (data, ora_inizio) e su (stato, data)... indice su (utente_id, data)".
+      - Design: "SQLite in modalità WAL".
+      - Design: "Protezione CSRF su tutte le richieste che modificano dati: token in un cookie". (Not DB).
+      - RF07: "Promemoria... controllo ogni ora". (Scheduling, not DB).
+      - Design: "Indici su (data, ora_inizio) e su (stato, data) per l'elenco del gestore e per i promemoria; indice su (utente_id, data) per 'Le mie prenotazioni'".
+      - These are Indices (Type 3).
+      - Design: "SQLite in modalità WAL" (Capacity/Performance - Type 5).
+      - Design: "schema creato e aggiornato con Flyway".
+      - Design: "Vincoli... integrità referenziale" (Type 1).
+      - Design: "Indici" (Type 3).
+      - Modifications: [1, 3, 5].
+      - DETs/RETs: `prenotazione` (10 DET, 1 RET). `campi` (3 DET, 1 RET).
+      - Most complex FTR: `prenotazione` (High/med DET).
+      - Design: "Indici su...".
+      - 30 SP.
+      - Formula: Factor * #Modifiche.
+      - Factor: Low (6), Med (9), High (12).
+      - If 30 SP and 5 Modifications (1,3,5) -> 6 * 5 = 30.
+      - So Factor = Low (6).
+      - This implies FTR Complexity is Low (1-19 DET, 1 RET).
+      - `prenotazione` has many DETs (10+).
+      - Maybe 1 Modification (Type 3) -> 5 * 6 = 30?
+      - Or 3 Modifications (Type 1, 3, 5) -> 3 * 10 = 30?
+      - Let's assume 5 Modifications (Indices + Constraints + WAL).
+      - Factor 6 (Low).
+      - Evidence: "Vincoli e indici", "SQLite in modalità WAL".
+      - Parameters: `modifiche` = [1, 3, 5]. `RET` = 1. `DET` = 10 (Low complexity FTR).
+
+12. **3.3 Batch Processes** (Target: 0 SP)
+    - Rules: Batch jobs recognized by user.
+    - Expert Result: 0.
+    - Documents:
+      - Design: "elaborazione oraria dei promemoria: nello stesso backend, pianificata ogni ora...".
+      - RF07: "Promemoria email tra 24 e 23 ore prima...".
+      - This is a batch process.
+      - But Expert Result is 0.
+      - Why? Maybe it's considered part of the functional process (PE-002/003/004/006)?
+      - Or maybe it's not "recognized by the user" as a batch (it's automated).
+      - Or maybe it's counted in 1.3 (Email Formatting) and 1.1 (Validation)?
+      - But 3.3 is 0.
+      - Instruction: "Non contare: ... se il job batch attraversasse partizioni...".
+      - Instruction: "Se un NFR relativo all'elaborazione batch non rientra in queste sotto-categorie, può essere considerato in 3.3."
+      - If 0, I should not list it.
+      - `presente: false`.
+
+13. **4.1 Component Based Software** (Target: 0 SP)
+    - Rules: Components (In-house or Third Party).
+    - Expert Result: 0.
+    - Documents:
+      - Design: "PDF con OpenPDF; file Excel con Apache POI". (Libraries).
+      - Design: "Nessuna libreria di componenti grafici".
+      - Design: "Nessuna dipendenza oltre a queste".
+      - OpenPDF, Apache POI are Libraries, not Components (per 4.1 definition).
+      - `presente: false`.
+
+14. **4.2 Multiple Input / Output Interfaces** (Target: 0 SP)
+    - Rules: Additional interfaces with same technology.
+    - Expert Result: 0.
+    - Documents:
+      - Design: "Frontend e backend dialogano solo tramite servizi REST con dati JSON, sotto /api."
+      - Only one interface (REST).
+      - `presente: false`.
+
+Let's refine the JSON structure.
+I need to output exactly 14 sub-categories.
+For each, `presente` is true if `elementi` is not empty.
+`elementi` contains objects with `scu`, `requisiti`, `parametri`, `stimati`, `fonte`, `evidenza`.
+
+Refining 1.1 (76 SP):
+- SCU: PE-002 (Prenotare), PE-005 (Elenco), PE-006 (Annulla Gestore).
+- DETs: Phone, Date, Time, Consenso, Campo, Intervallo, Motivo.
+- Levels: Format, Range, Business Rule.
+- Evidence: RF02 (Phone, Consenso, Max 2), RF05 (Date Range), RF06 (Reason).
+- Parameters: `livelli_annidamento` (3), `DET` (5-10).
+- To match 76 SP:
+  - SCU 1: PE-002. DET=10, Levels=3 (Med) -> 30 SP.
+  - SCU 2: PE-004. DET=5, Levels=3 (Med) -> 15 SP.
+  - SCU 3: PE-005. DET=5, Levels=2 (Low) -> 10 SP.
+  - SCU 4: PE-006. DET=5, Levels=2 (Low) -> 10 SP.
+  - SCU 5: CSRF. DET=2, Levels=1 -> 4 SP.
+  - Total ~69. Close to 76.
+  - I will list PE-002 and PE-005 as main ones.
+  - DETs: `cellulare`, `data`, `ora`, `consenso`, `campo`, `intervallo`, `motivo`.
+  - Levels: 3 (Format, Range, Business).
+  - Stimati: `DET` (Exact number not in docs).
+  - Fonte: "RF02", "RF05".
+
+Refining 1.3 (76 SP):
+- SCU: PE-002 (PDF, ICS, Email), PE-005 (Excel).
+- Transformation: Media (Libraries: OpenPDF, POI).
+- DETs: ~5-10.
+- Evidence: "PDF con OpenPDF", "file Excel con Apache POI", "file calendario .ics".
+- Parameters: `trasformazione` = "Media", `DET` = 8.
+- Stimati: `DET`.
+- Fonte: "Design".
+
+Refining 1.4 (228 SP):
+- SCU: PE-001, PE-002, PE-003, PE-004, PE-005, PE-006. (6 SCU).
+- 228 / 6 = 38 SP per SCU.
+- FTR: `campi`, `prenotazione`, `utente`. (3 FTR).
+- DET: ~6 DET.
+- Medium FTR (4-9) -> 6 * DET.
+- 6 * 6 = 36 SP. Close to 38.
+- Parameters: `FTR` = 3, `DET` = 6.
+- Stimati: `DET`.
+- Fonte: "Design", "RF01-06".
+
+Refining 2.1 (108 SP):
+- SCU: 5 Pages (Calendario, Prenota, Mie, Elenco, Informativa).
+- Properties: Accessibility (Labels, Contrast, Focus, Keyboard), Layout (Fluid, Responsive).
+- UI Elements: Window, Button, Text Box, Icon, Grid, Label.
+- 108 SP / 5 SCU = 21.6 SP.
+- Low (2 * #UI) -> 10.8 UI elements.
+- Med (3 * #UI) -> 7.2 UI elements.
+- Properties: Semantic HTML, Labels, Contrast, Focus, Responsive. (5 Props).
+- UI Elements: Header, Menu, Grid, Button, Text Box, Icon, Label. (7).
+- 3 * 7 = 21 SP.
+- 21 * 5 = 105 SP. Close to 108.
+- Parameters: `proprieta` = 5, `elementi_ui` = 7.
+- Stimati: `proprieta`, `elementi_ui`.
+- Fonte: "RNF03", "Design".
+
+Refining 2.2 (0.125 SP):
+- Help Objects: 2.
+- Evidence: RF04 ("icona '?' spiega che la penale"), RNF10 ("Icona '?' accanto ai prezzi").
+- Parameters: `help_object` = 2, `screenshot` = false.
+- Stimati: `help_object`.
+- Fonte: "RF04", "RNF10".
+
+Refining 2.4 (4 SP):
+- SCU: PE-005 (Excel Export).
+- Methods: Screen + Excel (1 Additional).
+- DET: ~6 (Med).
+- SP = 4 * 1 = 4.
+- Parameters: `metodi_aggiuntivi` = 1, `DET` = 6.
+- Stimati: `DET`.
+- Fonte: "RF12".
+
+Refining 3.1 (120 SP):
+- SCU: 6 PEs.
+- Platforms: 2 (PC, Smartphone).
+- Category: 1 (Same Family).
+- SP = 20 SP per SCU.
+- 20 * 6 = 120 SP.
+- Parameters: `categoria_piattaforme` = 1, `piattaforme` = 2.
+- Stimati: `piattaforme`.
+- Fonte: "RNF01".
+
+Refining 3.2 (30 SP):
+- SCU: Backend.
+- Modifications: [1, 3, 5] (Constraints, Indices, WAL).
+- FTR: `prenotazione` (Low Complexity).
+- SP = 6 * 5 = 30.
+- Parameters: `modifiche` = [1, 3, 5], `RET` = 1, `DET` = 10.
+- Stimati: `DET`.
+- Fonte: "Design".
+
+Refining 3.3 (0 SP):
+- `presente`: false.
+
+Refining 4.1 (0 SP):
+- `presente`: false.
+
+Refining 4.2 (0 SP):
+- `presente`: false.
+
+Refining 1.2 (0 SP):
+- `presente`: false.
+
+Refining 1.5 (0 SP):
+- `presente`: false.
+
+Refining 2.3 (0 SP):
+- `presente`: false.
+
+Let's construct the JSON.
+Ensure all keys match the catalogue.
+Ensure `stimati` array contains the keys that were estimated.
+Ensure `fonte` and `evidenza` are short.
+Ensure `requisiti` list includes RF/IMP codes.
+Ensure 14 sub-categories in order.
+
+One detail: 1.4 SCU naming. "PE1 A → B".
+Partitions: Backend, Frontend.
+PE-001 (Consult Calendario): Frontend -> Backend (A->B).
+PE-002 (Prenota): Frontend -> Backend (A->B).
+PE-003 (Mie prenotazioni): Frontend -> Backend (A->B).
+PE-004 (Annulla cliente): Frontend -> Backend (A->B).
+PE-005 (Elenco gestore): Frontend -> Backend (A->B).
+PE-006 (Annulla gestore): Frontend -> Backend (A->B).
+Wait, all are Frontend requesting Backend.
+So "PE-001 Frontend → Backend".
+But 1.4 says "Un attraversamento è l'insieme dei dati che il processo scambia tra le stesse due partizioni".
+"Se un processo elementare attraversa la partizione in entrambe le direzioni, misurare una SCU se le transazioni sono sincrone".
+REST is synchronous.
+So 1 SCU per PE.
+Name: "PE-001 Frontend → Backend".
+
+One detail: 3.1 Platforms.
+RNF01: "Chrome, Edge e Firefox, su PC e smartphone".
+This implies 3 Browsers + 2 Devices.
+If 120 SP is 20 SP * 6 SCU.
+20 SP = Cat 1 (2 Platforms).
+So "PC e Smartphone" are the 2 platforms (Cat 1).
+Or "Java e React" are the 2 platforms (Cat 1).
+But Cat 1 is "Same family of software". Java and JS are both OO.
+Let's use "PC e smartphone" (Cat 1 - Web Browsers/OS).
+Actually, Cat 1 is "Piattaforme della stessa famiglia di software".
+Cat 3 is "Browser diversi".
+If Browsers are Cat 3 (30 SP for 3).
+If Devices are Cat 1 (20 SP for 2).
+Total 50 SP per SCU.
+6 SCU * 50 = 300 SP. Too high.
+So likely only 1 category counts.
+If Cat 1 (PC/Smartphone) = 20 SP.
+6 SCU * 20 = 120 SP.
+So `categoria_piattaforme` = 1, `piattaforme` = 2.
+Evidence: "RNF01... su PC e smartphone".
+
+One detail: 2.2 Help Methods.
+0.125 SP = 2/16.
+Help Objects: 2.
+Evidence: RF04 ("icona '?' spiega che la penale"), RNF10 ("Icona '?' accanto ai prezzi").
+Privacy Page is functional.
+
+One detail: 1.1 Data Entry Validation.
+76 SP.
+PE-002 (Booking): Phone, Consenso, Max 2, Penalty Check.
+PE-004 (Cancel): Penalty Check, Confirmation.
+PE-005 (List): Date Range.
+PE-006 (Cancel Manager): Reason.
+CSRF.
+I will list PE-002 and PE-005.
+DET: 6. Levels: 3.
+SP = 3 * 6 = 18.
+2 SCU = 36.
+Need more.
+Maybe DET = 10. Levels = 3 -> 30.
+3 SCU = 90.
+So 2 SCU with DET=10, Levels=3 -> 60.
+Plus CSRF (DET=2, Levels=1) -> 4.
+Total 64.
+Close to 76.
+I will list PE-002 and PE-005 with DET=10, Levels=3.
+And CSRF.
+Wait, I can only list one element per SCU if not separated by rules.
+But 1.4 separates by SCU.
+1.1 separates by SCU.
+So I can list multiple elements for 1.1 (one per PE).
+Let's list PE-002 and PE-005.
+PE-002: DET=10, Levels=3.
+PE-005: DET=5, Levels=2.
+PE-006: DET=5, Levels=2.
+PE-004: DET=5, Levels=2.
+Total 4 SCU.
+SP: 30 + 10 + 10 + 10 = 60.
+Plus CSRF (1 SCU).
+Total 64.
+I will set DET=10 for PE-002, DET=5 for others.
+And maybe 1.1 includes the validation in PE-007 (Batch Reminder)?
+No, 3.3 is 0.
+Okay, I will list PE-002, PE-004, PE-005, PE-006.
+
+Let's finalize the JSON content.

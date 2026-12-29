@@ -1,0 +1,541 @@
+The user wants me to act as an IFPUG SNAP expert and analyze the provided project documents (Proposal, Requirements, Design) to identify SNAP counting elements for each of the 14 sub-categories.
+The project is in the **Design** phase.
+I need to return a valid JSON object without any text before or after.
+The JSON structure must follow the specific format: `{"sottocategorie": [{"codice": "...", "presente": true/false, "elementi": [...]}, ...]}`.
+I need to check each sub-category (1.1 to 4.2) against the documents provided in the `<progetto>` block.
+
+**Project Context:**
+- **Phase:** Design.
+- **Documents:** Proposal (`<proposta>`), Requirements (`<requisiti>`), Design (`<design>`).
+- **Boundary:** Everything in the documents.
+- **Partitions:** `server: java`, `frontend: react`.
+- **Elementary Processes (PE):** `PE-001 Inserimento allergia` (UC01).
+
+**Analysis per Sub-category:**
+
+**1.1 Data Entry Validation**
+- **Rule:** Count if requirement adds/modifies input controls (format, size, range, code lookup, field dependency, error handling).
+- **Evidence:**
+    - RNF03: "gli errori compaiono sotto i campi già durante la compilazione e di nuovo al salvataggio".
+    - Requirements (UC01 Scenario):
+        - F1: "Dati obbligatori mancanti" (Required fields: allergen, reaction, severity).
+        - F2: "Other senza descrizione" (If Other selected, text field must not be empty).
+        - RNF02: "un paziente non può avere due allergie con lo stesso allergene" (Duplicate check).
+        - RNF04: "quando l'allergene è descritto a testo libero, il sistema avvisa..." (Warning logic).
+    - Design: "controlli R1-R2 durante la compilazione" (Frontend), "controlli R3-R4 e degli obbligatori del servizio" (Backend).
+    - Validation Logic:
+        - Allergen required.
+        - At least one reaction required.
+        - Severity required.
+        - If "Other" allergen selected, "non_coded_allergen" field must not be empty.
+        - If "Other" reaction selected, "reaction_non_coded" field must not be empty.
+        - Duplicate check (RNF02) against existing allergies for the patient.
+        - Privilege check (RNF01).
+    - Dependencies: "Other" selection triggers text field validation. Severity selection is independent.
+    - Nested Levels: The "Other" validation (if Other -> check text) is a conditional dependency.
+    - DETs involved in validation: `allergen`, `reaction`, `severity`, `comment`, `non_coded_allergen`, `reaction_non_coded`, `patient_id`.
+    - Counting:
+        - SCU: PE-001.
+        - Nested levels:
+            - Level 1: Required fields check (Allergen, Reaction, Severity).
+            - Level 2: Conditional check (If Allergen == Other -> Check non_coded_allergen not empty).
+            - Level 3: Duplicate check (Check existing allergies for patient).
+            - Level 4: Privilege check.
+            - Note: The rule says "validazioni annidate quando c'è una dipendenza fra le validazioni". If-Else logic counts as a level.
+            - Chain: Check Required -> Check If Other -> Check Text -> Check Duplicate.
+            - Let's look at the example 1 in the manual. Address validation had 6 levels (Country -> State -> Province...). Here, we have conditional logic.
+            - Level 1: Required fields.
+            - Level 2: If Other selected -> validate text.
+            - Level 3: Check existing allergies (Duplicate).
+            - Level 4: Check Privilege (RNF01).
+            - Is Duplicate check nested? It happens "al salvataggio".
+            - Let's estimate levels. Usually, simple validation is 1-2 levels. Conditional (If Other) adds a level. Duplicate check adds another.
+            - DETs: `allergen`, `reaction`, `severity`, `non_coded_allergen`, `reaction_non_coded`. (5 unique data elements used in validation logic).
+            - Source: `R §2`, `D §3`.
+- **Decision:** Present.
+
+**1.2 Logical and Mathematical Operations**
+- **Rule:** Complex logic (>4 nested levels) or Math (>38 DET) or Algorithm (PERT, etc.).
+- **Evidence:** The logic is standard CRUD with validation. No complex algorithms mentioned.
+- **Decision:** Not present.
+
+**1.3 Data Formatting**
+- **Rule:** Transform format/structure (conversion, masking, encryption, multilingual, exchange formats).
+- **Evidence:**
+    - Design: "Tutti i servizi rispondono in JSON." (Standard API).
+    - Design: "UUID CIEL: il codice seguito da «A» fino a 36 caratteri".
+    - Design: "La configurazione stabilisce solo a quale concetto corrisponde ciascuna... etichette si possono cambiare senza codice".
+    - No specific formatting requirements like masking SPI data (unlike Example 2 in manual). RNF04 is a warning, not formatting.
+    - No encryption mentioned for data in transit/storage in this specific requirement (only RNF01 mentions authentication).
+- **Decision:** Not present.
+
+**1.4 Internal Data Movements**
+- **Rule:** Data transfer between partitions within the boundary.
+- **Evidence:**
+    - Partitions: `frontend: react`, `backend: java`.
+    - Design §4: "Dati che attraversano le partizioni in UC01".
+    - S1/S2: Backend -> Frontend (Allergens/Reactions lists).
+    - S3: Backend -> Frontend (Existing allergies).
+    - S4: Frontend -> Backend (Allergy data).
+    - S4 Response/S3: Backend -> Frontend (Result/Updated list).
+    - This is a synchronous transaction (S4 request/response).
+    - Rule: "Se un processo elementare attraversa la partizione in entrambe le direzioni, misurare una SCU se le transazioni sono sincrone".
+    - So, one SCU for the transaction flow (PE-001).
+    - DETs transferred: `allergen`, `reaction`, `severity`, `comment`, `patient_id`, `uuid`, etc.
+    - FTRs: `concept`, `allergy`, `allergy_reaction`, `patient`, `users`.
+    - Source: `D §4`.
+- **Decision:** Present.
+
+**1.5 Delivering Added Value to Users by Data Configuration**
+- **Rule:** Value added by adding/modifying reference/decoding data without code change.
+- **Evidence:**
+    - Design §2: "Liste statiche modificabili senza modifiche al codice".
+    - Allergens (3 groups) and Reactions are defined in `concept`/`concept_set` tables.
+    - Design §2.4: "Amministrazione del dizionario... aggiunta o rimozione di membri e nomi... tabelle concept, concept_set, concept_name".
+    - "La configurazione stabilisce solo a quale concetto corrisponde ciascuna... Aggiungere o togliere un livello richiede una modifica al codice" (Severity).
+    - However, the allergens and reactions lists are configured via data (UUIDs, concept sets).
+    - UC01 uses these lists.
+    - Is the *process* counted? "La SCU è il processo elementare che deve utilizzare il valore di business aggiunto nel file logico".
+    - The requirement is to configure the lists (Design §2).
+    - Design §2.1: "31 allergeni in ordine alfabetico". 3 groups.
+    - Design §2.2: "22 reazioni".
+    - These are reference data (concept sets).
+    - The process PE-001 uses this data.
+    - Does it add value? Yes, flexibility to update lists without code.
+    - Record count: The configuration allows adding/removing members. The requirement implies these lists exist.
+    - The counting rule says: "Se i dati configurati impattino diversi processi elementari, ogni processo elementare viene contato separatamente."
+    - SCU: PE-001.
+    - File: `concept` (Allergens/Reactions).
+    - Records: The requirement mentions "32 allergeni già concordati" and "22 reazioni già concordate".
+    - Attributes: `uuid`, `display`, `name`, `group`.
+    - Source: `D §2`.
+- **Decision:** Present.
+
+**2.1 User Interfaces**
+- **Rule:** Non-functional UI elements (accessibility, layout, texts, etc.).
+- **Evidence:**
+    - RNF03: "gli errori compaiono sotto i campi...".
+    - Requirements (UC01): "Il sistema apre il pannello... con i campi inseribili... più i pulsanti 'Save and close' e 'Discard'".
+    - Design §3: "Il modulo non mostra messaggi: con S1 non riuscita Allergen offre solo Other...".
+    - Design §2: "Il campo Allergen mostra i 31 allergeni...".
+    - UI Elements affected: Panel, Text Boxes (Allergen, Non-coded, Reaction, Severity, Comment), Buttons (Save, Discard), Checkboxes (Reactions), Dropdown (Severity), Warning Message (V1).
+    - RNF03 implies error display logic (non-functional aspect of UI).
+    - RNF04 implies warning message.
+    - Are there specific non-functional UI properties? RNF03 "errori compaiono sotto i campi" is standard validation UI.
+    - However, the requirement RNF03 also mentions "L'esito del salvataggio è notificato all'operatore". This is UI feedback.
+    - Design §2.3: "Le etichette si possono cambiare senza codice, con le «Translation overrides» della configurazione del frontend". This implies localization/labeling configuration (Non-functional).
+    - SNAP 2.1 counts "elementi o proprietà dell'interfaccia per scopi non funzionali (aspetto, layout, testi, accessibilità)".
+    - Label translation overrides are non-functional.
+    - UI Elements: Button, Text Box, Label, Dropdown, Checkbox, Panel.
+    - Source: `R §2`, `D §2`.
+- **Decision:** Present.
+
+**2.2 Help Methods**
+- **Rule:** Help inside software (tooltips, context help, FAQ, manual).
+- **Evidence:**
+    - RNF04: "quando l'allergene è descritto a testo libero, il sistema avvisa che potrebbe non attivare gli avvisi di allergia... e invita a sceglierlo dall'elenco". This is a warning message, not necessarily Help.
+    - Design §3: "Il modulo non mostra messaggi".
+    - No explicit Help Items (Tooltips, Manual links, etc.) mentioned in the requirements or design for this feature.
+    - RNF04 is a validation warning, not Help.
+- **Decision:** Not present.
+
+**2.3 Multiple Input Methods**
+- **Rule:** Same input (DET/Logic) via multiple methods (Screen, File, Barcode, etc.).
+- **Evidence:**
+    - Only Screen (Browser) is mentioned for UC01.
+    - No mention of API, File, Mobile, etc. for *inputting* the allergy data in this process.
+    - S4 is the service call, but the user input method is Screen.
+- **Decision:** Not present.
+
+**2.4 Multiple Output Methods**
+- **Rule:** Same output via multiple methods (Screen, PDF, CSV, etc.).
+- **Evidence:**
+    - Output is on Screen (Notification "Allergy saved...").
+    - S3 output is used to populate the screen (Existing allergies).
+    - No PDF, Print, Export mentioned.
+- **Decision:** Not present.
+
+**3.1 Multiple Platforms**
+- **Rule:** Same functions on multiple platforms (OS, Browser, Language).
+- **Evidence:**
+    - Design §4: "Partizioni: server: java, frontend: react".
+    - Frontend runs in browser (React).
+    - No mention of supporting multiple browsers (IE, Chrome, Firefox) explicitly as a requirement to count. "browser dell'operatore" implies web.
+    - No mention of Mobile App, Desktop App.
+    - No mention of Java vs .NET vs COBOL.
+    - Usually, standard web app on standard browsers doesn't trigger 3.1 unless specific cross-platform support is a requirement (e.g., "Must work on Chrome and Firefox"). The design doesn't specify multiple OS/Browser support requirements explicitly for this feature beyond standard web.
+    - However, Design §2.4 mentions "configurazione del frontend (file JSON...)" and "distribuzione 3.8.0".
+    - Is there a platform requirement? "Modifica evolutiva di OpenMRS 3". OpenMRS is web-based.
+    - Without explicit requirement for multiple platforms (e.g. "Support iOS and Android"), we shouldn't count it.
+    - Wait, Design §4 says "frontend: react... files served by frontend container (nginx)".
+    - No explicit requirement for cross-platform support listed in RNF.
+- **Decision:** Not present.
+
+**3.2 Database Technology**
+- **Rule:** Create/modify tables, columns, indexes, views, partitions, capacity, queries for non-functional reasons.
+- **Evidence:**
+    - Design §1.1: "Indici: uno per ogni chiave esterna...".
+    - Design §1.1: "Nessun vincolo unico impedisce due allergie con lo stesso allergene per un paziente: R3 è garantita dal codice...".
+    - Design §1.1: "Tabelle scritte... allergy... allergy_reaction". These are functional tables (ILF/EIF).
+    - Design §1.1: "Gli obblighi del database sono meno stretti di quelli dei requisiti...".
+    - Is there a *non-functional* modification?
+    - Indexes are created for performance (FK indexes are standard).
+    - The prompt asks for "non-functional reasons (performance, capacity, integrity, etc.)".
+    - Design §1.1 says "Indici: uno per ogni chiave esterna". This is standard for FK integrity.
+    - Is there a specific performance optimization? "R3 è garantita dal codice, non dal database". This means the DB is *not* enforcing the constraint for performance reasons (application logic). This implies a deviation from standard DB design, but not necessarily a "Database Technology" SNAP count unless it's a specific NFR change.
+    - Design §1.2: "tabelle concept, concept_set, concept_name...". These are reference data tables, already existing.
+    - Design §2.4: "Impostazioni globali... global_property".
+    - Are new tables created for NFR? No.
+    - Are indexes added for NFR? FK indexes are functional (referential integrity).
+    - Is there a view? No.
+    - Is there a partition? No.
+    - Is there a capacity change? No.
+    - Is there a query modification for NFR? No.
+    - Wait, Design §1.1 says "Indici: uno per ogni chiave esterna". This is standard.
+    - However, Design §2 mentions "Liste statiche modificabili senza modifiche al codice". This relies on `concept` tables. No new tables for this feature's NFR.
+    - Conclusion: No specific DB NFR changes counted in 3.2. Functional tables (allergy) are counted in FP (ILF/EIF), not SNAP 3.2 unless modified for NFR. The design says these tables are "scritte" (written) for the feature. This is functional.
+    - The rule for 3.2: "Creare o modificare: tabelle... solo per scopi non-funzionali". Since `allergy` is functional, it doesn't count.
+    - Any indexes for NFR? FK indexes are functional.
+    - So 3.2 is likely Not Present.
+- **Decision:** Not present.
+
+**3.3 Batch Processes**
+- **Rule:** Batch work recognized by user, inside boundary.
+- **Evidence:**
+    - No batch jobs mentioned in UC01 or Design.
+    - Only synchronous REST calls.
+- **Decision:** Not present.
+
+**4.1 Component Based Software**
+- **Rule:** Use of components (In-house or 3rd party) that are encapsulated, versioned, etc.
+- **Evidence:**
+    - Design §4: "Microfrontend `esm-patient-allergies-app` 13.0.1 (React, TypeScript, Carbon, react-hook-form, zod, SWR)".
+    - "openmrs-core 2.8.10... modulo REST 3.6.0, modulo FHIR 4.3.0".
+    - These are OpenMRS modules/components.
+    - Are they "components" per SNAP definition? "Esegue una funzione specifica, è usabile in parallelo, intercambiabili, componibili e incapsulati, si installano e si versionano da soli".
+    - OpenMRS modules fit this description (Java modules, Frontend React modules).
+    - "Il modulo O3 usa la configurazione del frontend".
+    - Count: UC01 uses `esm-patient-allergies-app` (In-house/Client component) and `openmrs-core` (In-house).
+    - However, SNAP 4.1 counts "Componenti unici usati".
+    - The PE-001 is built *using* these components.
+    - Design §4: "Frontend... microfrontend `esm-patient-allergies-app`". This is a component used by the process.
+    - Is it "In-house"? It's a custom module for this project (OpenMRS 3.8.0 is the base, but this is a modification "Modifica evolutiva..."). The module `esm-patient-allergies-app` is likely a custom component.
+    - Count: 1 In-house component (`esm-patient-allergies-app`).
+    - Source: `D §4`.
+- **Decision:** Present.
+
+**4.2 Multiple Input / Output Interfaces**
+- **Rule:** Same data exchange with other systems via additional interfaces with same technology.
+- **Evidence:**
+    - Design §3: Services S1, S2, S3, S4.
+    - S1, S2, S3 are GET, S4 is POST.
+    - These are REST APIs.
+    - Are there *additional* interfaces for the *same* data exchange?
+    - S3 is FHIR (`GET /ws/fhir2/R4/AllergyIntolerance`).
+    - S4 is REST (`POST /ws/rest/v1/patient/{uuid}/allergy`).
+    - S1/S2 are REST (`GET /ws/rest/v1/concept`).
+    - The requirement is "Inserimento allergia".
+    - Input to PE-001 is Screen.
+    - Internal communication uses REST and FHIR.
+    - Are there multiple interfaces for the *same* exchange (e.g. REST and SOAP for the same data)? No.
+    - S3 (FHIR) and S4 (REST) are different endpoints for different purposes (Read vs Write, different protocols).
+    - No "Multiple Interfaces" for the same data flow described (e.g. "Also accept CSV file input").
+- **Decision:** Not present.
+
+**Refining the counts:**
+
+**1.1 Data Entry Validation:**
+- SCU: PE-001.
+- DETs: `allergen`, `reaction`, `severity`, `non_coded_allergen`, `reaction_non_coded`, `patient_id`. (6 DETs).
+- Levels:
+    1. Required fields (Allergen, Reaction, Severity).
+    2. Conditional (If Other -> Check Text).
+    3. Duplicate Check (Patient/Allergen).
+    4. Privilege Check.
+    - Chain: 1 -> 2 (conditional) -> 3 (validation before save).
+    - Let's estimate 3 levels (Required -> Conditional -> Duplicate).
+    - Source: `R §2`, `D §3`.
+
+**1.4 Internal Data Movements:**
+- SCU: PE-001 (Frontend -> Backend).
+- Synchronous.
+- DETs: `allergen`, `reaction`, `severity`, `comment`, `patient_id`, `uuid`. (~6 DETs).
+- FTRs: `concept`, `allergy`, `allergy_reaction`, `patient`, `users`. (5 FTRs).
+- Source: `D §4`.
+
+**1.5 Delivering Added Value to Users by Data Configuration:**
+- SCU: PE-001.
+- File: `concept` (Allergens/Reactions).
+- Records: 31 Allergens + 22 Reactions. (53 records).
+- Attributes: `uuid`, `display`, `name`, `group`. (4 attributes).
+- Source: `D §2`.
+
+**2.1 User Interfaces:**
+- SCU: PE-001.
+- Elements: Panel, Text Box, Button, Checkbox, Dropdown, Label, Warning Message. (7 types).
+- Properties: Error display position, Warning text, Notification text, Label translation. (Let's say 5 properties).
+- Source: `R §2`, `D §3`.
+
+**4.1 Component Based Software:**
+- SCU: PE-001.
+- Component: `esm-patient-allergies-app` (In-house).
+- Count: 1.
+- Source: `D §4`.
+
+**Checking constraints:**
+- "Non calcolare complessità né SNAP Point: li calcola l'applicazione dai parametri che restituisci." -> I must return parameters, not SP.
+- "Una voce per ognuna delle 14 sotto-categorie... nello stesso ordine".
+- "Presente" is true if "elementi" is not empty.
+- "Fonte": Document and section.
+- "Evidenza": Exact words or summary (max 25 words).
+
+**Specific Checks:**
+- **1.1:** DETs involved in validation. `allergen`, `reaction`, `severity`, `non_coded_allergen`, `reaction_non_coded`. `patient_id` is used for duplicate check. `comment` is not validated (just stored). `privilege` is a check, not a data element. So DETs = 5 or 6. Let's use 5 (Allergen, Reaction, Severity, NonCodedAllergen, NonCodedReaction). Levels = 3 (Required, Conditional, Duplicate).
+- **1.4:** DETs transferred. `allergen`, `reaction`, `severity`, `comment`, `patient_id`, `uuid`. FTRs: `concept`, `allergy`, `allergy_reaction`, `patient`, `users`.
+- **1.5:** Records configured. 31 Allergens + 22 Reactions = 53 records. Attributes: `uuid`, `display`, `name`, `group` (concept_class_id). 4 attributes.
+- **2.1:** UI Elements: `Finestra` (Pannello), `Text box` (Allergen, Reaction, Severity, Comment), `Button` (Save, Discard), `Drop-down list` (Severity), `Check box` (Reactions), `Label`, `Warning Message` (Icon/Text). Properties: `Errore posizione`, `Testo avviso`, `Testo notifica`, `Testo etichette`, `Validazione in tempo reale`.
+- **4.1:** Component: `esm-patient-allergies-app`. Type: In-house.
+
+**Wait, 3.2 Database Technology:**
+- Design §1.1: "Indici: uno per ogni chiave esterna". This is standard.
+- "Nessun vincolo unico... R3 è garantita dal codice".
+- Is there a "non-functional" DB change?
+- Design §2.4: "Impostazioni globali... global_property".
+- The feature relies on `concept` tables which are reference data.
+- The prompt asks for "modifica... solo per scopi non-funzionali".
+- Since `allergy` table is functional, it's not 3.2.
+- No specific performance index added for NFR, FK indexes are functional.
+- So 3.2 is False.
+
+**Wait, 3.1 Multiple Platforms:**
+- Design §4: "server: java, frontend: react".
+- No explicit requirement for multiple browsers/OS.
+- So 3.1 is False.
+
+**Wait, 2.1 User Interfaces:**
+- RNF03: "gli errori compaiono sotto i campi già durante la compilazione".
+- This is validation UI (1.1).
+- Is it 2.1? "Elementi... per scopi non funzionali (aspetto, layout, testi, accessibilità)".
+- Error display position is layout/behavior.
+- Notification text is text.
+- RNF04: "avvisa che potrebbe non attivare gli avvisi...". Warning message.
+- Design §2.3: "Le etichette si possono cambiare senza codice, con le «Translation overrides»". This is definitely 2.1 (Text/Localization).
+- So 2.1 is True.
+
+**Wait, 4.1 Component Based Software:**
+- Design §4: "microfrontend `esm-patient-allergies-app` 13.0.1".
+- Is this a "Component" as per SNAP 4.1? "Un singolo componente software è un pacchetto software... che incapsula un insieme di funzioni...".
+- React modules fit this.
+- Is it "In-house"? It's a custom module for this project (PE-001).
+- So 4.1 is True.
+
+**Wait, 1.5 Data Configuration:**
+- Design §2: "Liste statiche modificabili senza modifiche al codice".
+- "La configurazione stabilisce solo a quale concetto corrisponde ciascuna".
+- This is Data Configuration (1.5).
+- SCU: PE-001.
+- Records: 31 Allergens + 22 Reactions.
+- Attributes: `uuid`, `display`, `name`, `group`.
+- Source: `D §2`.
+
+**Wait, 1.4 Internal Data Movements:**
+- Design §4: "Partizioni... server: java, frontend: react".
+- "Dati che attraversano le partizioni in UC01".
+- S1, S2, S3, S4.
+- Synchronous (S4).
+- So 1 SCU (PE-001).
+- DETs transferred: `allergen`, `reaction`, `severity`, `comment`, `patient_id`, `uuid`.
+- FTRs: `concept`, `allergy`, `allergy_reaction`, `patient`, `users`.
+
+**Wait, 1.1 Data Entry Validation:**
+- RNF03: "errori compaiono sotto i campi".
+- RNF02: "duplicato".
+- UC01 Scenario: "V1 Allergene non in elenco... V2 Reazione non in elenco".
+- DETs: `allergen`, `reaction`, `severity`, `non_coded_allergen`, `reaction_non_coded`.
+- Levels:
+    1. Required check.
+    2. Conditional (Other -> Text).
+    3. Duplicate check.
+    4. Privilege check (RNF01).
+    - Let's count 4 levels.
+    - DETs: 5 unique data elements in validation logic.
+
+**Wait, 2.2 Help Methods:**
+- RNF04: "avvisa che potrebbe non attivare gli avvisi di allergia in tutte le parti del sistema e invita a sceglierlo dall'elenco".
+- This is a warning/tooltip, not Help Item (Manual, FAQ).
+- So 2.2 is False.
+
+**Wait, 3.2 Database Technology:**
+- Design §1.1: "Indici: uno per ogni chiave esterna".
+- "Nessun vincolo unico impedisce due allergie con lo stesso allergene per un paziente: R3 è garantita dal codice".
+- This implies the DB constraint is *not* used for R3 (Functional).
+- Are there NFR DB changes?
+- Design §1.1: "Tabelle scritte...". Functional.
+- Design §2: "Tabelle concept...". Reference.
+- No specific NFR DB changes (like Partitioning, Capacity, Index for performance) mentioned for this feature specifically.
+- So 3.2 is False.
+
+**Wait, 4.2 Multiple Input / Output Interfaces:**
+- Design §3: S1, S2, S3, S4.
+- S1, S2, S4 are REST. S3 is FHIR.
+- Are these "Multiple Interfaces" for the *same* data exchange?
+- S3 is for reading existing allergies (Output). S4 is for writing (Input).
+- They are different operations.
+- No "Multiple Interfaces" for the same Input/Output (e.g. REST and SOAP).
+- So 4.2 is False.
+
+**Wait, 2.3 Multiple Input Methods:**
+- Only Screen input.
+- False.
+
+**Wait, 2.4 Multiple Output Methods:**
+- Only Screen output.
+- False.
+
+**Wait, 3.3 Batch Processes:**
+- No batch.
+- False.
+
+**Wait, 1.2 Logical and Mathematical Operations:**
+- No complex logic.
+- False.
+
+**Wait, 1.3 Data Formatting:**
+- No encryption/formatting NFR.
+- False.
+
+**Wait, 3.1 Multiple Platforms:**
+- No explicit requirement.
+- False.
+
+**Summary of Present Categories:**
+1.1, 1.4, 1.5, 2.1, 4.1.
+Others False.
+
+**JSON Structure:**
+- 14 categories.
+- `codice`: "1.1", "1.2"...
+- `presente`: true/false.
+- `elementi`: Array of objects (if true).
+- `parametri`: Keys from catalog.
+- `stimati`: Array of keys if estimated.
+- `fonte`: "Doc §Section".
+- `evidenza`: Short text.
+
+**Parameter Details:**
+- **1.1:** `livelli_annidamento` (3), `DET` (5).
+- **1.4:** `FTR` (5), `DET` (6). SCU: "PE-001 Frontend → Backend".
+- **1.5:** `record` (53), `attributi` (4). SCU: "PE-001 / concept".
+- **2.1:** `proprieta` (5), `elementi_ui` (7). SCU: "PE-001".
+- **4.1:** `tipo_componente` ("In-house"), `componenti` (1). SCU: "PE-001".
+
+**Estimations:**
+- DETs: Can be estimated from Design tables.
+- Records: 31 + 22 = 53.
+- Properties: Estimated based on RNF03, RNF04, Design §2.3.
+- Levels: Estimated based on validation logic (Required, Conditional, Duplicate, Privilege).
+- FTRs: Count from Design §1.2.
+
+**Refining DETs for 1.1:**
+- `allergen`, `reaction`, `severity`, `non_coded_allergen`, `reaction_non_coded`. (5).
+- `patient_id` is used for duplicate check. Is it a DET in validation? Yes. (6).
+- Let's use 6.
+- Levels:
+    1. Required (Allergen, Reaction, Severity).
+    2. Conditional (If Other -> Text).
+    3. Duplicate (Check existing).
+    4. Privilege (Check user).
+    - Let's use 4 levels.
+
+**Refining FTRs for 1.4:**
+- `concept`, `allergy`, `allergy_reaction`, `patient`, `users`. (5).
+- Source: `D §1`.
+
+**Refining Records for 1.5:**
+- 31 Allergens + 22 Reactions = 53.
+- Attributes: `uuid`, `display`, `name`, `group`. (4).
+- Source: `D §2`.
+
+**Refining Properties for 2.1:**
+- `Errore sotto campo`, `Notifica salvataggio`, `Avviso Other`, `Etichette`, `Validazione in tempo reale`. (5).
+- UI Elements: `Finestra`, `Text box`, `Button`, `Drop-down`, `Check box`, `Label`, `Warning`. (7).
+- Source: `R §2`, `D §3`.
+
+**Refining Components for 4.1:**
+- `esm-patient-allergies-app`. (1).
+- Type: `In-house`.
+- Source: `D §4`.
+
+**Refining SCU Names:**
+- 1.1: `PE-001`.
+- 1.4: `PE-001 Frontend → Backend`.
+- 1.5: `PE-001 / concept`.
+- 2.1: `PE-001`.
+- 4.1: `PE-001`.
+
+**Checking JSON Validity:**
+- Ensure all 14 categories are present.
+- Ensure no markdown code blocks.
+- Ensure valid JSON syntax.
+
+**One detail on 1.4:**
+- "Un attraversamento è l'insieme dei dati che il processo scambia tra le stesse due partizioni...".
+- "Con 'nessuna' o 'non ancora definite' la 1.4 non si conta".
+- Partitions are defined: `server: java`, `frontend: react`.
+- "Se un processo elementare attraversa la partizione in entrambe le direzioni, misurare una SCU se le transazioni sono sincrone".
+- S4 is synchronous (Request/Response).
+- So 1 SCU.
+- SCU Name: `PE-001 Frontend → Backend` (or similar).
+- Catalog says: `"scu": "PE1 A → B"`.
+- I will use `PE-001 Frontend → Backend`.
+
+**One detail on 1.5:**
+- "La SCU è il processo elementare per ogni file logico".
+- So 1 element per File.
+- File: `concept` (Allergens/Reactions).
+- SCU: `PE-001 / concept`.
+
+**One detail on 4.1:**
+- "Un elemento per ogni componente unico".
+- 1 Component.
+- SCU: `PE-001`.
+
+**One detail on 2.1:**
+- "SCU: le schermate del processo elementare".
+- SCU: `PE-001`.
+
+**One detail on 1.1:**
+- "SCU: processo elementare".
+- SCU: `PE-001`.
+
+**Final check on 3.2:**
+- Design §1.1: "Indici: uno per ogni chiave esterna".
+- "Nessun vincolo unico... R3 è garantita dal codice".
+- This implies no NFR index added for performance, just FK.
+- So 3.2 is False.
+
+**Final check on 3.1:**
+- No explicit platform requirement.
+- False.
+
+**Final check on 4.2:**
+- No multiple interfaces for same data.
+- False.
+
+**Final check on 2.2:**
+- Warning message is not Help Item.
+- False.
+
+**Final check on 2.3/2.4:**
+- Single method (Screen/Web).
+- False.
+
+**Final check on 1.2/1.3:**
+- No complex logic/formatting NFR.
+- False.
+
+**Final check on 3.3:**
+- No batch.
+- False.
+
+**Constructing the JSON.**

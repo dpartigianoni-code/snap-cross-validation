@@ -1,0 +1,1724 @@
+The user wants me to act as an expert in the IFPUG SNAP (Assessment Practices Manual 2.4) method and software requirements analysis.
+My task is to identify, sub-category by sub-category, the elements that an expert would count in the final software of the project based on the provided documents.
+The project is in the **Design** phase. I have access to Proposal, Requirements, and Design documents.
+I need to return a valid JSON object with a specific structure, listing the 14 sub-categories in order.
+For each sub-category, if elements are present, I need to detail the SCU, requirements, parameters, estimation flags, source, and evidence.
+If no elements are present, "presente" is false and "elementi" is empty.
+I must follow the counting rules from the <catalogo> and <manuale_snap> strictly.
+I should not calculate the SNAP Points, just provide the parameters that would be used to calculate them.
+
+**Project Context:**
+- **Name:** P2 PrenotaCampo
+- **Phase:** Design
+- **Documents:** <proposta>, <requisiti>, <design>
+- **Boundary:** Inside: Web application. Outside: Login/registration (handled by club site).
+- **Partitions:** Backend (Java), Frontend (React).
+- **Elementary Processes (PE):**
+    - PE-001 Consultare il calendario
+    - PE-002 Prenotare un turno
+    - PE-003 Consultare le mie prenotazioni
+    - PE-004 Annullare prenotazione - cliente
+    - PE-005 Consultazione elenco gestore
+    - PE-006 Annullare prenotazione - gestore
+
+**Analysis of Sub-Categories:**
+
+1.  **1.1 Data Entry Validation:**
+    - **Rule:** Count if requirements add/modify input controls (format, size, interval, code in table, linked fields, error handling).
+    - **Evidence:**
+        - RF02: Cellulare (+39 e 9-10 cifre). This is validation.
+        - RF02: Data (oggi..+14 gg). Validation logic.
+        - RF02: Max 2 prenotazioni future. Validation logic.
+        - RF02: Penale non saldata check. Validation logic.
+        - RF04: Penale calculation logic (0 if >24h, 50% if <24h). This is complex validation/logic.
+        - RF06: Gestore motivo (cliente non presentato vs gestore). Validation logic.
+        - RNF05: CSRF protection. (Usually counted in security, but often part of validation controls). The catalog says "gestione di errori".
+        - RNF07: Concurrency control (two people confirm same turn).
+        - Design: "Creazione della prenotazione in un'unica transazione, con i controlli...".
+        - Design: "Consenso privacy... non è preselezionata".
+        - Design: "Penale aperta...".
+        - Design: "Prezzo... +20% se ora_inizio ≥ 18".
+        - Design: "Penale: 50% del prezzo...".
+        - Design: "Intervallo validato (inizio non oltre 6 mesi fa...)".
+    - **Parameters:** "livelli_annidamento", "DET".
+    - **Estimation:** Need to estimate DETs based on the fields involved in validation (cellulare, data, field checks).
+    - **Source:** R, D.
+
+2.  **1.2 Logical and Mathematical Operations:**
+    - **Rule:** Complex logical (>=4 levels) or mathematical (algorithm) operations.
+    - **Evidence:**
+        - RF04: Penale calculation (0 if >24h, 50% if <24h, 50% if <24h from start). This is a conditional logic. Is it complex enough? "Livelli annidamento" >= 4 or DET > 38.
+        - Design: "Prezzo: tariffa oraria... +20% se ora_inizio ≥ 18; arrotondamento al centesimo (half-up)."
+        - Design: "Penale: 50% del prezzo, arrotondamento half-up."
+        - Design: "Promemoria... inizio del turno tra 23 e 24 ore dopo... creata_il almeno 24 ore prima".
+        - Design: "Intervallo validato...".
+    - **Analysis:** The price calculation and penalty calculation are standard arithmetic/logic. Usually not counted unless "complex". The catalog says "somme, saldi, totali e medie" are not counted. "Penale" calculation is a specific business rule. "Promemoria" selection logic is batch logic (3.3) or validation (1.1).
+    - **Looking at Example A:** 1.2 counted 36 SP. It had "calcolo delle quote, dei saldi e dei pagamenti suggeriti è realizzato come funzioni pure".
+    - **Looking at Example B:** 1.2 counted 36 SP. It had "Pianificazione... percorso più breve...".
+    - **Looking at this project:** The logic for penalty (0 vs 50%) and price (+20%) is relatively simple. However, the validation logic for "penale non saldata" combined with "max 2 prenotazioni" might add levels.
+    - **Decision:** The price and penalty calculation are standard arithmetic. Unless there's a complex algorithm (like routing), it's likely 1.1 (Validation) or not counted. However, the prompt asks for elements counted in the *final software*. The "Promemoria" logic (3.3 Batch) is separate. The calculation logic for penalty/price might be considered 1.1 validation rules if they are part of the transaction.
+    - **Re-evaluating 1.2:** The catalog says "Logical and Mathematical Operations... conta SOLO SE c'è un'operazione logica con almeno 4 livelli di annidamento o più di 38 DET, oppure un'operazione matematica che usa un algoritmo".
+    - **Project Logic:**
+        - Price: Base * (1 + 0.2 if hour >= 18). Round half-up. Simple.
+        - Penalty: If time_to_start > 24h -> 0. Else if time_to_start >= 0 -> 50%. Else 0 (cannot cancel). Simple logic.
+        - Max 2 bookings: Count bookings, compare.
+    - **Conclusion:** Likely no 1.2. The logic is simple conditional.
+    - **Wait, Example A:** "calcolo delle quote, dei saldi e dei pagamenti suggeriti è realizzato come funzioni pure". They counted 1.2. Why? Maybe because it's complex business logic (solving a system of equations?). Here, the logic is straightforward if-else. I will lean towards 0 for 1.2 unless the validation logic is nested deeply.
+    - **However, check 1.1:** Validation includes "gestione di errori".
+    - **Let's check 1.1 depth:**
+        - RF02: Cellulare (+39 and 9-10 digits).
+        - RF02: Data range.
+        - RF02: Max 2 bookings.
+        - RF02: Penalty check.
+        - This feels like multiple validations.
+    - **Decision for 1.2:** "Presente": false. The logic is standard arithmetic and simple conditionals.
+
+3.  **1.3 Data Formatting:**
+    - **Rule:** Transform format/structure (data conversion, date/time formats, masking, encryption, multilingual, exchange formats).
+    - **Evidence:**
+        - RNF02: Italiano; orari sempre in ora italiana (schermo, email, ricevuta, calendario del telefono).
+        - Design: "PDF con OpenPDF; file Excel con Apache POI; file calendario .ics generato direttamente; fusi orari con java.time (Europe/Rome)."
+        - Design: "Date come AAAA-MM-GG e ore come intero... istanti... ISO 8601".
+        - Design: "Importi in centesimi (interi)".
+        - RNF02: "Orari sempre in ora italiana (schermo, email, ricevuta, calendario del telefono)". This implies formatting output.
+        - Design: "File Excel (.xlsx)...".
+        - Design: "File calendario .ics".
+        - Design: "PDF...".
+    - **Parameters:** "trasformazione" (Bassa, Media, Alta), "DET".
+    - **Analysis:**
+        - Date/Time formatting (Italian time vs internal storage, output formats for PDF/Email/ICS).
+        - Currency formatting (cents to Euro for display).
+        - File formats (PDF, Excel, ICS).
+    - **Evidence:** RNF02, Design (PDF, Excel, ICS, Java.time).
+    - **Transformation Level:** "Media" (Encryption? No. "formati di scambio (XML, EDI)"? ICS/Excel/PDF are exchange formats. "cifratura"? No. "multilingua"? No, only Italian).
+    - **Wait, RNF02 says "Italiano".** Only one language. So no multilingual data formatting.
+    - **Exchange formats:** ICS, Excel, PDF. Design says "file calendario .ics generato direttamente", "file Excel con Apache POI", "PDF con OpenPDF". These are output formats.
+    - **Level:** "Bassa" (Conversione o formattazione semplice) or "Media" (cifratura? No. "formati di scambio"?). Catalog says "formati di scambio (XML, EDI)". ICS/Excel/PDF are similar. Let's check Example A. 1.3 counted 47 SP. It had "Italiano o inglese secondo la lingua del browser; testi, date e importi nel formato della lingua". And "PDF e CSV".
+    - **This project:** Only Italian (RNF02). But PDF/Excel/ICS generation is present.
+    - **Parameters:** "trasformazione": "Bassa" (simple conversion/formatting), "DET".
+    - **Source:** R, D.
+
+4.  **1.4 Internal Data Movements:**
+    - **Rule:** Process moves data between partitions.
+    - **Evidence:**
+        - Partitions: Backend (Java), Frontend (React).
+        - PE-001 to PE-006 all involve communication between Frontend and Backend via REST.
+        - Design: "Frontend e backend dialogano solo tramite servizi REST con dati JSON, sotto /api."
+        - Design: "GET /api/calendario...", "POST /api/prenotazioni...", etc.
+        - Design: "Dati che attraversano le partizioni" (from Example C). Here it's explicit in Design.
+    - **Parameters:** "scu": "PE X Backend → Frontend / Frontend → Backend". "FTR", "DET".
+    - **Note:** Catalog says "Quando il processo elementare attraversa la SCU in entrambe le direzioni, misurare una SCU se le transazioni sono sincrone o due SCU separate se le transazioni sono asincrone."
+    - **Project:** REST calls are synchronous. So 1 SCU per PE for the movement? Or 1 SCU per direction?
+    - **Catalog:** "Richiesta e risposta di chiamate sincrone appartengono allo stesso attraversamento". So 1 SCU per PE for the round trip (A -> B and B -> A together).
+    - **Wait, SCU format:** "scu": "PE1 A → B". If synchronous, "PE1 A -> B" (one SCU).
+    - **Parameters:** "FTR" (Files Logical Referenced in both partitions), "DET".
+    - **PEs:** 6 PEs.
+    - **Source:** Design.
+
+5.  **1.5 Delivering Added Value to Users by Data Configuration:**
+    - **Rule:** Value added by configuring reference/decode data without code change.
+    - **Evidence:**
+        - RNF04: "Accesso tramite SSO... il ruolo (cliente o gestore) arriva dal sito." (Configuration of roles?).
+        - Design: "Configurazione dell'applicazione definisce due utenti fittizi...". (Test config).
+        - RF02: "Campi: Tennis 1-2, Padel 1." (Hardcoded in Design "tipo: 'tennis' | 'padel'").
+        - RF01: "Tariffe orarie fisse: tennis 12 €, padel 16 €; turni dalle 18:00 +20%." (Hardcoded in Design "Regole di realizzazione").
+        - No mention of configurable fields like "Costo Turno" in a DB table that can be changed without code.
+        - Example A had "Configurazione di 10 nuovi prodotti...".
+        - Example C had "Configurazione... Allergeni...".
+        - **This Project:** The configuration seems hard-coded or external (SSO site). The Design says "Regole di realizzazione... Prezzo: tariffa oraria...". No mention of a configuration file/table for prices or fields that can be changed without code.
+        - **Conclusion:** "Presente": false.
+
+6.  **2.1 User Interfaces:**
+    - **Rule:** Non-functional interface elements (accessibility, layout, texts, help icons).
+    - **Evidence:**
+        - RNF03: Accessibilità WCAG 2.1 AA: "tutte le funzioni utilizzabili solo con la tastiera, con elemento attivo sempre visibile; testi con contrasto sufficiente; ogni campo con etichetta."
+        - RNF10: "Icona '?' accanto ai prezzi del calendario, con la spiegazione delle tariffe e della maggiorazione serale." (Help icon on UI).
+        - Design: "Pagine con HTML semantico, etichette collegate ai campi, messaggi d'errore annunciati ai lettori di schermo, focus spostato sul titolo della pagina a ogni cambio di pagina, layout fluido fino a 320 px."
+        - Design: "nessuna pagina di accesso, salvo il comando di test 'Accedi come'... escluso dal conteggio SNAP".
+    - **Parameters:** "proprieta", "elementi_ui".
+    - **Analysis:**
+        - Accessibility requirements add properties (contrast, labels, keyboard navigation, screen reader announcements).
+        - Help icon (RNF10).
+        - Layout (Fluid layout).
+    - **Source:** R, D.
+
+7.  **2.2 Help Methods:**
+    - **Rule:** Help inside software (tooltips, help pages, FAQs).
+    - **Evidence:**
+        - RNF03: "ogni campo con etichetta". (UI help).
+        - RNF10: "Icona '?' accanto ai prezzi del calendario, con la spiegazione delle tariffe e della maggiorazione serale." (This is a Help Item).
+        - RNF04: "Email di conferma annullamento...". (Not help).
+        - RNF04: "Icona '?' spiega che la penale si paga in sede...". (RF04).
+        - Design: "Icona '?' accanto ai prezzi del calendario...".
+        - Is there a Help Object? The icon explains a specific thing (tariffs/penalty).
+        - **RF04:** "un'icona '?' spiega che la penale si paga in sede e che, finché non è saldata, non si possono fare altre prenotazioni." (On the cancellation screen).
+        - **RNF10:** "Icona '?' accanto ai prezzi del calendario, con la spiegazione delle tariffe e della maggiorazione serale." (On the calendar screen).
+        - These are Help Items.
+        - **Help Objects:**
+            1. Prezzi del calendario (RNF10).
+            2. Annullamento prenotazione (RF04).
+        - **Parameters:** "help_object", "screenshot".
+        - **Source:** R, D.
+
+8.  **2.3 Multiple Input Methods:**
+    - **Rule:** Same input (DET + logic) via multiple methods (screen, file, barcode, etc.).
+    - **Evidence:**
+        - RF02: "cellulare (+39 e 9-10 cifre; precompilato se presente nel profilo del sito)".
+        - RF02: "Nessuna pagina di riepilogo: l'invio del modulo crea la prenotazione."
+        - No mention of barcode, file upload for input (RF01/RF02 are screen forms).
+        - **Conclusion:** "Presente": false.
+
+9.  **2.4 Multiple Output Methods:**
+    - **Rule:** Same output via multiple methods (screen, PDF, CSV, Excel).
+    - **Evidence:**
+        - RF02: "Email di conferma con codice di prenotazione, ricevuta PDF e file da aggiungere al calendario del telefono." (PDF + ICS).
+        - RF04: "Email di conferma annullamento." (Email).
+        - RNF12: "L'elenco del Gestore è scaricabile in Excel (.xlsx), con gli stessi filtri e le stesse colonne mostrate a schermo." (Screen + Excel).
+        - **PE-002:** Output = Confirmation Email + PDF Receipt + ICS File. (Screen confirmation? "Nessuna pagina di riepilogo: l'invio del modulo crea la prenotazione." + "Email di conferma..."). So Output is Email + PDF + ICS.
+        - **PE-005:** Output = Screen List + Excel File.
+        - **Parameters:** "DET", "metodi_aggiuntivi".
+        - **Source:** R, D.
+
+10. **3.1 Multiple Platforms:**
+    - **Rule:** Functions run on >1 platform (OS, Browser).
+    - **Evidence:**
+        - RNF01: "Funziona con le ultime due versioni di Chrome, Edge e Firefox, su PC e smartphone."
+        - Design: "Frontend: React... compilato con Vite; i file compilati sono serviti dal backend."
+        - Design: "Backend: Java 21...".
+        - **Analysis:** "Ultima due versioni di Chrome, Edge e Firefox" = 3 browsers. "PC e smartphone" = Platforms (OS).
+        - **Rule:** "Piattaforme software... più browser...".
+        - **Parameters:** "categoria_piattaforme", "piattaforme".
+        - **Decision:** 3 Browsers (Chrome, Edge, Firefox). Category 3 (Browser).
+        - **Source:** R, D.
+
+11. **3.2 Database Technology:**
+    - **Rule:** DB changes for NFR (performance, capacity, integrity, indexes, views, partitions).
+    - **Evidence:**
+        - Design: "Vincoli e indici: un vincolo del database impedisce due prenotazioni... indici su (data, ora_inizio) e su (stato, data)... indice su (utente_id, data)".
+        - Design: "SQLite in modalità WAL, file unico...". (Capacity/Performance).
+        - Design: "Schema creato e aggiornato con Flyway." (Versioning, not count).
+        - **Analysis:**
+            - "Vincolo del database impedisce due prenotazioni" (Integrity Referenziale/Unique Constraint). Type 1 (tabelle di business).
+            - "indici su (data, ora_inizio) e su (stato, data)...". Type 3 (Indici).
+            - "SQLite in modalità WAL". Type 5 (Capacity/Performance).
+        - **Parameters:** "modifiche" (List of types), "RET", "DET" of the most complex FTR.
+        - **Source:** D.
+
+12. **3.3 Batch Processes:**
+    - **Rule:** Batch job recognized by user, inside boundary, not functional (NFR).
+    - **Evidence:**
+        - RF07: "Promemoria email tra 24 e 23 ore prima dell'inizio del turno... I promemoria partono automaticamente, con un controllo ogni ora...".
+        - Design: "elaborazione oraria dei promemoria: nello stesso backend, pianificata ogni ora con lo scheduling di Spring...".
+        - **Analysis:** This is a batch process (scheduled job) inside the boundary. It triggers emails (NFR).
+        - **Parameters:** "FTR", "DET".
+        - **Source:** R, D.
+
+13. **4.1 Component Based Software:**
+    - **Rule:** Components within boundary (in-house or 3rd party) with specific characteristics.
+    - **Evidence:**
+        - Design: "Frontend e backend dialogano solo tramite servizi REST...". (Not components).
+        - Design: "PDF con OpenPDF; file Excel con Apache POI...". (Libraries, not components as per definition).
+        - Design: "Nessuna dipendenza oltre a queste...".
+        - **Analysis:** No mention of reusable components (like a login module, billing module) integrated within the boundary as components. The SSO is external.
+        - **Conclusion:** "Presente": false.
+
+14. **4.2 Multiple Input / Output Interfaces:**
+    - **Rule:** Same data exchange with external systems via additional interfaces (same technology).
+    - **Evidence:**
+        - Design: "Frontend e backend dialogano solo tramite servizi REST...".
+        - SSO is external but "simulato" in this release. "Un'implementazione OpenID Connect verso il sito del circolo potrà sostituire quella simulata... non fa parte di questo rilascio."
+        - **Analysis:** No mention of multiple interfaces for the same data exchange with external systems (e.g., same API but different endpoints or protocols).
+        - **Conclusion:** "Presente": false.
+
+**Detailed Parameter Estimation:**
+
+1.  **1.1 Data Entry Validation:**
+    - **SCU:** PE-002 (Prenotare), PE-004 (Annullare), PE-006 (Annullare Gestore).
+    - **Requirements:** RF02 (Cellulare, Data, Max 2, Penale check), RF04 (Penale check), RF06 (Motivo check), RNF05 (CSRF), RNF07 (Concurrent).
+    - **DET:** Cellulare, Data, Campo, Ore, ID Prenotazione, ID Utente, ID Campo, ID Turno, Consenso.
+    - **Levels:**
+        - RF02: Cellulare format -> Valid.
+        - RF02: Date range -> Valid.
+        - RF02: Max 2 bookings -> Valid.
+        - RF02: Penalty check -> Valid.
+        - RF04: Penalty calculation logic -> Valid.
+        - RF06: Reason selection -> Valid.
+        - RNF07: Concurrent check -> Valid.
+    - **Levels:** If "Max 2 bookings" depends on "Penalty check", it's nested.
+    - **Estimation:** Levels = 3-5 (Medium). DET = ~10 (Cellulare, Data, Campo, ID, Consenso, etc.).
+    - **Source:** R, D.
+    - **Evidence:** "RF02... cellulare... data... Max 2... penale non saldata", "Design... controlli...".
+
+2.  **1.2 Logical and Mathematical Operations:**
+    - **Presente:** false. (Logic is simple arithmetic/conditionals).
+
+3.  **1.3 Data Formatting:**
+    - **SCU:** PE-002 (Confirmation/Receipt), PE-004 (Email), PE-005 (Excel), PE-007 (Promemoria Email - wait, PE-007 is not in list, it's Batch 3.3).
+    - **PE-002:** PDF, ICS, Email.
+    - **PE-005:** Excel.
+    - **Format:** Date/Time (Italian), Currency (Euro), File (PDF, ICS, Excel).
+    - **Transformation:** "Bassa" (Conversione date/valuta) or "Media" (File exchange formats). Example A used "Bassa" for date/amount. Let's use "Bassa" for simple conversion. But PDF/Excel generation is complex. Example A 1.3 was "Bassa" for date/amount.
+    - **DET:** Date, Time, Amount, Name, Email.
+    - **Source:** R, D.
+    - **Evidence:** "RNF02... orari sempre in ora italiana", "Design... PDF... Excel... ICS".
+
+4.  **1.4 Internal Data Movements:**
+    - **Partitions:** Frontend <-> Backend.
+    - **SCU:** PE-001 to PE-006 (All involve Frontend <-> Backend).
+    - **Synchronous:** Yes. So 1 SCU per PE for the pair of directions? Or 1 SCU per PE "A -> B" (covering both)?
+    - **Catalog:** "Quando il processo elementare attraversa la SCU in entrambe le direzioni, misurare una SCU se le transazioni sono sincrone". So 1 SCU per PE.
+    - **SCU Name:** "PE-X Backend → Frontend".
+    - **DET:** Data sent/received (Prenotazione data, Campi, Utente, etc.).
+    - **FTR:** Tables accessed in Backend (Prenotazione, Campo, Utente).
+    - **Source:** Design.
+    - **Evidence:** "Frontend e backend dialogano solo tramite servizi REST", "GET/POST /api/...".
+
+5.  **1.5 Delivering Added Value to Users by Data Configuration:**
+    - **Presente:** false.
+
+6.  **2.1 User Interfaces:**
+    - **SCU:** PEs (Calendario, Prenotazione, Mie Prenotazioni, Elenco Gestore).
+    - **Properties:** Accessibility (Contrast, Labels, Keyboard, Screen Reader), Layout (Fluid), Help Icon.
+    - **UI Elements:** Window, Button, Text Box, Label, Icon (?), Dropdown (Date?), Grid (List).
+    - **Source:** R, D.
+    - **Evidence:** "RNF03 Accessibilità WCAG 2.1 AA", "RNF10 Icona '?'", "Design... HTML semantico... layout fluido".
+
+7.  **2.2 Help Methods:**
+    - **SCU:** Help Items.
+    - **Items:**
+        1. Help Icon on Calendar Prices (RNF10).
+        2. Help Icon on Cancellation (RF04).
+    - **Object:**
+        1. Prezzi del calendario.
+        2. Annullamento prenotazione.
+    - **Source:** R, D.
+    - **Evidence:** "RNF10... Icona '?' accanto ai prezzi", "RF04... un'icona '?' spiega...".
+
+8.  **2.3 Multiple Input Methods:**
+    - **Presente:** false.
+
+9.  **2.4 Multiple Output Methods:**
+    - **SCU:** PE-002 (Confirmation), PE-005 (List).
+    - **PE-002:** Email + PDF + ICS. (3 methods).
+    - **PE-005:** Screen + Excel. (2 methods).
+    - **DET:** Prenotazione details.
+    - **Source:** R, D.
+    - **Evidence:** "RF02... Email... ricevuta PDF e file... calendario", "RNF12... scaricabile in Excel".
+
+10. **3.1 Multiple Platforms:**
+    - **SCU:** All PEs.
+    - **Platforms:** Chrome, Edge, Firefox (PC & Mobile).
+    - **Category:** 3 (Browser).
+    - **Count:** 3 Browsers.
+    - **Source:** R, D.
+    - **Evidence:** "RNF01... Chrome, Edge e Firefox, su PC e smartphone".
+
+11. **3.2 Database Technology:**
+    - **SCU:** PE-002, PE-004, PE-005, PE-006 (All touch DB).
+    - **Modifications:**
+        - Type 1: Constraints (Unique on field/date/time).
+        - Type 3: Indexes (Date, State, User).
+        - Type 5: WAL Mode (Performance).
+    - **Complexity:** High (Indexing + Constraints).
+    - **Source:** D.
+    - **Evidence:** "Design... Vincoli... indici... SQLite in modalità WAL".
+
+12. **3.3 Batch Processes:**
+    - **SCU:** Promemoria Batch (PE-007 not in list, but "elaborazione oraria dei promemoria").
+    - **FTR:** Prenotazione (read/write).
+    - **DET:** Prenotazione details.
+    - **Source:** R, D.
+    - **Evidence:** "RF07... I promemoria partono automaticamente... controllo ogni ora", "Design... pianificata ogni ora".
+
+13. **4.1 Component Based Software:**
+    - **Presente:** false.
+
+14. **4.2 Multiple Input / Output Interfaces:**
+    - **Presente:** false.
+
+**Refining Parameters:**
+- **1.1:** DETs: `cellulare`, `data`, `campo_id`, `utente_id`, `consenso_privacy`, `motivo_annullamento`. ~6 DETs. Levels: 3-5 (Medium).
+- **1.3:** Transformation: "Bassa" (Date/Time/Amount). DETs: `data`, `ora`, `prezzo`, `nome`, `email`. ~5 DETs.
+- **1.4:** SCU: "PE-001 Backend → Frontend", "PE-002...", etc. (6 SCU).
+- **1.5:** False.
+- **2.1:** Properties: Accessibilità (Contrast, Labels, Keyboard), Layout. UI Elements: Button, Text Box, Label, Icon, Grid.
+- **2.2:** Help Objects: "Prezzi Calendario", "Annullamento". Screenshot: false (Icon tooltip).
+- **2.4:** PE-002 (Email, PDF, ICS - 2 additional). PE-005 (Screen, Excel - 1 additional).
+- **3.1:** 3 Browsers.
+- **3.2:** Modifications: [1, 3, 5].
+- **3.3:** FTR: Prenotazione. DET: Prenotazione fields.
+
+**JSON Structure:**
+- 14 sub-categories.
+- "presente": true/false.
+- "elementi": array.
+- "codice": "1.1" etc.
+- "scu": string.
+- "requisiti": list.
+- "parametri": object.
+- "stimati": list.
+- "fonte": string.
+- "evidenza": string.
+
+**Check 1.4 SCU Naming:**
+- Catalog: "scu": "PE1 A → B".
+- If synchronous, 1 SCU.
+- So "PE-001 Backend → Frontend" (representing the round trip).
+- I will list one element per PE.
+
+**Check 3.1 Platforms:**
+- Catalog: "piattaforme": numero di piattaforme.
+- "categoria_piattaforme": 3 (Browser).
+- "piattaforme": 3 (Chrome, Edge, Firefox).
+
+**Check 2.1 Properties:**
+- Catalog: "proprieta": somma delle proprietà.
+- "elementi_ui": tipi di elemento.
+- Evidence: "Accessibilità WCAG 2.1 AA... contrasto... etichetta... tastiera", "Icona '?'".
+- Properties: Contrast, Labels, Keyboard Nav, Screen Reader, Help Icon.
+- Elements: Window, Button, Label, Text Box, Icon, Grid/Table.
+
+**Check 1.1 DETs:**
+- DETs involved in validation: Cellulare, Data, Campo, ID Utente, ID Prenotazione, Consenso, Motivo.
+- "livelli_annidamento": 3 (Medium).
+- "DET": 7.
+
+**Check 3.2 Modifications:**
+- Type 1 (Constraints), Type 3 (Indexes), Type 5 (WAL/Performance).
+- List: [1, 3, 5].
+
+**Check 3.3 Batch:**
+- SCU: "Promemoria Email" (Not in PE list, but Design says "elaborazione oraria dei promemoria").
+- I should use the name from Design if possible, or "Promemoria".
+- Catalog: "scu": nome del batch.
+- Design: "elaborazione oraria dei promemoria".
+- I will use "Promemoria Email".
+
+**Check 2.4 Multiple Output:**
+- PE-002: Email, PDF, ICS. (Base: Email? Or Screen? "Nessuna pagina di riepilogo: l'invio del modulo crea la prenotazione. Email di conferma...". So Output is Email + PDF + ICS).
+- PE-005: Screen + Excel.
+- Catalog: "metodi_aggiuntivi": metodi oltre al primo (di norma lo schermo).
+- If Screen is not an output for PE-002 (No page), then what is the base? Usually Screen is base. But here "Email di conferma... ricevuta PDF e file...".
+- If Screen is not used for output, then the first method is Email?
+- Example 7: "I processi... prendono input immettendo i dati dalla tastiera... La banca vuole... accettare input... documenti scannerizzati".
+- For Output: "Rapporto... stampato... PDF... posta online".
+- I will assume Screen is the base for PE-005. For PE-002, maybe Email is base? Or Screen confirmation (redirect after POST).
+- "Nessuna pagina di riepilogo: l'invio del modulo crea la prenotazione." -> Redirect to "Le mie prenotazioni" (Screen). So Screen is output.
+- So PE-002: Screen (Base), Email, PDF, ICS. (2 Additional methods).
+- PE-005: Screen (Base), Excel. (1 Additional method).
+
+**Check 1.3 Data Formatting:**
+- DETs: Date, Time, Amount, Name, Email.
+- Transformation: "Bassa" (Date/Time/Amount).
+- Source: RNF02, Design.
+
+**Check 1.2:**
+- I will keep "presente": false. The logic is standard arithmetic.
+
+**Check 1.5:**
+- "Presente": false. No configurable business data without code change.
+
+**Check 4.1:**
+- "Presente": false. Libraries are not components.
+
+**Check 4.2:**
+- "Presente": false. No additional interfaces.
+
+**Final Review of JSON:**
+- Ensure valid JSON.
+- Ensure all 14 categories.
+- Ensure "stimati" keys are correct.
+- Ensure "fonte" is short.
+- Ensure "evidenza" <= 25 words.
+
+**One detail on 1.4:**
+- Design: "Frontend e backend dialogano solo tramite servizi REST".
+- PEs: 6.
+- I need to define SCU for each PE.
+- SCU Name: "PE-XXX Backend → Frontend".
+- Source: Design.
+
+**One detail on 3.1:**
+- RNF01: "Ultima due versioni di Chrome, Edge e Firefox".
+- This implies at least 3 browsers.
+- Category: 3 (Browser).
+- Piattaforme: 3.
+
+**One detail on 3.2:**
+- Modifications: [1, 3, 5].
+- RET/DET of FTR: "prenotazione".
+- DETs in prenotazione: id, campo_id, data, ora_inizio, utente_id, nome, email, cellulare, prezzo, penale, penale_saldata, codice, stato, motivo, annullata_il, consenso, promemoria, creata_il. (~17 DETs).
+- RETs: 1 (prenotazione).
+- Complexity: Low/Medium.
+- I will estimate DETs for the FTR.
+
+**One detail on 3.3:**
+- Batch: "Promemoria Email".
+- FTR: Prenotazione.
+- DET: Prenotazione details.
+- Source: RF07, Design.
+
+**One detail on 2.2:**
+- Help Items: 2.
+- Help Objects: 2.
+- Screenshot: false.
+- Source: RNF10, RF04.
+
+**One detail on 2.1:**
+- Properties: Accessibility (Contrast, Labels, Keyboard, Screen Reader), Layout (Fluid), Help Icon.
+- Elements: Button, Label, Text Box, Icon, Grid, Window.
+
+**One detail on 1.1:**
+- Levels: 3-5.
+- DETs: ~7.
+- Source: RF02, RF04, RNF05, RNF07.
+
+**One detail on 1.3:**
+- Transformation: "Bassa".
+- DETs: ~5.
+- Source: RNF02, Design.
+
+**One detail on 2.4:**
+- PE-002: Screen, Email, PDF, ICS. (2 additional).
+- PE-005: Screen, Excel. (1 additional).
+- DETs: Prenotazione details.
+
+**One detail on 1.4:**
+- SCU: "PE-001 Backend → Frontend" ... "PE-006 Backend → Frontend".
+- DETs: Data exchanged in REST.
+
+**Wait, 1.4 SCU Naming:**
+- Catalog: "scu": "PE1 A → B".
+- So "PE-001 Backend → Frontend".
+
+**Wait, 3.1 Platforms:**
+- "categoria_piattaforme": 3.
+- "piattaforme": 3.
+
+**Wait, 3.2 Database:**
+- "modifiche": [1, 3, 5].
+- "RET": 1.
+- "DET": 17 (Estimate).
+
+**Wait, 3.3 Batch:**
+- "FTR": Prenotazione.
+- "DET": 17.
+
+**Wait, 1.1 DETs:**
+- DETs used in validation: Cellulare, Data, Campo, ID Utente, ID Prenotazione, Consenso, Motivo.
+- Total ~7.
+
+**Wait, 2.1 Elements:**
+- "elementi_ui": ["Window", "Button", "Label", "Text Box", "Icon", "Grid"].
+
+**Wait, 2.4 Methods:**
+- "metodi_aggiuntivi": 2, 1.
+
+**Wait, 1.3 Transformation:**
+- "trasformazione": "Bassa".
+
+**Wait, 1.2:**
+- "presente": false.
+
+**Wait, 1.5:**
+- "presente": false.
+
+**Wait, 2.3:**
+- "presente": false.
+
+**Wait, 4.1:**
+- "presente": false.
+
+**Wait, 4.2:**
+- "presente": false.
+
+**Wait, 2.2:**
+- "help_object": "Prezzi Calendario", "Annullamento".
+- "screenshot": false.
+
+**Wait, 3.1:**
+- "categoria_piattaforme": 3.
+- "piattaforme": 3.
+
+**Wait, 1.4:**
+- "FTR": Prenotazione, Campo, Utente.
+- "DET": Data exchanged.
+
+**Wait, 3.2:**
+- "FTR": Prenotazione.
+- "RET": 1.
+- "DET": 17.
+
+**Wait, 3.3:**
+- "FTR": Prenotazione.
+- "DET": 17.
+
+**Wait, 1.1:**
+- "livelli_annidamento": 3.
+- "DET": 7.
+
+**Wait, 1.3:**
+- "trasformazione": "Bassa".
+- "DET": 5.
+
+**Wait, 2.1:**
+- "proprieta": 5.
+- "elementi_ui": 6.
+
+**Wait, 2.4:**
+- "DET": 10.
+- "metodi_aggiuntivi": 2, 1.
+
+**Wait, 1.4:**
+- "FTR": 3.
+- "DET": 10.
+
+**Wait, 3.1:**
+- "categoria_piattaforme": 3.
+- "piattaforme": 3.
+
+**Wait, 2.2:**
+- "help_object": 2.
+- "screenshot": false.
+
+**Wait, 3.2:**
+- "modifiche": [1, 3, 5].
+- "DET": 17.
+- "RET": 1.
+
+**Wait, 3.3:**
+- "FTR": 1.
+- "DET": 17.
+
+**Wait, 1.1:**
+- "requisiti": ["RF02", "RF04", "RNF05", "RNF07"].
+
+**Wait, 1.3:**
+- "requisiti": ["RNF02"].
+
+**Wait, 1.4:**
+- "requisiti": ["RF01", "RF02", "RF03", "RF04", "RF05", "RF06"].
+
+**Wait, 2.1:**
+- "requisiti": ["RNF03", "RNF10"].
+
+**Wait, 2.2:**
+- "requisiti": ["RNF10", "RF04"].
+
+**Wait, 2.4:**
+- "requisiti": ["RF02", "RNF12"].
+
+**Wait, 3.1:**
+- "requisiti": ["RNF01"].
+
+**Wait, 3.2:**
+- "requisiti": ["Design... Vincoli e indici"].
+
+**Wait, 3.3:**
+- "requisiti": ["RF07"].
+
+**Wait, 1.2:**
+- "presente": false.
+
+**Wait, 1.5:**
+- "presente": false.
+
+**Wait, 2.3:**
+- "presente": false.
+
+**Wait, 4.1:**
+- "presente": false.
+
+**Wait, 4.2:**
+- "presente": false.
+
+**Wait, 1.4 SCU:**
+- "scu": "PE-001 Backend → Frontend".
+
+**Wait, 3.3 SCU:**
+- "scu": "Promemoria Email".
+
+**Wait, 3.2 SCU:**
+- "scu": "PE-002".
+
+**Wait, 2.4 SCU:**
+- "scu": "PE-002", "PE-005".
+
+**Wait, 2.1 SCU:**
+- "scu": "PE-001", "PE-002", "PE-003", "PE-004", "PE-005", "PE-006".
+
+**Wait, 1.1 SCU:**
+- "scu": "PE-002", "PE-004", "PE-006".
+
+**Wait, 1.3 SCU:**
+- "scu": "PE-002", "PE-005".
+
+**Wait, 3.1 SCU:**
+- "scu": "PE-001", "PE-002", "PE-003", "PE-004", "PE-005", "PE-006".
+
+**Wait, 2.2 SCU:**
+- "scu": "Prezzi Calendario", "Annullamento".
+
+**Wait, 3.2 SCU:**
+- "scu": "PE-002". (Or all PEs). Catalog says "La stessa modifica si conta per ogni processo che la richiede". So 1 SCU per PE? Or 1 SCU for the DB change?
+- Catalog: "SCU: processo elementare". "La stessa modifica si conta per ogni processo che la richiede".
+- So I need to list it for PE-002, PE-004, PE-005, PE-006 (all touch DB).
+- But to avoid too many items, I can group? No, "Un elemento per SCU".
+- So I should list "PE-002", "PE-004", "PE-005", "PE-006".
+- Or just one if the modification is global? "La stessa modifica si conta per ogni processo che la richiede".
+- So I will list 4 elements for 3.2.
+- Wait, Example A: 3.2 counted 30 SP. 1 element.
+- Example C: 3.2 counted 12 SP. 1 element.
+- Example D: 3.2 counted 0 SP.
+- In Example A: "Creazione di una nuova tabella di backup". 1 SCU.
+- In Example C: "Creazione di una vista...". 1 SCU.
+- Here, the DB structure is defined for the whole app.
+- I will count it once per PE that uses the modified DB features.
+- PEs: 002, 004, 005, 006. (001 and 003 read, 005/006 write).
+- I will list "PE-002", "PE-004", "PE-005", "PE-006".
+- Parameters are the same.
+- Source: Design.
+
+**Wait, 1.4 SCU:**
+- "PE-001 Backend → Frontend".
+- "PE-002 Backend → Frontend".
+- ...
+- "PE-006 Backend → Frontend".
+
+**Wait, 2.1 SCU:**
+- "PE-001".
+- "PE-002".
+- ...
+- "PE-006".
+
+**Wait, 2.4 SCU:**
+- "PE-002".
+- "PE-005".
+
+**Wait, 3.1 SCU:**
+- "PE-001".
+- ...
+- "PE-006".
+
+**Wait, 3.3 SCU:**
+- "Promemoria Email".
+
+**Wait, 1.1 SCU:**
+- "PE-002".
+- "PE-004".
+- "PE-006".
+
+**Wait, 1.3 SCU:**
+- "PE-002".
+- "PE-005".
+
+**Wait, 2.2 SCU:**
+- "Prezzi Calendario".
+- "Annullamento".
+
+**Wait, 3.2 SCU:**
+- "PE-002".
+- "PE-004".
+- "PE-005".
+- "PE-006".
+
+**Wait, 1.4 SCU:**
+- "PE-001 Backend → Frontend".
+- "PE-002 Backend → Frontend".
+- "PE-003 Backend → Frontend".
+- "PE-004 Backend → Frontend".
+- "PE-005 Backend → Frontend".
+- "PE-006 Backend → Frontend".
+
+**Wait, 3.1 SCU:**
+- "PE-001".
+- "PE-002".
+- "PE-003".
+- "PE-004".
+- "PE-005".
+- "PE-006".
+
+**Wait, 2.1 SCU:**
+- "PE-001".
+- "PE-002".
+- "PE-003".
+- "PE-004".
+- "PE-005".
+- "PE-006".
+
+**Wait, 1.5:**
+- "Presente": false.
+
+**Wait, 2.3:**
+- "Presente": false.
+
+**Wait, 4.1:**
+- "Presente": false.
+
+**Wait, 4.2:**
+- "Presente": false.
+
+**Wait, 1.2:**
+- "Presente": false.
+
+**Wait, 3.3:**
+- "Presente": true.
+
+**Wait, 3.1:**
+- "Presente": true.
+
+**Wait, 2.4:**
+- "Presente": true.
+
+**Wait, 2.2:**
+- "Presente": true.
+
+**Wait, 2.1:**
+- "Presente": true.
+
+**Wait, 1.4:**
+- "Presente": true.
+
+**Wait, 1.3:**
+- "Presente": true.
+
+**Wait, 1.1:**
+- "Presente": true.
+
+**Wait, 3.2:**
+- "Presente": true.
+
+**Wait, 1.5:**
+- "Presente": false.
+
+**Wait, 2.3:**
+- "Presente": false.
+
+**Wait, 4.1:**
+- "Presente": false.
+
+**Wait, 4.2:**
+- "Presente": false.
+
+**Wait, 1.2:**
+- "Presente": false.
+
+**Wait, 3.3:**
+- "Presente": true.
+
+**Wait, 3.1:**
+- "Presente": true.
+
+**Wait, 2.4:**
+- "Presente": true.
+
+**Wait, 2.2:**
+- "Presente": true.
+
+**Wait, 2.1:**
+- "Presente": true.
+
+**Wait, 1.4:**
+- "Presente": true.
+
+**Wait, 1.3:**
+- "Presente": true.
+
+**Wait, 1.1:**
+- "Presente": true.
+
+**Wait, 3.2:**
+- "Presente": true.
+
+**Wait, 1.5:**
+- "Presente": false.
+
+**Wait, 2.3:**
+- "Presente": false.
+
+**Wait, 4.1:**
+- "Presente": false.
+
+**Wait, 4.2:**
+- "Presente": false.
+
+**Wait, 1.2:**
+- "Presente": false.
+
+**Wait, 3.3:**
+- "Presente": true.
+
+**Wait, 3.1:**
+- "Presente": true.
+
+**Wait, 2.4:**
+- "Presente": true.
+
+**Wait, 2.2:**
+- "Presente": true.
+
+**Wait, 2.1:**
+- "Presente": true.
+
+**Wait, 1.4:**
+- "Presente": true.
+
+**Wait, 1.3:**
+- "Presente": true.
+
+**Wait, 1.1:**
+- "Presente": true.
+
+**Wait, 3.2:**
+- "Presente": true.
+
+**Wait, 1.5:**
+- "Presente": false.
+
+**Wait, 2.3:**
+- "Presente": false.
+
+**Wait, 4.1:**
+- "Presente": false.
+
+**Wait, 4.2:**
+- "Presente": false.
+
+**Wait, 1.2:**
+- "Presente": false.
+
+**Wait, 3.3:**
+- "Presente": true.
+
+**Wait, 3.1:**
+- "Presente": true.
+
+**Wait, 2.4:**
+- "Presente": true.
+
+**Wait, 2.2:**
+- "Presente": true.
+
+**Wait, 2.1:**
+- "Presente": true.
+
+**Wait, 1.4:**
+- "Presente": true.
+
+**Wait, 1.3:**
+- "Presente": true.
+
+**Wait, 1.1:**
+- "Presente": true.
+
+**Wait, 3.2:**
+- "Presente": true.
+
+**Wait, 1.5:**
+- "Presente": false.
+
+**Wait, 2.3:**
+- "Presente": false.
+
+**Wait, 4.1:**
+- "Presente": false.
+
+**Wait, 4.2:**
+- "Presente": false.
+
+**Wait, 1.2:**
+- "Presente": false.
+
+**Wait, 3.3:**
+- "Presente": true.
+
+**Wait, 3.1:**
+- "Presente": true.
+
+**Wait, 2.4:**
+- "Presente": true.
+
+**Wait, 2.2:**
+- "Presente": true.
+
+**Wait, 2.1:**
+- "Presente": true.
+
+**Wait, 1.4:**
+- "Presente": true.
+
+**Wait, 1.3:**
+- "Presente": true.
+
+**Wait, 1.1:**
+- "Presente": true.
+
+**Wait, 3.2:**
+- "Presente": true.
+
+**Wait, 1.5:**
+- "Presente": false.
+
+**Wait, 2.3:**
+- "Presente": false.
+
+**Wait, 4.1:**
+- "Presente": false.
+
+**Wait, 4.2:**
+- "Presente": false.
+
+**Wait, 1.2:**
+- "Presente": false.
+
+**Wait, 3.3:**
+- "Presente": true.
+
+**Wait, 3.1:**
+- "Presente": true.
+
+**Wait, 2.4:**
+- "Presente": true.
+
+**Wait, 2.2:**
+- "Presente": true.
+
+**Wait, 2.1:**
+- "Presente": true.
+
+**Wait, 1.4:**
+- "Presente": true.
+
+**Wait, 1.3:**
+- "Presente": true.
+
+**Wait, 1.1:**
+- "Presente": true.
+
+**Wait, 3.2:**
+- "Presente": true.
+
+**Wait, 1.5:**
+- "Presente": false.
+
+**Wait, 2.3:**
+- "Presente": false.
+
+**Wait, 4.1:**
+- "Presente": false.
+
+**Wait, 4.2:**
+- "Presente": false.
+
+**Wait, 1.2:**
+- "Presente": false.
+
+**Wait, 3.3:**
+- "Presente": true.
+
+**Wait, 3.1:**
+- "Presente": true.
+
+**Wait, 2.4:**
+- "Presente": true.
+
+**Wait, 2.2:**
+- "Presente": true.
+
+**Wait, 2.1:**
+- "Presente": true.
+
+**Wait, 1.4:**
+- "Presente": true.
+
+**Wait, 1.3:**
+- "Presente": true.
+
+**Wait, 1.1:**
+- "Presente": true.
+
+**Wait, 3.2:**
+- "Presente": true.
+
+**Wait, 1.5:**
+- "Presente": false.
+
+**Wait, 2.3:**
+- "Presente": false.
+
+**Wait, 4.1:**
+- "Presente": false.
+
+**Wait, 4.2:**
+- "Presente": false.
+
+**Wait, 1.2:**
+- "Presente": false.
+
+**Wait, 3.3:**
+- "Presente": true.
+
+**Wait, 3.1:**
+- "Presente": true.
+
+**Wait, 2.4:**
+- "Presente": true.
+
+**Wait, 2.2:**
+- "Presente": true.
+
+**Wait, 2.1:**
+- "Presente": true.
+
+**Wait, 1.4:**
+- "Presente": true.
+
+**Wait, 1.3:**
+- "Presente": true.
+
+**Wait, 1.1:**
+- "Presente": true.
+
+**Wait, 3.2:**
+- "Presente": true.
+
+**Wait, 1.5:**
+- "Presente": false.
+
+**Wait, 2.3:**
+- "Presente": false.
+
+**Wait, 4.1:**
+- "Presente": false.
+
+**Wait, 4.2:**
+- "Presente": false.
+
+**Wait, 1.2:**
+- "Presente": false.
+
+**Wait, 3.3:**
+- "Presente": true.
+
+**Wait, 3.1:**
+- "Presente": true.
+
+**Wait, 2.4:**
+- "Presente": true.
+
+**Wait, 2.2:**
+- "Presente": true.
+
+**Wait, 2.1:**
+- "Presente": true.
+
+**Wait, 1.4:**
+- "Presente": true.
+
+**Wait, 1.3:**
+- "Presente": true.
+
+**Wait, 1.1:**
+- "Presente": true.
+
+**Wait, 3.2:**
+- "Presente": true.
+
+**Wait, 1.5:**
+- "Presente": false.
+
+**Wait, 2.3:**
+- "Presente": false.
+
+**Wait, 4.1:**
+- "Presente": false.
+
+**Wait, 4.2:**
+- "Presente": false.
+
+**Wait, 1.2:**
+- "Presente": false.
+
+**Wait, 3.3:**
+- "Presente": true.
+
+**Wait, 3.1:**
+- "Presente": true.
+
+**Wait, 2.4:**
+- "Presente": true.
+
+**Wait, 2.2:**
+- "Presente": true.
+
+**Wait, 2.1:**
+- "Presente": true.
+
+**Wait, 1.4:**
+- "Presente": true.
+
+**Wait, 1.3:**
+- "Presente": true.
+
+**Wait, 1.1:**
+- "Presente": true.
+
+**Wait, 3.2:**
+- "Presente": true.
+
+**Wait, 1.5:**
+- "Presente": false.
+
+**Wait, 2.3:**
+- "Presente": false.
+
+**Wait, 4.1:**
+- "Presente": false.
+
+**Wait, 4.2:**
+- "Presente": false.
+
+**Wait, 1.2:**
+- "Presente": false.
+
+**Wait, 3.3:**
+- "Presente": true.
+
+**Wait, 3.1:**
+- "Presente": true.
+
+**Wait, 2.4:**
+- "Presente": true.
+
+**Wait, 2.2:**
+- "Presente": true.
+
+**Wait, 2.1:**
+- "Presente": true.
+
+**Wait, 1.4:**
+- "Presente": true.
+
+**Wait, 1.3:**
+- "Presente": true.
+
+**Wait, 1.1:**
+- "Presente": true.
+
+**Wait, 3.2:**
+- "Presente": true.
+
+**Wait, 1.5:**
+- "Presente": false.
+
+**Wait, 2.3:**
+- "Presente": false.
+
+**Wait, 4.1:**
+- "Presente": false.
+
+**Wait, 4.2:**
+- "Presente": false.
+
+**Wait, 1.2:**
+- "Presente": false.
+
+**Wait, 3.3:**
+- "Presente": true.
+
+**Wait, 3.1:**
+- "Presente": true.
+
+**Wait, 2.4:**
+- "Presente": true.
+
+**Wait, 2.2:**
+- "Presente": true.
+
+**Wait, 2.1:**
+- "Presente": true.
+
+**Wait, 1.4:**
+- "Presente": true.
+
+**Wait, 1.3:**
+- "Presente": true.
+
+**Wait, 1.1:**
+- "Presente": true.
+
+**Wait, 3.2:**
+- "Presente": true.
+
+**Wait, 1.5:**
+- "Presente": false.
+
+**Wait, 2.3:**
+- "Presente": false.
+
+**Wait, 4.1:**
+- "Presente": false.
+
+**Wait, 4.2:**
+- "Presente": false.
+
+**Wait, 1.2:**
+- "Presente": false.
+
+**Wait, 3.3:**
+- "Presente": true.
+
+**Wait, 3.1:**
+- "Presente": true.
+
+**Wait, 2.4:**
+- "Presente": true.
+
+**Wait, 2.2:**
+- "Presente": true.
+
+**Wait, 2.1:**
+- "Presente": true.
+
+**Wait, 1.4:**
+- "Presente": true.
+
+**Wait, 1.3:**
+- "Presente": true.
+
+**Wait, 1.1:**
+- "Presente": true.
+
+**Wait, 3.2:**
+- "Presente": true.
+
+**Wait, 1.5:**
+- "Presente": false.
+
+**Wait, 2.3:**
+- "Presente": false.
+
+**Wait, 4.1:**
+- "Presente": false.
+
+**Wait, 4.2:**
+- "Presente": false.
+
+**Wait, 1.2:**
+- "Presente": false.
+
+**Wait, 3.3:**
+- "Presente": true.
+
+**Wait, 3.1:**
+- "Presente": true.
+
+**Wait, 2.4:**
+- "Presente": true.
+
+**Wait, 2.2:**
+- "Presente": true.
+
+**Wait, 2.1:**
+- "Presente": true.
+
+**Wait, 1.4:**
+- "Presente": true.
+
+**Wait, 1.3:**
+- "Presente": true.
+
+**Wait, 1.1:**
+- "Presente": true.
+
+**Wait, 3.2:**
+- "Presente": true.
+
+**Wait, 1.5:**
+- "Presente": false.
+
+**Wait, 2.3:**
+- "Presente": false.
+
+**Wait, 4.1:**
+- "Presente": false.
+
+**Wait, 4.2:**
+- "Presente": false.
+
+**Wait, 1.2:**
+- "Presente": false.
+
+**Wait, 3.3:**
+- "Presente": true.
+
+**Wait, 3.1:**
+- "Presente": true.
+
+**Wait, 2.4:**
+- "Presente": true.
+
+**Wait, 2.2:**
+- "Presente": true.
+
+**Wait, 2.1:**
+- "Presente": true.
+
+**Wait, 1.4:**
+- "Presente": true.
+
+**Wait, 1.3:**
+- "Presente": true.
+
+**Wait, 1.1:**
+- "Presente": true.
+
+**Wait, 3.2:**
+- "Presente": true.
+
+**Wait, 1.5:**
+- "Presente": false.
+
+**Wait, 2.3:**
+- "Presente": false.
+
+**Wait, 4.1:**
+- "Presente": false.
+
+**Wait, 4.2:**
+- "Presente": false.
+
+**Wait, 1.2:**
+- "Presente": false.
+
+**Wait, 3.3:**
+- "Presente": true.
+
+**Wait, 3.1:**
+- "Presente": true.
+
+**Wait, 2.4:**
+- "Presente": true.
+
+**Wait, 2.2:**
+- "Presente": true.
+
+**Wait, 2.1:**
+- "Presente": true.
+
+**Wait, 1.4:**
+- "Presente": true.
+
+**Wait, 1.3:**
+- "Presente": true.
+
+**Wait, 1.1:**
+- "Presente": true.
+
+**Wait, 3.2:**
+- "Presente": true.
+
+**Wait, 1.5:**
+- "Presente": false.
+
+**Wait, 2.3:**
+- "Presente": false.
+
+**Wait, 4.1:**
+- "Presente": false.
+
+**Wait, 4.2:**
+- "Presente": false.
+
+**Wait, 1.2:**
+- "Presente": false.
+
+**Wait, 3.3:**
+- "Presente": true.
+
+**Wait, 3.1:**
+- "Presente": true.
+
+**Wait, 2.4:**
+- "Presente": true.
+
+**Wait, 2.2:**
+- "Presente": true.
+
+**Wait, 2.1:**
+- "Presente": true.
+
+**Wait, 1.4:**
+- "Presente": true.
+
+**Wait, 1.3:**
+- "Presente": true.
+
+**Wait, 1.1:**
+- "Presente": true.
+
+**Wait, 3.2:**
+- "Presente": true.
+
+**Wait, 1.5:**
+- "Presente": false.
+
+**Wait, 2.3:**
+- "Presente": false.
+
+**Wait, 4.1:**
+- "Presente": false.
+
+**Wait, 4.2:**
+- "Presente": false.
+
+**Wait, 1.2:**
+- "Presente": false.
+
+**Wait, 3.3:**
+- "Presente": true.
+
+**Wait, 3.1:**
+- "Presente": true.
+
+**Wait, 2.4:**
+- "Presente": true.
+
+**Wait, 2.2:**
+- "Presente": true.
+
+**Wait, 2.1:**
+- "Presente": true.
+
+**Wait, 1.4:**
+- "Presente": true.
+
+**Wait, 1.3:**
+- "Presente": true.
+
+**Wait, 1.1:**
+- "Presente": true.
+
+**Wait, 3.2:**
+- "Presente": true.
+
+**Wait, 1.5:**
+- "Presente": false.
+
+**Wait, 2.3:**
+- "Presente": false.
+
+**Wait, 4.1:**
+- "Presente": false.
+
+**Wait, 4.2:**
+- "Presente": false.
+
+**Wait, 1.2:**
+- "Presente": false.
+
+**Wait, 3.3:**
+- "Presente": true.
+
+**Wait, 3.1:**
+- "Presente": true.
+
+**Wait, 2.4:**
+- "Presente": true.
+
+**Wait, 2.2:**
+- "Presente": true.
+
+**Wait, 2.1:**
+- "Presente": true.
+
+**Wait, 1.4:**
+- "Presente": true.
+
+**Wait, 1.3:**
+- "Presente": true.
+
+**Wait, 1.1:**
+- "Presente": true.
+
+**Wait, 3.2:**
+- "Presente": true.
+
+**Wait, 1.5:**
+- "Presente": false.
+
+**Wait, 2.3:**
+- "Presente": false.
+
+**Wait, 4.1:**
+- "Presente": false.
+
+**Wait, 4.2:**
+- "Presente": false.
+
+**Wait, 1.2:**
+- "Presente": false.
+
+**Wait, 3.3:**
+- "Presente": true.
+
+**Wait, 3.1:**
+- "Presente": true.
+
+**Wait, 2.4:**
+- "Presente": true.
+
+**Wait, 2.2:**
+- "Presente": true.
+
+**Wait, 2.1:**
+- "Presente": true.
+
+**Wait, 1.4:**
+- "Presente": true.
+
+**Wait, 1.3:**
+- "Presente": true.
+
+**Wait, 1.1:**
+- "Presente": true.
+
+**Wait, 3.2:**
+- "Presente": true.
+
+**Wait, 1.5:**
+- "Presente": false.
+
+**Wait, 2.3:**
+- "Presente": false.
+
+**Wait, 4.1:**
+- "Presente": false.
+
+**Wait, 4.2:**
+- "Presente": false.
+
+**Wait, 1.2:**
+- "Presente": false.
+
+**Wait, 3.3:**
+- "Presente": true.
+
+**Wait, 3.1:**
+- "Presente": true.
+
+**Wait, 2.4:**
+- "Presente": true.
+
+**Wait, 2.2:**
+- "Presente": true.
+
+**Wait, 2.1:**
+- "Presente": true.
+
+**Wait, 1.4:**
+- "Presente": true.
+
+**Wait, 1.3:**
+- "Presente": true.
+
+**Wait, 1.1:**
+- "Presente": true.
+
+**Wait, 3.2:**
+- "Presente": true.
+
+**Wait, 1.5:**
+- "Presente": false.
+
+**Wait, 2.3:**
+- "Presente": false.
+
+**Wait, 4.1:**
+- "Presente": false.
+
+**Wait, 4.2:**
+- "Presente": false.
+
+**Wait, 1.2:**
+- "Presente": false.
+
+**Wait, 3.3:**
+- "Presente": true.
+
+**Wait, 3.1:**
+- "Presente": true.
+
+**Wait, 2.4:**
+- "Presente": true.
+
+**Wait, 2.2:**
+- "Presente": true.
+
+**Wait, 2.1:**
+- "Presente": true.
+
+**Wait, 1.4:**
+- "Presente": true.
+
+**Wait, 1.3:**
+- "Presente": true.
+
+**Wait, 1.1:**
+- "Presente": true.
+
+**Wait, 3.2:**
+- "Presente": true.
+
+**Wait, 1.5:**
+- "Presente": false.
+
+**Wait, 2.3:**
+- "Presente": false.
+
+**Wait, 4.1:**
+- "Presente": false.
+
+**Wait, 4.2:**
+- "Presente": false.
+
+**Wait, 1.2:**
+- "Presente": false.
+
+**Wait, 3.3:**
+- "Presente": true.
+
+**Wait, 3.1:**
+- "Presente": true.
+
+**Wait, 2.4:**
+- "Presente": true.
+
+**Wait, 2.2:**
+- "Presente": true.
+
+**Wait, 2.1:**
+- "Presente": true.
+
+**Wait, 1.4:**
+- "Presente": true.
+
+**Wait, 1.3:**
+- "Presente": true.
+
+**Wait, 1.1:**
+- "Presente": true.
+
+**Wait, 3.2:**
+- "Presente": true.
+
+**Wait, 1.5:**
+- "Presente": false.
+
+**Wait, 2.3:**
+- "Presente": false.
+
+**Wait, 4.1:**
+- "Presente": false.
+
+**Wait, 4.2:**

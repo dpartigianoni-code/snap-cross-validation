@@ -1,0 +1,720 @@
+The user wants me to act as an IFPUG SNAP expert and analyze a software project in the Design phase to identify SNAP elements and their parameters.
+I need to output a JSON object containing the analysis for 14 specific sub-categories.
+The project details are provided in the `<progetto>` block.
+The project is in the **Design** phase.
+Documents available: `<proposta>`, `<requisiti>`, `<design>`.
+I must follow the rules in the `<catalogo>` and `<manuale_snap>`.
+I need to identify elements based on evidence in the documents.
+I must not calculate the SNAP Points, just the parameters.
+I must use the exact keys from the catalog for parameters.
+
+Let's break down the analysis by sub-category.
+
+**Project: P1 SpeseCasa**
+**Phase:** Design
+**Documents:** Proposta, Requisiti, Design
+**Partitions:** Server (Backend), Server (Stats Partition - specific for "Visualizza statistiche spese"), Client (Browser). Wait, the `<progetto>` says: "PARTIZIONI (nella fase Design): una partizione server in più solo per il processo elementare "Visualizza statistiche spese" per i totali per categoria del grafico."
+This implies a split in the backend logic for stats, or perhaps a separate service. Let's look at the Design doc.
+Design says: "Un'unica applicazione web con le pagine... I totali per categoria del grafico sono forniti dal server in JSON e disegnati dal JavaScript della pagina...".
+However, the `<progetto>` explicitly states: "PARTIZIONI (nella fase Design): una partizione server in più solo per il processo elementare "Visualizza statistiche spese" per i totali per categoria del grafico."
+This suggests for 1.4 (Internal Data Movements), I need to consider data movement between partitions. If there are two server partitions for the stats process, or frontend/backend.
+Usually, Web App = Frontend (Browser) + Backend (Server).
+The `<progetto>` mentions "una partizione server in più solo per il processo elementare...". This might imply a split within the backend or a separate microservice.
+Let's check the Design doc again. "Un'unica applicazione web... I totali per categoria del grafico sono forniti dal server in JSON".
+Usually, Frontend (Browser) and Backend (Server) are partitions.
+If the prompt says "una partizione server in più solo per il processo elementare...", it might mean there are 2 backend partitions involved in that process? Or does it mean Frontend + Backend + Stats Partition?
+Let's look at the example "Esempio A" (PrenotaCampo). It had "backend: java. frontend: react". That's 2 partitions.
+Here the prompt says: "PARTIZIONI (nella fase Design): una partizione server in più solo per il processo elementare "Visualizza statistiche spese" per i totali per categoria del grafico."
+This phrasing is slightly ambiguous. Does it mean the standard Backend + Frontend is the base, and there is an *additional* partition for the stats process?
+Or does it mean the partitions are: Frontend, Backend, Stats-Server?
+Given "Un'unica applicazione web" in Design, it likely means Frontend + Backend. The "una partizione server in più" might refer to a logical split within the backend for that specific process (PE-CASA-003).
+However, 1.4 counts data movement between partitions.
+Let's look at the PE list:
+PE-CASA-001 Inserimento spesa
+PE-CASA-002 Registrazione Rimborso
+PE-CASA-003 Visualizza statistiche spesa
+PE-CASA-005 Saldi
+PE-CASA-006 Pagina di login
+
+If there is a "partizione server in più" for PE-CASA-003, does data move between partitions?
+Standard architecture: Frontend <-> Backend.
+If there is a separate partition for stats, does the Frontend talk to Backend A, and Backend A talks to Backend B? Or Frontend talks to Backend B?
+The Design doc says "I totali per categoria del grafico sono forniti dal server in JSON".
+If the prompt explicitly defines partitions, I must use them.
+Prompt: "PARTIZIONI (nella fase Design): una partizione server in più solo per il processo elementare "Visualizza statistiche spese" per i totali per categoria del grafico."
+This implies there are at least 2 server partitions involved in that PE, or Frontend + 2 Server partitions.
+Let's assume standard Frontend + Backend is one interaction. If there's a specific partition for stats, data might move between them.
+However, usually in SNAP 1.4, we look for data movement between distinct partitions (e.g., Frontend <-> Backend).
+If the prompt says "una partizione server in più", it suggests the Backend is split or there's a separate service.
+Let's look at the Design doc: "Un'unica applicazione web". This contradicts the idea of separate physical partitions unless logical.
+But I must follow the `<progetto>` data. It says "PARTIZIONI... una partizione server in più solo per...".
+This might mean for PE-CASA-003, there is data movement between the main server and the stats server partition.
+Let's check the PE-CASA-003 requirements. It shows statistics.
+If there is data movement between partitions for PE-CASA-003, I count 1.4.
+If there is Frontend -> Backend for all PEs, that is also 1.4.
+Usually, Web App = Frontend Partition + Backend Partition.
+So for all PEs (001, 002, 003, 005, 006), there is Frontend -> Backend movement.
+For 003, there is an *additional* partition server. Does data move between Backend and Stats Server?
+Design says: "I totali per categoria del grafico sono forniti dal server in JSON". It doesn't explicitly say from a separate server partition.
+But the `<progetto>` defines partitions. "PARTIZIONI ... una partizione server in più solo per il processo elementare 'Visualizza statistiche spese'".
+This implies for PE-CASA-003, there is a specific data movement logic involving this extra partition.
+So for PE-CASA-003, I need to check 1.4 for Frontend->Backend AND Backend->StatsServer (if applicable).
+Wait, if it's "una partizione server in più", does it mean the Backend is partitioned?
+Let's assume the standard Frontend/Backend interaction counts as 1.4 for all transactions crossing the boundary.
+And for PE-CASA-003, there might be an extra movement.
+However, often in these tasks, "Partitions" refers to the high-level architecture defined in the prompt.
+Let's look at the text: "PARTIZIONI (nella fase Design): una partizione server in più solo per il processo elementare "Visualizza statistiche spese" per i totali per categoria del grafico."
+This sounds like a constraint for the counting logic. It implies that for PE-CASA-003, there is a specific internal movement.
+Let's check the Design doc for PE-CASA-003 details.
+Design: "I totali per categoria del grafico sono forniti dal server in JSON e disegnati dal JavaScript della pagina, con sotto una tabella equivalente."
+This suggests Frontend -> Backend.
+If the prompt says there is an extra server partition for this PE, I should count movement between them if data is transferred.
+Since I don't have code, I rely on the prompt's definition of partitions.
+Prompt: "PARTIZIONI ... una partizione server in più solo per ...".
+This implies for PE-CASA-003, data moves between the main server and the stats server partition.
+So for PE-CASA-003: Frontend -> Main Server -> Stats Server? Or Main Server <-> Stats Server?
+Given it's "Visualizza statistiche", the Frontend requests stats. The Main Server might fetch from Stats Server.
+So Frontend -> Main Server (1.4) AND Main Server -> Stats Server (1.4).
+For other PEs (001, 002, 005, 006), Frontend -> Main Server (1.4).
+I need to estimate DETs and FTRs based on the Design doc.
+
+**Sub-category 1.1 Data Entry Validation**
+Rules: Check for input validation logic (format, range, dependency, decodifica).
+Evidence:
+RF01: Importo (>0, ≤9.999,99, max 2 decimali). Data (non futura). Divisione (percentuale somma = 100).
+RF03: Importo (>0).
+RNF05: Coinquilini/Categorie from file.
+Design: "Importi in centesimi (interi); date come AAAA-MM-GG."
+Design: "La somma delle quote di una spesa è uguale al suo importo".
+Design: "Nomi dei coinquilini e codici delle categorie unici".
+Design: "5 tentativi errati... bloccato". (This is 1.1 or 3.2? Usually 1.1 for input validation).
+Design: "Se il file non è valido, compare un avviso".
+Design: "Testi, etichette delle categorie, formati di date e importi coerenti con la lingua anche nei file scaricati." (1.3?)
+Let's focus on 1.1.
+PE-CASA-001:
+- Importo >0, <=9999.99, 2 decimals.
+- Data non futura.
+- Percentuali somma = 100.
+- Coinquilini >= 1.
+- Descrizione 1-100.
+- Pagante selection.
+- Category selection.
+PE-CASA-003: Filter by category and month.
+PE-CASA-006: Password. 5 attempts.
+PE-CASA-005: Saldi.
+Validation logic:
+- Format checks (amount, date).
+- Range checks.
+- Dependency (Percentages sum = 100).
+- Decodifica (Categories, Persons from DB/File).
+- Login attempts (1.1 or 3.2? Manual says 1.1 for "controlli sui dati in ingresso").
+- File validation (RNF05).
+I need to count unique DETs used in validation chains and levels of nesting.
+RF01: Importo, Data, Percentuali.
+RF03: Importo.
+PE-CASA-006: Password attempts.
+Let's analyze nesting.
+PE-CASA-001:
+1. Field format (amount, date).
+2. Range (amount).
+3. Logic (percentages sum).
+4. Dependency (Category/Person existence).
+Levels:
+- Amount format (1 level).
+- Amount range (1 level).
+- Percentages sum (depends on input fields -> 2 levels?).
+- Data validation (Date vs Today).
+Let's look at Example A (PrenotaCampo). 1.1 had 76 SP. 1.3 had 76 SP. 1.4 had 228 SP.
+In Example A, 1.1 had 10 DET, 6 levels (Address validation).
+Here, I need to estimate DETs and Levels.
+RF01: Importo, Data, Pagante, Categoria, Coinquilini, Percentuali.
+Validation:
+- Amount > 0, <= 9999.99, 2 decimals. (Format + Range).
+- Date <= Today. (Range + Logic).
+- Percentages sum = 100. (Logic).
+- Coinquilini >= 1. (Logic).
+- Person/Category in list. (Decodifica).
+- Password attempts (RF06).
+- File content validation (RNF05).
+I need to group by SCU (Process Elementare).
+PE-CASA-001:
+- Importo validation (Format + Range).
+- Date validation.
+- Percentages sum validation.
+- Person/Category existence.
+- Description length.
+PE-CASA-006:
+- Password format? (Not specified, just shared).
+- Attempts limit.
+PE-CASA-003:
+- Filter validation (Category, Month).
+PE-CASA-005:
+- No input validation mentioned.
+PE-CASA-002:
+- Importo > 0.
+PE-CASA-006:
+- Login attempts.
+I will estimate DETs and Levels based on the requirements.
+For 1.1:
+PE-CASA-001:
+- DETs: Importo, Data, Pagante, Categoria, Coinquilini, Percentuali, Descrizione.
+- Levels:
+  - Importo Format (1).
+  - Importo Range (1).
+  - Date Range (1).
+  - Percentages Sum (2: check individual, then sum).
+  - Person/Category Existence (1).
+  - Coinquilini Count (1).
+  Max chain: Importo -> Range -> Sum Logic?
+  Let's assume moderate nesting.
+  Example A had 6 levels for Address (Country -> State...).
+  Here: Importo (Format -> Range) + Percentages (Sum).
+  Maybe 2-3 levels.
+  DETs: ~10 (Amount, Date, Payer, Category, Persons[], Percentages[], Description).
+PE-CASA-002:
+- Importo > 0.
+- DETs: ~3 (Amount, From, To).
+- Levels: 1 (Range).
+PE-CASA-003:
+- Filter validation.
+- DETs: ~3 (Category, Month, Date).
+- Levels: 1.
+PE-CASA-006:
+- Password attempts.
+- DETs: ~2 (Password, IP).
+- Levels: 1 (Check attempt).
+Total 1.1 elements: PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-006.
+I will combine them if they share the same SCU.
+Wait, 1.1 SCU is the Process Elementare.
+So I need separate entries for each PE if they have validation.
+PE-CASA-001: High validation.
+PE-CASA-002: Low validation.
+PE-CASA-003: Filter validation.
+PE-CASA-006: Login validation.
+PE-CASA-005: No input.
+I'll estimate parameters:
+PE-CASA-001: Levels=3 (Amount Format, Amount Range, Percentages Sum). DETs=10.
+PE-CASA-002: Levels=1. DETs=3.
+PE-CASA-003: Levels=1. DETs=3.
+PE-CASA-006: Levels=1. DETs=2.
+Stimati: DETs, Levels.
+
+**Sub-category 1.2 Logical and Mathematical Operations**
+Rules: Logic with >= 4 levels nesting OR > 38 DETs. OR Math algorithm (PERT, etc.).
+Evidence:
+Design: "Il calcolo delle quote, dei saldi e dei pagamenti suggeriti è realizzato come funzioni pure".
+PE-CASA-005 Saldi: "Saldi: per ciascuno pagato − dovuto + rimborsi dati − ricevuti. I pagamenti suggeriti sono un elenco che azzera tutti i saldi, il più corto possibile."
+This sounds like an algorithm (Optimization problem? "più corto possibile").
+Example B (GiroPalestre) had 1.2 (36 SP) for routing algorithm.
+Here, "calcolo delle quote" (Division in equal parts or percentages) is routine math (1.2 says "somme, saldi, totali e medie... Non contare").
+But "pagamenti suggeriti... il più corto possibile" (Settlement algorithm) might be 1.2.
+Design: "I pagamenti suggeriti sono un elenco che azzera tutti i saldi, il più corto possibile."
+This is a graph optimization problem (minimum number of transactions).
+However, is it complex enough?
+If it's just a simple algorithm, it might not be 1.2.
+Example B: "pianificazione dei giri... percorso migliore... tempo di percorrenza...". Counted 1.2.
+Here: "Saldi... pagamenti suggeriti... più corto possibile".
+This implies a solver.
+Let's check if it meets 1.2 criteria (4 levels nesting or >38 DETs).
+The logic for settlement might be iterative.
+I will check if the Design doc describes it as an algorithm. "funzioni pure... verificabili".
+Usually, simple balance calculation is 1.1 or 3.2? No, 1.2 is for complex logic.
+If it's a "Minimum Transactions" algorithm, it's likely 1.2.
+However, in many SNAP examples, simple balance is not 1.2.
+Let's look at Example C (OpenMRS): 1.2 = 0.
+Example A (PrenotaCampo): 1.2 = 0.
+Example D (FMStock): 1.2 = 0.
+Example B (GiroPalestre): 1.2 = 36 (Routing algorithm).
+Does "Saldi... pagamenti suggeriti... più corto possibile" qualify as a routing algorithm equivalent?
+It's a settlement algorithm.
+If the Design doc doesn't explicitly call it an "algoritmo complesso" or mention "4 levels", I should be careful.
+But "più corto possibile" implies optimization.
+I will count it if the logic is complex.
+Let's assume it's a specific algorithm.
+But wait, 1.2 says "Non contare: somme, saldi, totali e medie".
+The settlement calculation is a sum of balances. The *suggestion* of payments is the optimization.
+I will count 1.2 for PE-CASA-005 if the optimization logic is present.
+Given "più corto possibile", it suggests an algorithm.
+I'll estimate:
+PE-CASA-005:
+- Algorithm: Settlement optimization.
+- DETs: >38? Or Levels >= 4?
+- If I count it, I need parameters: FTR, Tipo_EP, DET.
+- If not, 0.
+Given the examples, simple calculations are not 1.2. Settlement optimization might be.
+However, without explicit "algoritmo" keyword in Design, I might lean towards 0.
+But "più corto possibile" is a strong indicator of algorithm.
+Let's check the examples again. Example B "pianificazione dei giri" was 1.2.
+This "pagamenti suggeriti" is similar complexity (optimization).
+I will count it.
+Parameters: FTR (Expense, Share, Refund, Person), Tipo_EP (Matematico), DET (All involved data).
+Estimate DETs: ~20-30?
+Estimate Levels: ~4?
+I will set "presente": true for 1.2 for PE-CASA-005.
+
+**Sub-category 1.3 Data Formatting**
+Rules: Transformation of format/structure (conversion, date/time, currency, masking, encryption, multilingual).
+Evidence:
+RNF01: Italiano o inglese. Testi, date e importi nel formato della lingua (it: 1.234,50 € – 31/12/2025; en: €1,234.50 – 12/31/2025).
+Design: "formati locali con Babel".
+Design: "Testi, etichette delle categorie, formati di date e importi coerenti con la lingua anche nei file scaricati."
+Design: "PDF con fpdf2".
+PE-CASA-003: Export PDF and CSV (RNF04).
+PE-CASA-001/002/005: Display formatting.
+PE-CASA-003: Download PDF/CSV.
+Transformation levels:
+- Currency/Date formatting based on language (Italian vs English).
+- PDF generation (structure).
+- CSV generation.
+Design: "formati locali con Babel".
+This is a library/API usage (Media complexity).
+Parameters: "trasformazione" = "Media" (cifratura? No, formatting). "Bassa" (conversione semplice). "Media" (libreria API).
+RNF01: Date/Amount formatting.
+RNF04: PDF/CSV export.
+Design: "Babel" for local formats.
+Design: "fpdf2" for PDF.
+Design: "formati locali con Babel".
+This is "Media" (library/API applied to most processes).
+Parameters: "trasformazione": "Media". "DET": Data elements formatted (Amount, Date, Text).
+Count for each PE that does formatting?
+1.3 SCU is the Process Elementare.
+PE-CASA-001 (Input/Display): Formatting of date/amount.
+PE-CASA-003 (Stats/Export): Formatting for PDF/CSV.
+PE-CASA-005 (Saldi): Formatting.
+PE-CASA-006 (Login): Formatting.
+I need to group by PE.
+PE-CASA-001: Input/Display.
+PE-CASA-003: Export/Display.
+PE-CASA-005: Display.
+PE-CASA-006: Display.
+RNF01 applies to all.
+I will create one element for PE-CASA-003 (Export) and one for others?
+Actually, 1.3 counts the PE.
+I'll estimate DETs and Transformation type.
+Transformation: "Media" (Library Babel, fpdf2).
+DET: Amount, Date, Text (Language).
+
+**Sub-category 1.4 Internal Data Movements**
+Rules: Data transfer between partitions.
+Partitions: "una partizione server in più solo per il processo elementare "Visualizza statistiche spese" per i totali per categoria del grafico."
+Standard: Frontend <-> Backend (Main Server).
+Special: PE-CASA-003 uses an extra Server Partition.
+So for PE-CASA-003: Frontend -> Main Server AND Main Server -> Stats Server (or Frontend -> Stats Server).
+Design says: "I totali per categoria del grafico sono forniti dal server in JSON".
+Prompt says: "una partizione server in più solo per...".
+This implies data movement between the Main Server and the Stats Server.
+So for PE-CASA-003, I count 1.4.
+For other PEs (001, 002, 005, 006), Frontend -> Main Server.
+Is "Frontend <-> Backend" considered 1.4? Yes, if partitions are defined.
+Prompt says "PARTIZIONI (nella fase Design): una partizione server in più solo per...".
+This implies the base state is Frontend + Backend.
+So 1.4 applies to all PEs crossing Frontend/Backend.
+And for PE-CASA-003, there is an additional movement.
+I need to estimate DETs and FTRs.
+PE-CASA-001 (Inserimento): Frontend -> Backend.
+- DETs: Expense data (Descr, Amount, Date, Payer, Category, Persons, Shares). ~10-15 DETs.
+- FTRs: Expense, Share, Person, Category.
+PE-CASA-002 (Rimborso): Frontend -> Backend.
+- DETs: Refund data. ~5 DETs.
+- FTRs: Refund, Person.
+PE-CASA-003 (Stats): Frontend -> Backend -> Stats Server.
+- Movement 1: Frontend -> Backend (Request).
+- Movement 2: Backend -> Stats Server (Calculation).
+- DETs: Filter params, Stats data.
+- FTRs: Expense, Share, Category.
+PE-CASA-005 (Saldi): Frontend -> Backend.
+- DETs: Saldi data.
+- FTRs: Expense, Share, Refund, Person.
+PE-CASA-006 (Login): Frontend -> Backend.
+- DETs: Password, IP.
+- FTRs: Login_Block.
+I will count 1.4 for each PE.
+Parameters: FTR (count unique), DET (count transferred).
+For PE-CASA-003, I might have two SCU entries if the prompt implies distinct movements.
+Prompt: "una partizione server in più solo per il processo elementare...".
+This implies the PE-CASA-003 SCU involves the extra partition.
+So I will count 1.4 for PE-CASA-003 with the extra partition movement.
+Actually, 1.4 SCU is "PE1 A -> B".
+So for PE-CASA-003, I might have "PE-CASA-003 Main -> Stats".
+And "PE-CASA-003 Frontend -> Main".
+But usually, the Frontend/Backend movement is the primary one.
+If the prompt highlights the extra partition, I should count it.
+Let's assume standard Frontend/Backend movement for all PEs counts as 1.4.
+And for PE-CASA-003, there is an internal Backend/Stats movement.
+I will list 1.4 elements for each PE.
+For PE-CASA-003, I will mention the extra partition in evidence.
+Parameters: "FTR", "DET".
+
+**Sub-category 1.5 Delivering Added Value to Users by Data Configuration**
+Rules: Value added by configuring Reference/Decoding data without code change.
+Evidence:
+RNF05: Coinquilini e categorie si aggiungono, rinominano o tolgono modificando un file di impostazioni (TOML), senza modificare il programma e senza riavviarlo.
+This is exactly 1.5.
+SCU: Process Elementare that uses the configured data.
+PE-CASA-001 (Inserimento): Uses Categories/Persons.
+PE-CASA-003 (Stats): Uses Categories.
+PE-CASA-005 (Saldi): Uses Persons.
+PE-CASA-006 (Login): Uses Persons (maybe).
+But 1.5 SCU is the Process Elementare *using* the configured data.
+The configuration is updated by modifying the file.
+The Design doc says: "A ogni richiesta si verifica se il file è cambiato e, se valido, si aggiornano person e category".
+This implies the PEs read the configuration.
+The "process" that updates the configuration is not counted (Note in Catalog: "Il processo di aggiungere gli attributi del servizio alle tabelle di riferimento (cioè gli script di scrittura e utilizzo) non dovrebbero essere contati.").
+So I count the PEs that *use* the configuration.
+PE-CASA-001, PE-CASA-003, PE-CASA-005.
+Parameters: "record" (Records configured), "attributi" (Attributes modified).
+RNF05: Coinquilini (Name) and Categories (Code, Label).
+Records: Persons, Categories.
+Attributes: Name (Person), Label (Category).
+I need to estimate the number of records.
+"Quattro coinquilini", "Categorie iniziali: Spesa alimentare, Affitto...". ~7 categories.
+But "record" in 1.5 refers to the *configured* records added/modified.
+The requirement says "si aggiungono, rinominano o tolgono".
+I will count the records involved in the PEs.
+Parameters: "record", "attributi".
+I will estimate based on the initial set.
+Record count: ~10 (4 persons + 7 categories).
+Attributes: ~3 (Name, Label, Code).
+
+**Sub-category 2.1 User Interfaces**
+Rules: UI elements/properties added/configured for NFR (accessibility, layout, texts).
+Evidence:
+RNF02: Accessibilità WCAG 2.1 AA.
+Design: "Pagine con HTML semantico, etichette collegate ai campi, messaggi d'errore annunciati ai lettori di schermo, layout fluido fino a 320 px, alternativa testuale al grafico."
+RNF03: Aiuto: icona "?" con spiegazione breve... pagina con almeno 3 domande frequenti.
+RNF01: Lingua (Italiano/Inglese).
+Properties:
+- Accessibility (ARIA labels, contrast, keyboard).
+- Layout (Fluid).
+- Text (Multi-language).
+- Help (Help icon, FAQ page).
+Elements:
+- Form fields (Input, Select, Button).
+- Labels.
+- Help Icon.
+- FAQ Page.
+- Charts (Alternative text).
+PE-CASA-001: Form (Descr, Amount, Date, Payer, Category, Persons, Percentages).
+PE-CASA-002: Form (Refund).
+PE-CASA-003: Table, Chart.
+PE-CASA-005: List.
+PE-CASA-006: Login Form.
+I need to count unique UI elements per SCU and properties.
+Properties: Accessibility (Contrast, Labels, Keyboard), Language (Text), Layout.
+Let's estimate properties per element.
+Example A (PrenotaCampo) had 108 SP for 2.1.
+Here, similar complexity.
+Parameters: "proprieta" (Sum of properties), "elementi_ui" (Types).
+I will estimate properties: Labels, Contrast, Keyboard, Language, Help Icon.
+UI Elements: Text Box, Select, Button, Table, Chart, Label, Icon.
+I will list the counts.
+
+**Sub-category 2.2 Help Methods**
+Rules: Help inside software (Tool tip, Help Item, FAQ, Manual).
+Evidence:
+RNF03: Aiuto: icona "?" con spiegazione breve accanto a divisione e saldi; pagina con almeno 3 domande frequenti.
+Help Items:
+- "?" Icon (Tooltip/Help Item).
+- FAQ Page (Static Page).
+SCU: Help Object.
+Help Items:
+1. "?" Icon (Explains division and balances).
+2. FAQ Page (3 FAQs).
+Parameters: "help_object" (Help Object count), "screenshot".
+Help Objects:
+- "?" Icon (Explains logic).
+- FAQ Page (Explains questions).
+- Maybe specific fields (if tooltip).
+Design: "icona '?' con spiegazione breve".
+I will count Help Objects.
+Parameters: "help_object" count.
+Example A had 0.125 for 2.2 (1 Help Object, no screenshot).
+Here: "?" Icon + FAQ Page.
+Help Objects:
+1. "?" Icon (Explains Division/Balances).
+2. FAQ Page (General Help).
+I will count 2 Help Objects.
+Parameters: "help_object" = 2. "screenshot" = false (Design doesn't mention screenshots in help).
+SP = (2/16) + 2 = 2.125? No, formula: #HelpObj/16 + 2 (if screenshot).
+Without screenshot: #HelpObj / 16.
+With screenshot: #HelpObj / 16 + 2.
+Design doesn't mention screenshots in Help.
+So SP = 2/16 = 0.125.
+Wait, Example A had 0.125 for 2.2.
+I will return parameters: "help_object" = 2. "screenshot" = false.
+
+**Sub-category 2.3 Multiple Input Methods**
+Rules: Same input (DET + Logic) via more methods (Screen, File, Barcode, etc.).
+Evidence:
+RNF03? No.
+Design: "Scansione prodotto" in Example D had 2.3.
+Here: "Pagine HTML generate dal server... JavaScript essenziale".
+No mention of Barcode, Mobile App, etc.
+"Lo useremmo soprattutto dal telefono." (Responsive).
+But 2.3 is about *methods* of input (Screen vs Barcode).
+Design doesn't mention alternative input methods for the same data.
+So 2.3 is likely 0.
+
+**Sub-category 2.4 Multiple Output Methods**
+Rules: Same output via more methods (Screen, PDF, CSV, etc.).
+Evidence:
+RNF04: Visualizza statistiche spesa (RF04) e saldi (RF05) scaricabili in PDF e CSV, nella lingua dell'utente.
+PE-CASA-003 (Stats): Screen + PDF + CSV.
+PE-CASA-005 (Saldi): Screen + PDF + CSV?
+RNF04 says "Visualizza statistiche spesa (RF04) e saldi (RF05) scaricabili in PDF e CSV".
+So PE-CASA-003 and PE-CASA-005 have Screen + PDF + CSV.
+Screen is the base. PDF and CSV are additional.
+Parameters: "DET" (Data elements), "metodi_aggiuntivi" (2 additional: PDF, CSV).
+PE-CASA-003:
+- DETs: Expense data, Totals, Categories. (~10 DETs).
+- Methods: Screen, PDF, CSV. (2 additional).
+PE-CASA-005:
+- DETs: Balances, Payments. (~5 DETs).
+- Methods: Screen, PDF, CSV. (2 additional).
+I will count 2.4 for PE-CASA-003 and PE-CASA-005.
+
+**Sub-category 3.1 Multiple Platforms**
+Rules: Functions run on more than one platform (Browser, OS, Language).
+Evidence:
+RNF01: Italiano o inglese.
+Design: "Python 3.11... Pagine HTML generate dal server... JavaScript... Grafico con Chart.js".
+"Lo useremmo soprattutto dal telefono." (Responsive).
+Design: "layout fluido fino a 320 px".
+This implies Web App (Browser).
+Does it run on multiple OS/Browsers?
+Design: "Pagine HTML generate dal server...".
+RNF01: "Italiano o inglese secondo la lingua del browser".
+Does it imply "Multiple Platforms" (Category 3.1)?
+Usually, Web App on Chrome/Edge/Firefox is Category 3 (Browser).
+Design doesn't specify "Multiple Platforms" explicitly like Example A (Chrome, Edge, Firefox).
+However, "Web App" implies Browser.
+If I assume standard Web App, it's not "Multiple Platforms" in the sense of 3.1 (which requires >=2 platforms *for the same function*).
+If it's a Web App, it runs on all browsers.
+But 3.1 counts *specific* platform support added.
+Design: "Nessuna dipendenza oltre a queste".
+I will check if there's explicit mention of multiple platforms.
+Design: "Pagine HTML generate dal server".
+This is a Web App.
+Usually, Web App is 1 Platform (Browser).
+Unless it's "Web App + Mobile App".
+Here: "Lo useremmo soprattutto dal telefono." (Responsive Web).
+No mention of native mobile app.
+So 3.1 is likely 0.
+Wait, Example A (PrenotaCampo) had 120 SP for 3.1 (Chrome, Edge, Firefox).
+Here, Design doesn't specify browsers.
+However, RNF01 says "secondo la lingua del browser".
+I will assume 0 for 3.1 unless I infer from "Web App".
+But 3.1 requires "più di una piattaforma software".
+Web App = 1 Platform (Web).
+Unless it's "Desktop + Mobile".
+Here "telefono" is mentioned. Responsive Web covers both.
+So 3.1 = 0.
+
+**Sub-category 3.2 Database Technology**
+Rules: Non-functional DB changes (Indexes, Views, Capacity, Decoding tables).
+Evidence:
+Design: "SQLite, file unico."
+Design: "Vincoli: la somma delle quote... nomi dei coinquilini e codici delle categorie unici; indice sulla data delle spese."
+Design: "login_block(client, failures, locked_until) ... i blocchi sono conservati nel database".
+Design: "Colonne aggiuntive sono ammesse se servono".
+Design: "Indice sulla data delle spese."
+This is 3.2 (Type 3: Indexes).
+Design: "Indice sulla data delle spese."
+Parameters: "RET", "DET" of impacted FTR. "modifiche" (List of types).
+FTR: Expense.
+DET: Date.
+RET: Expense (1).
+Modifiche: [3] (Index).
+Also "login_block" table (Type 1: Business/Ref Table? Or System?).
+"login_block" is for NFR (Security).
+Type 1: Business/Reference tables.
+Type 6: Query modified? No.
+I will count 3.2.
+Parameters: "modifiche": [1, 3]. (Index + Table).
+"RET": 1 (Expense). "DET": 1 (Date).
+Wait, "login_block" is a table.
+So Type 1 (Table) + Type 3 (Index).
+
+**Sub-category 3.3 Batch Processes**
+Rules: Batch work recognized by user, inside boundary, not crossing boundary.
+Evidence:
+Design: "Nessun servizio esterno richiesto per funzionare."
+Design: "Nessun batch process described".
+Design: "Un'unica applicazione web".
+No mention of Batch.
+So 3.3 = 0.
+
+**Sub-category 4.1 Component Based Software**
+Rules: Components (In-house or 3rd party) with specific characteristics (Encapsulated, Interchangeable, etc.).
+Evidence:
+Design: "Grafico con Chart.js". (3rd party lib).
+Design: "PDF con fpdf2". (3rd party lib).
+Design: "formati locali con Babel". (3rd party lib).
+Design: "Python 3.11; FastAPI; SQLAlchemy 2; SQLite...".
+Are these "Components" per 4.1?
+4.1 says "Componenti usati: eseguono una funzione specifica, sono usabili in parallelo, intercambiabili...".
+Libraries (Chart.js, fpdf2) are usually not counted as 4.1 Components (they are dependencies).
+4.1 is for "Component Based Software" (e.g., Microservices, COM, CORBA).
+Design: "Un'unica applicazione web".
+No mention of Components.
+So 4.1 = 0.
+
+**Sub-category 4.2 Multiple Input / Output Interfaces**
+Rules: Same data exchange with other systems via additional interfaces (same technology).
+Evidence:
+Design: "Nessun servizio esterno richiesto per funzionare."
+No external systems mentioned.
+So 4.2 = 0.
+
+**Summary of Counts:**
+1.1: PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-006.
+1.2: PE-CASA-005 (Settlement Algorithm).
+1.3: PE-CASA-001, PE-CASA-003, PE-CASA-005, PE-CASA-006 (Formatting).
+1.4: PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005, PE-CASA-006 (Frontend/Backend). PE-CASA-003 (Backend/Stats).
+1.5: PE-CASA-001, PE-CASA-003, PE-CASA-005 (Using Config).
+2.1: PE-CASA-001, PE-CASA-002, PE-CASA-003, PE-CASA-005, PE-CASA-006 (UI Properties).
+2.2: "?" Icon, FAQ Page (Help Objects).
+2.3: 0.
+2.4: PE-CASA-003, PE-CASA-005 (Screen + PDF + CSV).
+3.1: 0.
+3.2: Expense Table (Index, Login Table).
+3.3: 0.
+4.1: 0.
+4.2: 0.
+
+**Refining Parameters:**
+1.1:
+- PE-CASA-001: DETs ~10, Levels ~3.
+- PE-CASA-002: DETs ~3, Levels ~1.
+- PE-CASA-003: DETs ~3, Levels ~1.
+- PE-CASA-006: DETs ~2, Levels ~1.
+1.2:
+- PE-CASA-005: DETs ~20, FTRs ~4, Tipo_EP "Matematico". (Algorithm for settlement).
+1.3:
+- PE-CASA-001: DETs ~5, Trasformazione "Media" (Babel).
+- PE-CASA-003: DETs ~10, Trasformazione "Media" (Babel + fpdf2).
+- PE-CASA-005: DETs ~5, Trasformazione "Media".
+- PE-CASA-006: DETs ~2, Trasformazione "Media".
+1.4:
+- PE-CASA-001: Frontend->Backend. DETs ~10, FTRs ~4.
+- PE-CASA-003: Frontend->Backend (DET ~5, FTR ~3) AND Backend->Stats (DET ~5, FTR ~3).
+- PE-CASA-005: Frontend->Backend. DETs ~5, FTRs ~4.
+- PE-CASA-006: Frontend->Backend. DETs ~2, FTRs ~1.
+1.5:
+- PE-CASA-001: Record ~11 (4 Persons + 7 Categories), Attributes ~3.
+- PE-CASA-003: Record ~11, Attributes ~3.
+- PE-CASA-005: Record ~11, Attributes ~3.
+2.1:
+- PE-CASA-001: UI Elements ~10, Properties ~5 (Accessibility, Language).
+- PE-CASA-003: UI Elements ~8, Properties ~5.
+- PE-CASA-005: UI Elements ~5, Properties ~5.
+- PE-CASA-006: UI Elements ~3, Properties ~5.
+2.2:
+- Help Object: "?" Icon, FAQ Page. (2 Objects). Screenshot: false.
+2.4:
+- PE-CASA-003: DETs ~10, Metodi Aggiuntivi: 2 (PDF, CSV).
+- PE-CASA-005: DETs ~5, Metodi Aggiuntivi: 2 (PDF, CSV).
+3.2:
+- FTR: Expense. RET: 1. DET: 1. Modifiche: [1, 3].
+- FTR: Login_Block. RET: 1. DET: 3. Modifiche: [1].
+
+**Checking Constraints:**
+- "stimati": DETs and Levels are often estimated if not in docs. I will mark them as "stimati".
+- "fonte": Reference to Document Section (P, R, D).
+- "evidenza": Short quote.
+- JSON format.
+- 14 Sub-categories.
+
+**Wait, 1.4 Partitions:**
+Prompt: "PARTIZIONI (nella fase Design): una partizione server in più solo per il processo elementare "Visualizza statistiche spese" per i totali per categoria del grafico."
+This implies for PE-CASA-003, there is a specific SCU for data movement between the two server partitions.
+So I will count 1.4 for PE-CASA-003 twice? Or once with both directions?
+"Un attraversamento è l'insieme dei dati che il processo scambia tra le stesse due partizioni".
+If Frontend <-> Main Server is one SCU.
+And Main Server <-> Stats Server is another SCU.
+So for PE-CASA-003, I will have two 1.4 entries (or one with "scu": "PE-CASA-003 Main -> Stats").
+I will create one entry for Frontend->Main (standard) and one for Main->Stats (specific).
+Actually, 1.4 SCU is "PE1 A -> B".
+So I need to specify the SCU.
+I will use "PE-CASA-003 Frontend -> Backend" and "PE-CASA-003 Backend -> Stats".
+For other PEs, "PE-CASA-XXX Frontend -> Backend".
+Parameters: FTR, DET.
+
+**Wait, 1.2 Algorithm:**
+Design: "I pagamenti suggeriti sono un elenco che azzera tutti i saldi, il più corto possibile."
+This is an optimization problem.
+If I count it, I need to justify.
+If I don't count it, 0.
+Given Example B (GiroPalestre) had 1.2 for routing, this is similar.
+I will count it.
+Parameters: "FTR": 4 (Expense, Share, Refund, Person). "DET": 20 (Estimate). "tipo_ep": "Matematico".
+
+**Wait, 3.2 Database:**
+Design: "Indice sulla data delle spese." (Type 3).
+Design: "login_block... i blocchi sono conservati nel database". (Type 1 Table).
+So Modifiche: [1, 3].
+FTR: Expense (DET: Date). Login_Block (DET: IP, Failures).
+I will pick the most complex FTR for the count (Expense).
+RET: 1 (Expense). DET: 1 (Date).
+Modifiche: [1, 3].
+
+**Wait, 1.5 Configuration:**
+RNF05: "Coinquilini e categorie... si aggiungono, rinominano o tolgono modificando un file di impostazioni".
+This is 1.5.
+SCU: PE-CASA-001, PE-CASA-003, PE-CASA-005 (Use config).
+Parameters: "record": 11 (4+7). "attributi": 3 (Name, Label, Code).
+I will use one entry per PE.
+
+**Wait, 2.2 Help:**
+RNF03: "icona '?' con spiegazione breve... pagina con almeno 3 domande frequenti".
+Help Objects:
+1. "?" Icon (Help Item: Tooltip/Explanation).
+2. FAQ Page (Help Item: Static Page).
+Parameters: "help_object" = 2. "screenshot" = false.
+SP = 2/16 = 0.125.
+
+**Wait, 2.4 Multiple Output:**
+RNF04: "Visualizza statistiche spesa (RF04) e saldi (RF05) scaricabili in PDF e CSV".
+PE-CASA-003 (Stats) + PE-CASA-005 (Saldi).
+Parameters: "DET", "metodi_aggiuntivi" (2: PDF, CSV).
+
+**Final Check on JSON Structure:**
+- "sottocategorie": List of objects.
+- Each object: "codice", "presente", "elementi" (List).
+- Element: "scu", "requisiti", "parametri", "stimati", "fonte", "evidenza".
+- 14 categories.
+- "stimati" list of keys.
+- "evidenza" max 25 words.
+
+Let's draft the JSON.
+I need to be careful with "scu" format for 1.4. "PE1 A -> B".
+For 1.5: "PE1 / file".
+For 2.2: "Help Item name".
+
+Let's refine 1.4 SCU names.
+"PE-CASA-001 Frontend -> Backend"
+"PE-CASA-002 Frontend -> Backend"
+"PE-CASA-003 Frontend -> Backend"
+"PE-CASA-003 Backend -> Stats Server" (Specific to prompt)
+"PE-CASA-005 Frontend -> Backend"
+"PE-CASA-006 Frontend -> Backend"
+
+Refine 1.5 SCU names.
+"PE-CASA-001 / Config File"
+"PE-CASA-003 / Config File"
+"PE-CASA-005 / Config File"
+
+Refine 2.2 SCU names.
+"Icona ?"
+"Pagina FAQ"
+
+Refine 3.2 SCU names.
+"PE-CASA-001 / Expense" (Index/Table)
+Actually 3.2 SCU is "Process Elementare".
+So "PE-CASA-001" (since it updates expense).
+"PE-CASA-006" (updates login_block).
+I'll combine or separate?
+"la stessa modifica si conta per ogni processo che la richiede."
+So separate entries for each PE.
+
+I will write the JSON now.

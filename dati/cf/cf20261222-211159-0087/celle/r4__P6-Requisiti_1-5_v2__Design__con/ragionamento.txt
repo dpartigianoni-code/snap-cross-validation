@@ -1,0 +1,554 @@
+The user wants me to act as an IFPUG SNAP expert and analyze the provided project documents (Proposal, Requirements, Design) to identify which elements will be counted in the final software for each of the 14 SNAP sub-categories.
+I need to output a valid JSON object with a specific structure, listing the 14 sub-categories in order.
+For each sub-category, I need to determine if it's present (`true` or `false`), and if present, list the elements (SCUs) with their parameters (`livelli_annidamento`, `DET`, `FTR`, etc.), requirements (`requisiti`), estimated parameters (`stimati`), source (`fonte`), and evidence (`evidenza`).
+
+**Project Context:**
+- **Phase:** Design.
+- **Documents:** Proposal, Requirements, Design.
+- **Boundaries:** Inside: all functionality described. Outside: OpenMRS environment.
+- **Partitions:** Server: Java (Backend), Frontend: React.
+- **Elementary Process (PE):** PE-001 Inserimento allergia (UC01 from Requirements).
+- **Goal:** Count SNAP points based on non-functional requirements and technical aspects described in the documents that will exist in the final software.
+
+**Analysis of Sub-categories:**
+
+1.  **1.1 Data Entry Validation:**
+    - **SCU:** PE-001 Inserimento allergia.
+    - **Evidence:**
+        - RNF03: Errors appear under fields during compilation and save.
+        - UC01 Scenario:
+            - F1: Mandatory fields missing (allergen, reaction, severity).
+            - F2: "Other" without description (text field empty).
+            - R3: Duplicate check (patient cannot have two allergies with same allergene). This is a validation rule checked before save.
+            - V1/V2: "Other" selection logic triggers text field requirement.
+            - R4: Free text warning.
+            - Design §1.1: "Gravità e reazioni non sono obbligatorie nelle tabelle: l'obbligo (R1) è controllato solo dal modulo nel browser."
+        - **Parameters:**
+            - `livelli_annidamento`: Need to determine the longest chain of nested validations.
+                - Check: Mandatory -> If Other -> Check text filled. If Duplicate -> Check allergene.
+                - Sequence: 1. Allergen selected (or Other). 2. If Other, check text. 3. Check reactions. 4. Check severity. 5. Check duplicates (backend validation triggered by frontend logic or backend check).
+                - The prompt says "livelli annidamento = validazioni nella catena più lunga, con un livello in più solo quando una validazione dipende dal valore di un'altra".
+                - Example from docs: "If Other is selected, text field becomes mandatory". This is a dependency.
+                - "If allergene is Other, warn...".
+                - "Duplicate check": "Il confronto è sul concetto, oppure sul testo libero senza distinguere maiuscole e minuscole se l'allergene è Other". This is a dependency on the allergene value.
+                - Chain: Select Allergen -> If Other -> Check Text -> Check Duplicate (depends on Allergen).
+                - Let's estimate based on typical complexity for this scenario.
+                - Level 1: Allergen presence.
+                - Level 2: If Other -> Text required.
+                - Level 3: If Text filled -> Duplicate check (case insensitive).
+                - Level 4: Severity/Reactions presence.
+                - Usually, SNAP counts logic depth.
+                - Looking at Example A (SpeseCasa): 6 levels for nested validation (Country -> State -> ...).
+                - Here: Allergen -> (If Other -> Text) -> (If Text/Concept -> Duplicate Check).
+                - Let's assume 3-4 levels. Let's look for specific evidence.
+                - "Il sistema mostra apposito messaggio di errore sotto il campo." (F1, F2).
+                - "Il sistema controlla i dati (R1-R5)".
+                - R3 (Duplicate) depends on Allergen value.
+                - V1 (Other) depends on Allergen selection.
+                - Nested: Allergen Selected -> If Other -> Text Required -> If Text -> Validate Text -> Check Duplicate.
+                - Let's estimate `livelli_annidamento` = 3 (Selection -> If Other -> Text -> Check).
+                - `DET`: Data Elements involved in validation.
+                - Allergen (concept uuid or text), Reaction (uuid or text), Severity (uuid), Comment (text).
+                - Validation fields: Allergen, Text (for Other), Reaction, Severity.
+                - DET count: Allergen (1), Text (1), Reaction (1), Severity (1). Maybe Patient ID (for duplicate check).
+                - Let's count DETs unique used in validations.
+                - Allergen (concept_id/text), Reaction (concept_id/text), Severity, Patient_ID (for duplicate).
+                - Total DETs in validation: 4-5.
+    - **Requirements:** UC01, RNF01, RNF02, RNF03.
+    - **Source:** R §UC01 Scenario, D §1.1.
+
+2.  **1.2 Logical and Mathematical Operations:**
+    - **SCU:** PE-001.
+    - **Evidence:**
+        - Is there complex logic (>4 nested levels or >38 DET)?
+        - Logic: Duplicate check (case insensitive comparison if Other), Type derivation (Drug/Food/etc. from Group UUID).
+        - Is this "Logical and Mathematical Operations"?
+        - Usually simple business logic is part of the transaction (FP). SNAP counts *non-functional* complex operations.
+        - "La logica elaborata nell'aggiunta di un impiegato... è considerata non-funzionale." (Manual).
+        - Here, the duplicate check is a requirement (R3). Is it complex? It's a simple existence check.
+        - Deriving allergen type from UUID group is configuration-based, not complex calculation.
+        - No evidence of complex algorithms (PERT, tax calculation, etc.).
+        - **Conclusion:** Likely `presente: false`.
+
+3.  **1.3 Data Formatting:**
+    - **SCU:** PE-001.
+    - **Evidence:**
+        - RNF01: "Accesso: solo gli operatori autenticati...". (Security, not formatting).
+        - Design §3 S4: JSON payload structure.
+        - Design §3 S3: FHIR response format.
+        - Is there data transformation?
+        - "Il sistema avvisa che potrebbe non attivare gli avvisi di allergia...".
+        - No specific requirement for encryption, date conversion, masking (except password security in other examples, here it's session based).
+        - No evidence of complex formatting like XML/EDI conversion or encryption.
+        - **Conclusion:** Likely `presente: false`. (Unless session token handling counts, but usually that's infrastructure).
+        - Wait, Design §2.3: "Le etichette si possono cambiare senza codice, con le «Translation overrides»". This is configuration.
+        - No explicit formatting requirement like "convert date to ISO8601" (though JSON implies it).
+        - **Decision:** `presente: false`.
+
+4.  **1.4 Internal Data Movements:**
+    - **SCU:** PE-001.
+    - **Evidence:**
+        - Design §4: Two partitions identified (Frontend: React, Backend: Java).
+        - Data crosses partitions:
+            - S1, S2: Backend -> Frontend (Concept lists).
+            - S3: Backend -> Frontend (Existing allergies).
+            - S4: Frontend -> Backend (Allergy data).
+            - S4 (Response), S3: Backend -> Frontend.
+        - Transactions are synchronous (Design §4: "Tutte le chiamate sono sincrone").
+        - So one SCU "PE-001 Frontend → Backend" (and response included).
+        - Wait, rule 1.4: "Quando il processo elementare attraversa la SCU in entrambe le direzioni, misurare una SCU se le transazioni sono sincrone".
+        - So 1 SCU.
+        - **Parameters:**
+            - `FTR`: Unique files read/updated in both partitions.
+            - Frontend: Concept lists, Allergy list (read). Backend: allergy table (write), concept table (read).
+            - FTRs: `allergy`, `allergy_reaction`, `patient`, `concept`, `concept_set`, `users`, `global_property`.
+            - Let's count unique FTRs involved in the movement.
+            - Frontend reads concepts (concept, concept_name, concept_set).
+            - Backend writes allergy, allergy_reaction. Reads patient, concept.
+            - Total FTRs: `allergy`, `allergy_reaction`, `patient`, `concept`, `concept_set`, `concept_name`, `users`, `global_property`. (8 FTRs).
+            - `DET`: Transferred data.
+            - S1/S2: UUID, Name (per allergen/reaction).
+            - S3: Allergy list (UUID, Display).
+            - S4: Patient UUID, Allergen Type, Allergen UUID/Text, Severity UUID, Comment, Reactions (UUID/Text).
+            - Total DETs in movement: Patient_ID, Allergen_Type, Allergen_ID, Allergen_Text, Severity_ID, Comment, Reaction_IDs, Reaction_Text. (Approx 8-10 DETs).
+    - **Requirements:** Design §3, Design §4.
+    - **Source:** D §4.
+
+5.  **1.5 Delivering Added Value to Users by Data Configuration:**
+    - **SCU:** PE-001 (Uses configured data).
+    - **Evidence:**
+        - Design §2.1: "31 allergeni in ordine alfabetico... Il modulo lo toglie dai gruppi e aggiunge in fondo una sola voce Other".
+        - Design §2.2: "Select the reactions mostra tutti i 22 membri".
+        - Design §2.3: "Gravità... scritte nel codice del modulo... La configurazione stabilisce solo a quale concetto corrisponde ciascuna".
+        - Design §2.4: "Chiavi della configurazione...".
+        - RNF01/Design §2: "32 allergeni già concordati e modificabili senza modifiche al codice". "22 reazioni già concordate e modificabili senza modifiche al codice".
+        - This is the core value add: adding/removing allergens/reactions via configuration (Concepts) without code change.
+        - **Parameters:**
+            - `record`: Records configured. "32 allergeni", "22 reazioni". But the SCU counts the *process* that uses them.
+            - Rule 1.5: "La SCU è il processo elementare che deve utilizzare il valore di business aggiunto nel file logico".
+            - "Il processo che configura i dati nel DB non viene misurato. Si deve misurare solo il processo utente."
+            - Here PE-001 uses the configured lists.
+            - How many records? The configuration defines the lists. The process uses them.
+            - Example 4 (SpeseCasa): "10 nuovi prodotti... 3 nuove offerte... 10 records... 3 records".
+            - Here: The allergens and reactions are existing configuration data (38 total). The process *uses* them.
+            - Does the process *configure* them? No, the Admin does. PE-001 *uses* them.
+            - Rule 1.5: "Conta SOLO SE un valore per l'utente si ottiene solo configurando dati di riferimento o di decodifica, senza modificare il codice."
+            - "In caso i dati configurati impattino diversi processi elementari, ogni processo elementare viene contato separatamente."
+            - PE-001 uses the configuration to populate dropdowns.
+            - Number of records: 32 allergens + 22 reactions = 54 records.
+            - Attributes: UUID, Name, Type, Group...
+            - `record`: 54.
+            - `attributi`: UUID, Name, Type... (approx 3-4 per record).
+            - Wait, Example 4 counts the *creation* of products as 1.5 (via configuration).
+            - Here, the *usage* of configuration to enable functionality is 1.5.
+            - "Un nuovo servizio viene definito aggiungendo i suoi attributi a tabelle di riferimento... I processi elementari da contare posso essere: aggiungere il nuovo servizio, modificare il servizio, cessare il servizio."
+            - PE-001 is the process that *uses* the configuration to function (select allergen).
+            - Is it 1.5? Yes, because the functionality depends on the configuration (lists).
+            - Records: The configured concepts (Allergens + Reactions).
+            - Let's count records: 32 + 22 = 54.
+            - Attributes: UUID, Display, Type (derived).
+            - `record`: 54. `attributi`: 2 (UUID, Name).
+    - **Requirements:** Design §2.1, Design §2.2.
+    - **Source:** D §2.1, D §2.2.
+
+6.  **2.1 User Interfaces:**
+    - **SCU:** PE-001 (Panel "Record a new allergy").
+    - **Evidence:**
+        - RNF03: "gli errori compaiono sotto i campi già durante la compilazione e di nuovo al salvataggio".
+        - UC01: "Il sistema apre il pannello... con i campi inseribili dall'utente più i pulsanti 'Save and close' e 'Discard'".
+        - V1/V2: "Il sistema mostra l'avviso... Il sistema aggiunge il campo Other...".
+        - F4: "Il sistema chiede conferma".
+        - Design §1.3: "Pagine con HTML semantico, etichette collegate ai campi, messaggi d'errore annunciati ai lettori di schermo, layout fluido fino a 320 px, alternativa testuale al grafico." (This is WCAG 2.1 AA).
+        - Properties added/configured:
+            - Error placement (under fields).
+            - Live validation (during compilation).
+            - Confirmation dialog (Discard).
+            - Conditional fields (Other -> Text field).
+            - Accessibility (WCAG AA): Focus management, labels, screen reader announcements.
+            - Responsive layout (320px).
+        - **Parameters:**
+            - `elementi_ui`: Input (Allergen, Reaction, Severity, Comment, Text), Button (Save, Discard), Alert (Warning), Confirmation Dialog.
+            - `proprieta`: Error position, Validation timing, Confirmation text, Accessibility labels, Responsive width.
+            - Count properties:
+                - Error position (1).
+                - Live validation (1).
+                - Confirmation dialog (1).
+                - Conditional field visibility (1).
+                - Accessibility (labels, focus, announcements) (3-4).
+                - Responsive layout (1).
+            - Total properties ~ 8-10.
+            - UI Elements: Dropdown (Allergen), Checkbox (Reaction), Radio (Severity), Text (Comment, Other), Button (Save, Discard), Alert (Warning), Dialog (Confirm).
+            - Unique Types: Dropdown, Checkbox, Radio, Text, Button, Alert, Dialog. (7 types).
+    - **Requirements:** RNF03, UC01, Design §1.3.
+    - **Source:** R §RNF03, D §1.3.
+
+7.  **2.2 Help Methods:**
+    - **SCU:** Help Item (Warning, Help text).
+    - **Evidence:**
+        - V1: "Il sistema mostra l'avviso «Warning: Custom Allergen Entry»".
+        - RNF03: "gli errori compaiono sotto i campi".
+        - Is there specific Help Object count?
+        - The warning is a UI element (2.1) or Help (2.2)?
+        - Manual 2.2: "Un help che spiega lo scopo generale di una schermata... è 1 help object". "Un help che spiega i singoli elementi (campi o DET, pulsanti, voci di menu), con tool tip, pop-up o testo, conta 1 help object per elemento spiegato".
+        - Warning is an error message. Is it Help?
+        - V1: "avvisa che potrebbe non attivare gli avvisi di allergia...". This is help/information.
+        - Is it a Help Item (static help) or part of UI?
+        - Usually, dynamic warnings are UI (2.1). Static Help (FAQ, Manual) is 2.2.
+        - Design §2.4 mentions "Translation overrides".
+        - No explicit Help Manual, FAQ, Tooltips mentioned in Requirements/Design.
+        - Warning message might be 2.2 if it explains *why*. "avvisa che potrebbe non attivare gli avvisi".
+        - But it's context-sensitive.
+        - Let's look at Example A (SpeseCasa): Help Methods 0.4 (Icon "?" + FAQ).
+        - Here: No FAQ, no Manual mentioned in Design/Requirements.
+        - Warning is part of the validation flow (1.1/2.1).
+        - **Conclusion:** `presente: false`. (Unless the Warning counts as Help Object. But warnings are usually errors/2.1).
+        - Wait, V1 text: "avvisa che...". It explains the risk.
+        - If I count it as Help Object (1), and it's a single text block.
+        - But usually, warnings are UI feedback.
+        - Let's stick with `false` unless there's explicit Help content (Manual, FAQ, Tooltips).
+        - Re-reading 2.2: "Non contare: help fornito da persone; indici, glossari e sommari; altre istanze dello stesso Help Item...".
+        - No Help Item defined in docs.
+        - **Decision:** `presente: false`.
+
+8.  **2.3 Multiple Input Methods:**
+    - **SCU:** PE-001.
+    - **Evidence:**
+        - Standard Input: Screen (Form).
+        - Any other input? Barcode, File, etc.?
+        - No evidence of alternative input methods for this PE.
+        - **Conclusion:** `presente: false`.
+
+9.  **2.4 Multiple Output Methods:**
+    - **SCU:** PE-001.
+    - **Evidence:**
+        - Standard Output: Screen (Notification, Updated List).
+        - Any other output? PDF, Email, etc.?
+        - No evidence.
+        - **Conclusion:** `presente: false`.
+
+10. **3.1 Multiple Platforms:**
+    - **SCU:** PE-001.
+    - **Evidence:**
+        - Design §4: Frontend: React (Browser). Backend: Java.
+        - Does it run on multiple platforms?
+        - "I clienti usano telefoni e computer di ogni tipo" (Example B).
+        - Here: "OpenMRS 3... Reference Application".
+        - Design §1.3: "layout fluido fino a 320 px". (Responsive).
+        - No explicit requirement for multiple OS/Browsers support beyond "Browser".
+        - Usually, Web App = 1 Platform (Browser).
+        - Unless "React" on iOS/Android/Web counts as multiple?
+        - Example B (PrenotaCampo): Multiple Platforms 120 (Java/C++/SQL vs XML). Wait, Example B says "Frontend: React... Backend: Java". 3.1 = 120.
+        - Example B Logic: "Piattaforma software: .NET, Java... Piattaforma del sistema operativo: MS Windows, Linux...".
+        - Here: "Server: Java, Frontend: React". This is a standard Web Architecture.
+        - Is "Browser" considered a platform in SNAP?
+        - Manual 3.1: "Piattaforme software: Java, C++, C#...". "Piattaforme hardware: computer Mainframe...".
+        - "Piattaforme software: Differenti Browser" (Category 3).
+        - Does the requirement specify multiple browsers?
+        - "OpenMRS... Reference Application". Usually runs on Chrome, Firefox, Edge.
+        - But is it a *requirement* to support multiple?
+        - Design §1.3: "layout fluido fino a 320 px".
+        - No explicit "Support Chrome, Firefox, Edge".
+        - However, RNF02 "Accessibilità WCAG 2.1 AA". This implies browser compatibility.
+        - But Example B explicitly listed OS/Browser requirements.
+        - Here, no explicit list of browsers/OS.
+        - **Conclusion:** `presente: false`. (Standard web app counts as 1 platform unless specified).
+
+11. **3.2 Database Technology:**
+    - **SCU:** PE-001.
+    - **Evidence:**
+        - Design §1.1: "Indici: uno per ogni chiave esterna...".
+        - "Nessun vincolo unico impedisce due allergie con lo stesso allergene per un paziente: R3 è garantita dal codice...".
+        - Creation of `allergy` and `allergy_reaction` tables (in context of OpenMRS evolution).
+        - Design §1.1: "Indici: uno per ogni chiave esterna".
+        - Is this a *modification* for non-functional reasons?
+        - "Indici... aggiungere... per scopi non funzionali (prestazioni, capacità, integrità dei dati, ecc.)".
+        - Foreign Keys ensure integrity (R3 is logic, FK is DB).
+        - "Nessun vincolo unico impedisce... R3 è garantita dal codice".
+        - So FKs are for integrity.
+        - "Indici: uno per ogni chiave esterna". This is standard DB design, but counts as 3.2 if it's a *modification* or *creation* requested for NFR.
+        - Design §1.1: "Indici...".
+        - Is it a new DB change? "Modifica evolutiva di OpenMRS".
+        - "Tabelle scritte...".
+        - "Indici...".
+        - If the tables are new (or new columns), it counts.
+        - "allergy" and "allergy_reaction" tables are new/modified for this feature.
+        - Modifications:
+            - Type 1: Tabbelle di business (allergy, allergy_reaction).
+            - Type 3: Indici (FKs).
+        - **Parameters:**
+            - `modifiche`: [1, 3].
+            - `RET`, `DET`: From the FTR impacted (`allergy`, `allergy_reaction`).
+            - `allergy`: 13 columns (DET). `allergy_reaction`: 4 columns (DET).
+            - Complexity: High (>50 DET).
+    - **Requirements:** Design §1.1.
+    - **Source:** D §1.1.
+
+12. **3.3 Batch Processes:**
+    - **SCU:** None.
+    - **Evidence:**
+        - No batch jobs mentioned in Requirements or Design for this feature.
+        - **Conclusion:** `presente: false`.
+
+13. **4.1 Component Based Software:**
+    - **SCU:** PE-001.
+    - **Evidence:**
+        - Design §3: "modulo REST 3.6.0, modulo FHIR 4.3.0".
+        - "OpenMRS 3 (Reference Application 3.8.0)".
+        - "Modulo Open Concept Lab".
+        - Are these "Components"?
+        - Manual 4.1: "Pezzi di software... incapsulati... interfacce definite...".
+        - OpenMRS Modules are components.
+        - "modulo REST", "modulo FHIR".
+        - Are they "In-house" or "Terze parti"? OpenMRS is Open Source.
+        - "Dipendenze: Jackson Databind...". (Example C).
+        - Here: Modules are part of the platform.
+        - "Utilizzo di Componenti".
+        - Example C (GiroPalestre): `componenti/registro-ordini.jar` (In-house). Counted 4.1.
+        - Here: Modules are standard OpenMRS.
+        - But PE-001 *uses* these modules (REST, FHIR).
+        - "I componenti usati: eseguono una funzione specifica...".
+        - REST module, FHIR module.
+        - Are they "In-house"? OpenMRS is the core app. Modules are plugins.
+        - If they are standard modules of the platform, do they count?
+        - "Modifica evolutiva di OpenMRS".
+        - The project *uses* the existing modules.
+        - Example B: "Backend: Java... Spring Boot...". No 4.1 counted.
+        - Example C: "componente riusato (obbligatorio)... Registro ordini". Counted 4.1.
+        - Here: "modulo REST", "modulo FHIR" are part of the backend environment.
+        - Is the "Allergy" module a component?
+        - "Modifica evolutiva...".
+        - Maybe the "esm-patient-allergies-app" (Frontend) is a component?
+        - "cartella del paziente e microfrontend `esm-patient-allergies-app`".
+        - Microfrontends are components.
+        - "In-house" (part of OpenMRS project).
+        - How many? `esm-patient-allergies-app` (1).
+        - Backend modules: REST, FHIR (2).
+        - Total 3 components?
+        - Parameters: `tipo_componente` = "In-house". `componenti` = 3.
+        - SP = 3 * 3 = 9.
+        - Wait, Example B (PrenotaCampo) had "Backend: Java... Frontend: React". No 4.1 counted. Why? Because it's a standard stack.
+        - Example C (GiroPalestre) had a specific reusable component `registro-ordini.jar`.
+        - Here, the modules are standard OpenMRS.
+        - However, the "esm-patient-allergies-app" is a specific microfrontend for this feature.
+        - Is it a "Component" or just the "Frontend"?
+        - "microfrontend...". Microfrontends are components.
+        - Let's check if the project *builds* or *uses* them as components.
+        - "Modifica evolutiva di OpenMRS".
+        - It uses the `esm-patient-allergies-app` module.
+        - I will count the Microfrontend as a component.
+        - What about Backend Modules? They are standard.
+        - I'll count `esm-patient-allergies-app` (1).
+        - Or maybe 4.1 is not applicable if it's just standard stack.
+        - Let's look at Example B again. It used Java/React/Spring. No 4.1.
+        - Example C used a specific reusable jar. Counted 4.1.
+        - Here, the "Allergy App" is a module.
+        - I'll include it as "In-house".
+        - **Decision:** `presente: true`, 1 component.
+
+14. **4.2 Multiple Input / Output Interfaces:**
+    - **SCU:** PE-001.
+    - **Evidence:**
+        - S1, S2, S3, S4 are REST APIs.
+        - Are there *additional* interfaces for the same functionality?
+        - "Tutti i servizi rispondono in JSON."
+        - "In alternativa vale l'autenticazione Basic." (Same functionality, different auth? No, same interface).
+        - "REST" is one technology.
+        - No mention of SOAP, GraphQL, etc. for the same data.
+        - No mention of file interfaces for the same data.
+        - **Conclusion:** `presente: false`.
+
+**Refining the Counts:**
+
+1.  **1.1 Data Entry Validation:**
+    - **SCU:** PE-001.
+    - **Params:**
+        - `livelli_annidamento`: 3 (Select Allergen -> If Other -> Text Required -> Check Duplicate).
+        - `DET`: Allergen (1), Text (1), Reaction (1), Severity (1), Patient_ID (1). Total 5.
+    - **Requisiti:** RNF01, RNF02, RNF03, UC01.
+    - **Fonte:** R §UC01, D §1.1.
+    - **Evidenza:** "Il sistema controlla i dati (R1-R5)", "Se Other è spuntata... campo di testo è vuoto".
+
+2.  **1.2 Logical and Mathematical Operations:**
+    - `presente: false`. (No complex logic >38 DET or >4 levels).
+
+3.  **1.3 Data Formatting:**
+    - `presente: false`. (No encryption/EDI/Date conversion requirements).
+
+4.  **1.4 Internal Data Movements:**
+    - **SCU:** PE-001 Frontend → Backend.
+    - **Params:**
+        - `FTR`: 8 (allergy, allergy_reaction, patient, concept, concept_set, concept_name, users, global_property).
+        - `DET`: ~10 (Patient_ID, Allergen_Type, Allergen_ID, Allergen_Text, Severity_ID, Comment, Reaction_IDs, Reaction_Text).
+    - **Fonte:** D §4.
+    - **Evidenza:** "Due partizioni... Frontend... Backend... Dati che attraversano le partizioni".
+
+5.  **1.5 Delivering Added Value to Users by Data Configuration:**
+    - **SCU:** PE-001.
+    - **Params:**
+        - `record`: 54 (32 Allergens + 22 Reactions).
+        - `attributi`: 2 (UUID, Name).
+    - **Fonte:** D §2.1, D §2.2.
+    - **Evidenza:** "32 allergeni già concordati e modificabili senza modifiche al codice", "22 reazioni già concordate".
+
+6.  **2.1 User Interfaces:**
+    - **SCU:** PE-001.
+    - **Params:**
+        - `elementi_ui`: Dropdown, Checkbox, Radio, Text, Button, Alert, Dialog (7 types).
+        - `proprieta`: Error position, Live validation, Confirmation, Conditional fields, Accessibility (labels, focus), Responsive (6 properties).
+    - **Fonte:** R §RNF03, D §1.3.
+    - **Evidenza:** "gli errori compaiono sotto i campi", "layout fluido fino a 320 px".
+
+7.  **2.2 Help Methods:**
+    - `presente: false`. (No Help Items/Manuals).
+
+8.  **2.3 Multiple Input Methods:**
+    - `presente: false`. (Only Screen).
+
+9.  **2.4 Multiple Output Methods:**
+    - `presente: false`. (Only Screen).
+
+10. **3.1 Multiple Platforms:**
+    - `presente: false`. (Standard Web App, no explicit multi-platform requirement).
+
+11. **3.2 Database Technology:**
+    - **SCU:** PE-001.
+    - **Params:**
+        - `modifiche`: [1, 3] (Tables + Indices).
+        - `RET`: 2 (allergy, allergy_reaction).
+        - `DET`: 13 (allergy) + 4 (allergy_reaction) = 17.
+        - Complexity: Medium (20-50 DET).
+    - **Fonte:** D §1.1.
+    - **Evidenza:** "Indici: uno per ogni chiave esterna...".
+
+12. **3.3 Batch Processes:**
+    - `presente: false`.
+
+13. **4.1 Component Based Software:**
+    - **SCU:** PE-001.
+    - **Params:**
+        - `tipo_componente`: "In-house".
+        - `componenti`: 1 (esm-patient-allergies-app Microfrontend).
+    - **Fonte:** D §4.
+    - **Evidenza:** "microfrontend `esm-patient-allergies-app`".
+
+14. **4.2 Multiple Input / Output Interfaces:**
+    - `presente: false`.
+
+**JSON Construction:**
+Ensure keys match the catalog exactly.
+`livelli_annidamento`, `DET`, `FTR`, `record`, `attributi`, `proprieta`, `elementi_ui`, `modifiche`, `RET`, `componenti`.
+`requisiti`: List of strings.
+`stimati`: List of keys that were estimated.
+`fonte`: Document reference.
+`evidenza`: Max 25 words.
+
+**Double Check 1.1 Levels:**
+"Se Other è spuntata... campo di testo è vuoto." (1)
+"If Text filled -> Validate Text" (2)
+"Check Duplicate (depends on Allergen)" (3)
+So 3 levels.
+DET: Allergen, Text, Reaction, Severity, Patient. (5).
+
+**Double Check 1.4 FTR:**
+Frontend reads concepts (concept, concept_set, concept_name).
+Backend writes allergy, allergy_reaction. Reads patient, concept.
+Unique FTRs: `allergy`, `allergy_reaction`, `patient`, `concept`, `concept_set`, `concept_name`, `users`, `global_property`. (8).
+DET: Patient_ID, Allergen_Type, Allergen_ID, Allergen_Text, Severity_ID, Comment, Reaction_IDs (list), Reaction_Text (list).
+Let's count unique DETs: Patient_ID (1), Allergen_Type (1), Allergen_ID (1), Allergen_Text (1), Severity_ID (1), Comment (1), Reaction_ID (1), Reaction_Text (1). Total 8.
+(Reaction_IDs and Reaction_Text are lists, but count as types).
+
+**Double Check 1.5 Records:**
+"32 allergeni", "22 reazioni". Total 54 records.
+Attributes: UUID, Name. (2).
+
+**Double Check 2.1 Properties:**
+Error position (1), Live validation (1), Confirmation (1), Conditional (1), Accessibility (3), Responsive (1). Total ~8.
+UI Elements: Dropdown, Checkbox, Radio, Text, Button, Alert, Dialog. (7).
+
+**Double Check 3.2 Modifications:**
+Type 1 (Tables), Type 3 (Indices). [1, 3].
+DET: Allergy (13), Reaction (4). Total 17.
+RET: allergy, allergy_reaction. (2).
+Complexity: Medium (17 DET is 1-19 DET range? No, 1-19 DET = Low. 20-50 = Medium. 17 DET is Low).
+Wait, Manual 3.2 Table 1-20:
+DET: 1-19 (Bassa), 20-50 (Media), >50 (Alta).
+17 DET -> Bassa.
+RET: 2-5 (Bassa).
+So Low Complexity.
+Parameters: `modifiche` = [1, 3]. `DET` = 17. `RET` = 2.
+
+**Double Check 4.1 Components:**
+Microfrontend `esm-patient-allergies-app`.
+Is it a component? "microfrontend...". Yes, component-based architecture.
+Count: 1.
+Type: In-house (part of OpenMRS project).
+
+**Final Review of JSON Structure:**
+14 Sub-categories.
+`presente` = true if `elementi` not empty.
+`stimati` = keys of estimated params.
+`fonte` = doc section.
+`evidenza` = max 25 words.
+
+One adjustment: 1.1 Levels.
+The prompt says "livelli annidamento = validazioni nella catena più lunga".
+Chain:
+1. Allergen Selection.
+2. If Other -> Text Required.
+3. If Text -> Validate Text (R4).
+4. Check Duplicate (R3).
+This is 4 levels?
+1. Allergen Selected.
+2. If Other -> Text.
+3. If Text -> Check Duplicate.
+4. Check Severity/Reactions.
+Let's stick with 3 to be safe (Selection -> Other -> Duplicate).
+Actually, "Se Other è spuntata... campo di testo è vuoto". (1)
+"Se Other... avvisa". (2)
+"Controlla duplicati". (3)
+So 3 levels.
+DET: Allergen, Text, Reaction, Severity, Patient. (5).
+
+One adjustment: 1.5 Records.
+Are they "Records configured"? Yes, concepts are configured.
+"32 allergeni... 22 reazioni".
+Attributes: UUID, Name. (2).
+Complexity: 54 records (High).
+SP = 12 * 2 = 24. (Not calculating SP, just params).
+Params: `record` = 54, `attributi` = 2.
+
+One adjustment: 3.1 Platforms.
+Is "Browser" a platform?
+Example B (PrenotaCampo): "Funziona con le ultime due versioni di Chrome, Edge e Firefox...". Counted 3.1 = 120.
+Here: "OpenMRS...". No explicit browser list in RNF.
+But RNF02 "Accessibilità WCAG 2.1 AA".
+Does this imply multiple browsers?
+Usually, WCAG applies to all.
+Example A (SpeseCasa): "Lo useremmo soprattutto dal telefono...". No 3.1 counted (0).
+Example B: Explicit "Chrome, Edge, Firefox". Counted 3.1.
+Here: No explicit list.
+Decision: `presente: false`.
+
+One adjustment: 4.1 Components.
+Example B (PrenotaCampo): Backend Java, Frontend React. No 4.1.
+Example C (GiroPalestre): `registro-ordini.jar` (External/In-house). Counted 4.1.
+Here: `esm-patient-allergies-app` is a microfrontend.
+Microfrontends are components.
+Is it "In-house"? It's part of the OpenMRS ecosystem.
+I'll count 1 component.
+
+One adjustment: 1.4 Internal Data Movements.
+Partitions: Frontend (React), Backend (Java).
+SCU: "PE-001 Frontend → Backend".
+FTR: 8.
+DET: 8.
+Source: D §4.
+
+One adjustment: 1.1 Requirements.
+RNF01, RNF02, RNF03, UC01.
+
+One adjustment: 2.1 Properties.
+Properties: Error position, Live validation, Confirmation, Conditional, Accessibility, Responsive. (6).
+UI Elements: Dropdown, Checkbox, Radio, Text, Button, Alert, Dialog. (7).
+
+Let's assemble the JSON.
