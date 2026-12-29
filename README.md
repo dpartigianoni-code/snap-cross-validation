@@ -268,3 +268,9 @@ Repository: https://github.com/dpartigianoni-code/snap-cross-validation
 - `.env` (chiavi API) e `.venv` sono esclusi in `.gitignore`, come le copie di lavoro (`_copia_*/`) e i pacchetti di trasferimento (`_trasferimento*.tgz`).
 - `.gitattributes` (`* -text`) disattiva la conversione dei fine riga: i file nel repository sono byte per byte quelli del PC, quindi valgono le stesse impronte md5. L'applicazione normalizza comunque i fine riga quando legge prompt, documenti e codice.
 - `dati/` occupa circa 220 MB, quasi tutti nelle due esecuzioni. Puoi versionarla per conservare i risultati della tesi, oppure aggiungerla a `.gitignore` e tenerne una copia a parte.
+
+## Recupero delle risposte non leggibili (29/12/2026)
+Alcune risposte, soprattutto di Gemma 4, hanno il contenuto completo ma non si leggono: la chiave `"codice"` di una sotto-categoria scritta male (`"codcode"`, `"codico"`, `"codिको"`…) o parentesi sbagliate. `snapcv/recupero.py` le recupera solo nelle esecuzioni con Gemma e solo quando la lettura normale fallisce, con regole fisse (dettaglio nel file); gli altri modelli si leggono come prima: la chiave si corregge solo se inizia con «cod», apre la sotto-categoria, ha come valore un codice del catalogo e quel codice manca dalla risposta; altre chiavi come `"codiceLetto"` restano come sono. Nessuna sotto-categoria viene aggiunta: una sotto-categoria mancante o ripetuta e una risposta troncata restano errori.
+- Nelle nuove celle con Gemma il recupero è automatico.
+- Per le risposte già salvate: pulsante «Rielabora le risposte salvate» nella scheda Esecuzione (solo esecuzioni con Gemma), oppure `.venv\Scripts\python strumenti\rielabora_risposte.py --prova --tutte` (resoconto) e senza `--prova` per registrare. Il modello non viene richiamato; per ogni cella conta il primo tentativo leggibile; i tentativi restano salvati.
+- Le correzioni sono in `esecuzione.json` («risposta_recuperata») e nel foglio «Risposte recuperate» dell'Excel.

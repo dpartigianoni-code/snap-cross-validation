@@ -53,7 +53,7 @@ import statistics
 import threading
 from datetime import datetime
 
-from . import NOMI_DOCUMENTI, RADICE, archivio, manuale, modelli
+from . import NOMI_DOCUMENTI, RADICE, archivio, manuale, modelli, recupero
 from .catalogo import NOMI, SOTTOCATEGORIE, ricalcola
 from .documenti import elenco_codice, raccogli_codice
 from .util import ErroreArchivio, leggi_json, scrivi_json
@@ -1103,6 +1103,65 @@ def salva_fallita(cid, cella_id, file):
         n = tentativi_falliti(cid, cella_id) + 1
         _scrivi(os.path.join(_cartella_cella(cid, cella_id), "tentativi", str(n)), file)
     return n
+
+
+FINE_NON_RECUPERABILE = ("max_tokens", "refusal")
+
+
+def rielabora(cid, prova=False):
+    """Rilegge le risposte già salvate delle celle non riuscite, con il recupero (snapcv/recupero.py), senza
+    richiamare il modello. Per ogni cella senza conteggio prova i tentativi nell'ordine in cui sono stati fatti e
+    usa il primo leggibile: lo stesso tentativo che avrebbe contato se il recupero ci fosse stato dall'inizio.
+    Le celle già completate non cambiano; i tentativi restano salvati. Non si usano le risposte troncate
+    (max_tokens) o rifiutate. Con prova=True non scrive nulla. Restituisce l'elenco delle celle con l'esito."""
+    config = leggi_config(cid)
+    if not recupero.ammesso(config):
+        raise ErroreArchivio("il recupero delle risposte vale solo per le esecuzioni con Gemma")
+    esiti = []
+    for c in celle(config):
+        cartella = _cartella_cella(cid, c["id"])
+        if os.path.exists(os.path.join(cartella, "conteggio.json")):
+            continue
+        n = tentativi_falliti(cid, c["id"])
+        if not n:
+            continue
+        esito = {"cella": c["id"], "recuperata": False, "tentativo": None, "motivo": ""}
+        for t in range(1, n + 1):
+            dir_t = os.path.join(cartella, "tentativi", str(t))
+            esecuzione = leggi_json(os.path.join(dir_t, "esecuzione.json"), {}) or {}
+            percorso = os.path.join(dir_t, "risposta_grezza.txt")
+            if not os.path.exists(percorso):
+                esito["motivo"] = esito["motivo"] or "nessuna risposta salvata"
+                continue
+            if esecuzione.get("stop_reason") in FINE_NON_RECUPERABILE:
+                esito["motivo"] = esito["motivo"] or f"risposta {'troncata' if esecuzione['stop_reason'] == 'max_tokens' else 'rifiutata'}"
+                continue
+            with open(percorso, encoding="utf-8") as f:
+                testo = f.read()
+            try:
+                dati, conteggio, correzioni, rec = recupero.leggi(testo, leggi_risposta)
+            except ValueError as e:
+                esito["motivo"] = esito["motivo"] or str(e)
+                continue
+            esito.update({"recuperata": True, "tentativo": t, "motivo": "", "correzioni": rec or []})
+            if not prova:
+                nuova = {k: v for k, v in esecuzione.items() if k != "errore"}
+                nuova.update({"anomalie": conteggio["anomalie"],
+                              "risposta_recuperata": {"tentativo": t, "rielaborata": adesso(),
+                                                      "errore_originale": esecuzione.get("errore"),
+                                                      "correzioni": rec or []}})
+                if correzioni:
+                    nuova["json_riparato"] = correzioni
+                file = {"risposta_grezza.txt": testo, "risposta.json": dati, "esecuzione.json": nuova,
+                        "conteggio.json": conteggio}
+                for nome in ("prompt.txt", "ragionamento.txt"):
+                    if os.path.exists(os.path.join(dir_t, nome)):
+                        with open(os.path.join(dir_t, nome), encoding="utf-8") as f:
+                            file[nome] = f.read()
+                salva_riuscita(cid, c["id"], file)
+            break
+        esiti.append(esito)
+    return esiti
 
 
 def leggi_conteggio(cid, cella_id):

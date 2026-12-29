@@ -20,7 +20,7 @@ import webbrowser
 
 from flask import Flask, Response, jsonify, request, send_file, send_from_directory
 
-from snapcv import DOCUMENTI_FASE, FASI, NOMI_DOCUMENTI, RADICE, archivio, cf, excel, manuale, modelli
+from snapcv import DOCUMENTI_FASE, FASI, NOMI_DOCUMENTI, RADICE, archivio, cf, excel, manuale, modelli, recupero
 from snapcv.catalogo import CATEGORIE, SOTTOCATEGORIE
 from snapcv.client import ErroreModello, client, scheda
 from snapcv.documenti import ErroreDocumento, codice_ammesso, estrai_testo, file_da_zip, togli_radice_comune
@@ -364,14 +364,20 @@ def _lavoro_cf(cid, cella_id, generazione):
         if esecuzione["stop_reason"] == "refusal":
             raise ErroreModello("Il modello ha rifiutato la richiesta.")
         try:
-            dati, correzioni = estrai_json(risposta)
-            conteggio = cf.leggi_risposta(dati)
+            # lettura normale e, solo se fallisce, recupero della chiave del codice e delle parentesi
+            if recupero.ammesso(voce):   # solo Gemma
+                dati, conteggio, correzioni, recuperata = recupero.leggi(risposta, cf.leggi_risposta)
+            else:
+                (dati, correzioni), recuperata = estrai_json(risposta), None
+                conteggio = cf.leggi_risposta(dati)
         except ValueError as e:
             raise ErroreModello(f"Risposta non utilizzabile: {e}. La risposta è salvata nel tentativo.")
         esecuzione.update({"fine": adesso(), "durata_secondi": round(time.time() - inizio),
                            "anomalie": conteggio["anomalie"]})
         if correzioni:
             esecuzione["json_riparato"] = correzioni
+        if recuperata:
+            esecuzione["risposta_recuperata"] = {"tentativo": esecuzione.get("tentativo"), "correzioni": recuperata}
         cf.salva_riuscita(cid, cella_id, {"prompt.txt": testo, "risposta_grezza.txt": risposta, "risposta.json": dati,
                                           "esecuzione.json": esecuzione, "conteggio.json": conteggio,
                                           **({"ragionamento.txt": ragionamento} if ragionamento else {})})
@@ -422,6 +428,7 @@ def _cf_stato(cid):
         celle.append({**c, "stato": stato, "errore": e.get("errore") if st["stato"] in ("errore", "bloccata") else None,
                       "falliti": st["falliti"], "costo": costo_cella or None, "durata": e.get("durata_secondi"),
                       "anomalie": n_anomalie, "posizione": posizioni.get((cid, c["id"])),
+                      "recuperata": bool(st["stato"] == "completata" and e.get("risposta_recuperata")),
                       "totale_documentati": sum((st["conteggio"] or {}).get("documentati", {}).values()) if st["conteggio"] else None,
                       "secondi": round(time.time() - lav["partito"]) if lav and lav.get("partito") and stato in STATI_ATTIVI else None})
     tipi = {}
@@ -432,7 +439,7 @@ def _cf_stato(cid):
             tipi[pid] = ""
     return {"config": config, "modello": modelli.del_config(config), "celle": celle, "conteggio": conteggio,
             "costo_totale": round(costo, 4), "in_corso": conteggio["in_corso"] > 0,
-            "cambiamenti": _cf_cambiamenti(config, ist), "anomalie": anomalie, "max_tentativi": cf.MAX_TENTATIVI,
+            "cambiamenti": _cf_cambiamenti(config, ist), "anomalie": anomalie, "recupero": recupero.ammesso(config), "max_tentativi": cf.MAX_TENTATIVI,
             "tipi_sviluppo": tipi, "risultati": cf.risultati(config, ist, stati)}
 
 
@@ -610,6 +617,18 @@ def cf_avvia(cid):
     return jsonify({"accodate": len(da_fare)}), 202
 
 
+@app.post("/api/cf/<cid>/rielabora")
+def cf_rielabora(cid):
+    """Rilegge con il recupero le risposte già salvate delle celle non riuscite, senza richiamare il modello.
+    Con {"prova": true} dice solo che cosa recupererebbe."""
+    if _cf_stato(cid)["in_corso"]:
+        raise ErroreRichiesta("ferma l'esecuzione e attendi la fine della cella in corso prima di rielaborare")
+    prova = bool((request.get_json(silent=True) or {}).get("prova"))
+    esiti = cf.rielabora(cid, prova=prova)
+    return jsonify({"prova": prova, "celle": len(esiti), "recuperate": sum(e["recuperata"] for e in esiti),
+                    "non_recuperate": [e for e in esiti if not e["recuperata"]]})
+
+
 @app.post("/api/cf/<cid>/ferma")
 def cf_ferma(cid):
     cf.leggi_config(cid)
@@ -736,7 +755,7 @@ def cf_excel(cid):
     def tot(valori):
         return None if valori is None else round(sum(valori), 4)
 
-    sino, documentati, stimati, elementi = [], [], [], []
+    sino, documentati, stimati, elementi, recuperate = [], [], [], [], []
     for r in range(1, config["ripetizioni"] + 1):
         for v in cf.varianti_di(config):
             variante = cf.NOMI_VARIANTI[v].replace("Modello ", "").capitalize()
@@ -752,6 +771,10 @@ def cf_excel(cid):
                         documentati.append(testa + vuoto)
                         stimati.append(testa + vuoto)
                         continue
+                    rec = (st["esecuzione"] or {}).get("risposta_recuperata")
+                    if rec:
+                        recuperate.append(testa + [rec.get("tentativo"), "; ".join(rec.get("correzioni") or []),
+                                                   rec.get("errore_originale") or ""])
                     sino.append(testa + ["Sì" if k["documentati"][c] > 0 else "No" for c in cf.CODICI])
                     documentati.append(testa + [round(k["documentati"][c], 4) for c in cf.CODICI]
                                        + [tot(k["documentati"].values())])
@@ -782,7 +805,9 @@ def cf_excel(cid):
              ("Esperto", testa + cf.CODICI + ["Totale"], esperto, larghezze + [7] * len(cf.CODICI) + [9], colorate),
              ("Elementi", testa + ["Sotto-categoria", "SCU", "Requisiti", "Parametri", "Stimati", "Fonte", "Evidenza",
                                    "SP documentati", "SP stimati"], elementi,
-              larghezze + [9, 30, 16, 40, 18, 18, 60, 10, 10])]
+              larghezze + [9, 30, 16, 40, 18, 18, 60, 10, 10]),
+             ("Risposte recuperate", testa + ["Tentativo", "Correzioni", "Errore della lettura normale"], recuperate,
+              larghezze + [10, 70, 70])]
     dati = excel.xlsx(fogli)
     nome = "".join(ch if (ch.isascii() and ch.isalnum()) or ch in "-_" else "_" for ch in config["nome"]).strip("_") or cid
     return Response(dati, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

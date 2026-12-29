@@ -494,7 +494,7 @@ function vistaEsecuzioneCf() {
 function casellaCf(c, inizio) {
   const classe = c.stato === "completata" ? "fatta" : ["errore", "bloccata"].includes(c.stato) ? "errore" : ATTIVI_CV.has(c.stato) ? "attiva" : "";
   const testo = c.stato === "completata" ? (c.anomalie ? "✓!" : "✓") : c.stato === "bloccata" ? "✗✗" : c.stato === "errore" ? "✗" : c.stato === "in_coda" ? `${c.posizione || "…"}` : ATTIVI_CV.has(c.stato) ? `<span class="rotella"></span>` : "—";
-  const titolo = `${STATI_CELLA_CL[c.stato] || c.stato}${c.totale_documentati !== null && c.totale_documentati !== undefined ? `, ${spCf(c.totale_documentati)} SP documentati` : ""}${c.anomalie ? `, ${c.anomalie} ${c.anomalie === 1 ? "anomalia" : "anomalie"} nella risposta` : ""}${c.falliti ? `, ${c.falliti} ${c.falliti === 1 ? "tentativo non riuscito" : "tentativi non riusciti"}` : ""}${c.costo ? `, ${usd(c.costo)}` : ""}${c.durata ? `, ${durata(c.durata)}` : ""}${c.errore ? `: ${c.errore}` : ""}`;
+  const titolo = `${STATI_CELLA_CL[c.stato] || c.stato}${c.totale_documentati !== null && c.totale_documentati !== undefined ? `, ${spCf(c.totale_documentati)} SP documentati` : ""}${c.recuperata ? ", risposta recuperata senza richiamare il modello" : ""}${c.anomalie ? `, ${c.anomalie} ${c.anomalie === 1 ? "anomalia" : "anomalie"} nella risposta` : ""}${c.falliti ? `, ${c.falliti} ${c.falliti === 1 ? "tentativo non riuscito" : "tentativi non riusciti"}` : ""}${c.costo ? `, ${usd(c.costo)}` : ""}${c.durata ? `, ${durata(c.durata)}` : ""}${c.errore ? `: ${c.errore}` : ""}`;
   return `<td class="num ${inizio ? "inizio-fase " : ""}cv-casella ${classe}"><button class="link" data-azione="cf-vedi" data-progetto="${esc(c.progetto)}" data-variante="${c.variante}" data-fase="${esc(c.fase)}" title="${esc(titolo)}">${testo}</button></td>`;
 }
 // Fasi, progetti da stimare e varianti da eseguire scelti nella scheda Esecuzione (tutti, se nessuno è escluso): servono
@@ -548,7 +548,8 @@ function schedaEsecuzioneCf() {
       <p class="descrizione">Le celle partono una alla volta, nella coda del loro servizio (esecuzioni con modelli di servizi diversi procedono in parallelo), con ${esc(nomeModello(cfg.modello, cfg.modello_nome))}. Le ripetizioni di una cella partono una dopo l'altra, così riusano la cache del progetto e degli esempi dove il servizio la offre: la cache riusa solo testo identico, non è una memoria, e ogni richiesta resta indipendente. Prima dell'avvio vedi il costo stimato. Fermando, la cella in corso termina e le altre restano da eseguire.</p>
       ${D.anomalie ? `<p class="tenue piccolo-testo">${intero.format(D.anomalie)} ${D.anomalie === 1 ? "anomalia" : "anomalie"} nelle risposte riuscite (✓!): per esempio un parametro mancante, trattato come non documentato. Il dettaglio è in esecuzione.json della cella.</p>` : ""}
       ${scelte ? `<div class="cf-filtri-avvio">${scelte}<p class="tenue piccolo-testo">Togli una spunta per eseguire solo una parte delle celle: per fase, per progetto da stimare o per variante (le scelte si combinano). Senza togliere nulla partono tutte le celle da eseguire o da riprovare.</p></div>` : ""}
-      <div class="intestazione-azioni">${avvia}</div></section>
+      <div class="intestazione-azioni">${avvia}${D.recupero && !D.in_corso && k.errore + k.bloccata ? ` <button class="pulsante secondario" data-azione="cf-rielabora">Rielabora le risposte salvate</button>` : ""}</div>
+      ${D.recupero && !D.in_corso && k.errore + k.bloccata ? `<p class="tenue piccolo-testo">Solo per Gemma: «Rielabora» rilegge le risposte già salvate delle celle non riuscite, senza richiamare il modello: corregge la chiave del codice di una sotto-categoria scritta male (es. «codcode») e le parentesi sbagliate. Le risposte troncate restano non riuscite. Le correzioni sono nel foglio «Risposte recuperate» dell'Excel e in esecuzione.json.</p>` : ""}</section>
     <section class="pannello"><h2>Celle</h2>
       <p class="tenue piccolo-testo">Una casella per fase, progetto da contare, variante e ripetizione: ✓ completata (✓! con anomalie nella risposta), ✗ non riuscita (si può riprovare), ✗✗ tentativi esauriti, — da eseguire, un numero è la posizione in coda. Scegli una casella per vedere la sua richiesta.</p>
       <div class="tabella-scorre"><table class="confronto cv-griglia"><thead><tr><th rowspan="2">Progetto da contare</th>${testa1}</tr><tr>${testa2}</tr></thead><tbody>${righe}</tbody></table></div></section>
@@ -790,6 +791,18 @@ const azioniCf = {
   "cf-file": (el) => scarica(`/api/cf/${S.cf.id}/celle/${encodeURIComponent(el.dataset.cella)}/file/${el.dataset.file}${el.dataset.tentativo ? `?tentativo=${el.dataset.tentativo}` : ""}`),
   "cf-csv-sintesi": () => scarica(`/api/cf/${S.cf.id}/sintesi.csv`),
   "cf-avvia": () => avviaCf(),
+  "cf-rielabora": async () => {
+    let p;
+    try { p = await api("POST", `/api/cf/${S.cf.id}/rielabora`, { prova: true }); } catch (e) { return errore(e); }
+    if (!p.recuperate) return avviso(`Nessuna delle ${intero.format(p.celle)} celle non riuscite si può recuperare dalle risposte salvate.`);
+    const ok = await conferma({
+      titolo: `Recuperare ${p.recuperate === 1 ? "1 cella" : `${intero.format(p.recuperate)} celle`}?`,
+      testo: `<p>Su ${intero.format(p.celle)} celle non riuscite, <strong>${intero.format(p.recuperate)}</strong> si possono leggere dalle risposte già salvate, senza richiamare il modello. Restano non riuscite ${intero.format(p.non_recuperate.length)} celle.</p><p class="tenue">I tentativi restano salvati; le celle già completate non cambiano.</p>`,
+      azioni: [{ etichetta: "Annulla", stile: "secondario", valore: false }, { etichetta: "Recupera", valore: true }],
+    });
+    if (!ok) return;
+    try { const r = await api("POST", `/api/cf/${S.cf.id}/rielabora`, {}); avviso(`${intero.format(r.recuperate)} ${r.recuperate === 1 ? "cella recuperata" : "celle recuperate"}.`, "ok"); await caricaCf(); render(); } catch (e) { errore(e); }
+  },
   "cf-ferma": async () => {
     try { await api("POST", `/api/cf/${S.cf.id}/ferma`); avviso("Fermata: la cella in corso termina, le altre restano da eseguire."); await caricaCf(); render(); } catch (e) { errore(e); }
   },
