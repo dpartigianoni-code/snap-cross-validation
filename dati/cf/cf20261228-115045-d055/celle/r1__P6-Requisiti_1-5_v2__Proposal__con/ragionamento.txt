@@ -1,0 +1,375 @@
+Thinking Process:
+
+1.  **Analyze the Request:**
+    *   **Role:** Expert in IFPUG SNAP (Assessment Practices Manual 2.4) and software requirements analysis.
+    *   **Task:** Identify elements for each of the 14 SNAP sub-categories for the given project.
+    *   **Input Data:**
+        *   `<catalogo>`: Rules for counting, SCU, parameters, "Conta SOLO SE", etc.
+        *   `<manuale_snap>`: Detailed definitions, examples, nuances.
+        *   `<esempi>`: Previous projects in the same phase (Proposal) with their final SNAP counts. These help understand how documents translate to counts.
+        *   `<progetto>`: The current project to count (Phase: Proposal, Documents: <proposta>, Confine, Partizioni, Processi Elementari).
+    *   **Constraints:**
+        *   Return ONLY valid JSON.
+        *   No text before or after.
+        *   Follow the specific JSON structure provided.
+        *   14 sub-categories in order.
+        *   "presente": true only if "elementi" is not empty.
+        *   "stimati": list of keys if values are estimated.
+        *   "fonte": reference to document section.
+        *   "evidenza": exact words from document (max 25 words).
+        *   Do NOT calculate complexity or SNAP Points (only parameters).
+        *   Use parameters EXACTLY as per catalog.
+        *   Count only what is evidenced in the documents of the current phase.
+        *   IMP-xx for implicit requirements in Design/Construction (not applicable here as we are in Proposal, but general NFR rules apply).
+        *   In Proposal phase, count what is *required* in the final software based on the proposal.
+        *   Partitions are defined (server: java, frontend: react) but 1.4 requires data transfer between partitions *and* processes traversing them. In Proposal phase, if partitions are defined, check if PE traverses them.
+        *   Examples show that in Proposal phase, specific features mentioned in the text are counted.
+
+2.  **Analyze the Project Data:**
+    *   **Phase:** Proposal.
+    *   **Documents:** <proposta> (P6 OpenMRS – Requisiti (sintesi): inserimento delle allergie del paziente).
+    *   **Confine:** Tutto quello che è contenuto nei documenti.
+    *   **Partizioni:** Server: java, Frontend: react. (Note: In Proposal, partitions might be "non ancora definite" usually, but here they are explicitly stated: "PARTIZIONI (nella fase Proposal): server: java, frontend: react").
+    *   **Processi Elementari:** PE-001 Inserimento allergia.
+    *   **Requisiti:**
+        *   RF01 (Funzionale): Inserimento allergia.
+            *   Allergene: elenco prestabilito OR testo libero.
+            *   Reazioni: elenco OR testo libero.
+            *   Gravità: lieve, moderata, grave.
+            *   Commenti.
+        *   RNF01 (Accesso): Autenticazione, privilegi.
+        *   RNF02 (Integrità): Unicity check (stesso allergene per paziente).
+        *   RNF03 (Usabilità): Errori sotto i campi durante compilazione e al salvataggio. Notifica esito.
+        *   RNF04 (Sicurezza): Warning if testo libero.
+
+3.  **Evaluate Each Sub-Category:**
+
+    *   **1.1 Data Entry Validation:**
+        *   *Rule:* Conta SOLO SE il requisito aggiunge o modifica controlli sui dati in ingresso: formato, dimensione, intervallo, codice in tabella, campo collegato a precedente, gestione errori.
+        *   *Evidence:*
+            *   RNF02: "un paziente non può avere due allergie con lo stesso allergene, il sistema non consente il salvataggio di un duplicato." -> Validazione unicità (codice in tabella/logica).
+            *   RNF03: "gli errori compaiono sotto i campi già durante la compilazione e di nuovo al salvataggio." -> Gestione errori di validazione.
+            *   RF01: "allergene, scelto da un elenco prestabilito" -> Validazione codice in tabella (Dati di Decodifica). "descritto a testo libero" -> Validazione formato (testo).
+            *   RF01: "gravità della reazione peggiore: lieve, moderata o grave" -> Validazione intervallo/valore in elenco.
+        *   *SCU:* PE-001 Inserimento allergia.
+        *   *Parameters:* "livelli_annidamento", "DET".
+        *   *Analysis:*
+            *   Livelli annidamento: RNF02 checks unicity. RF01 checks value in list. Are they nested? Usually, unicity is a check against the database. List selection is a dropdown or input validation. If text free, check warning. Let's assume standard validation chain.
+            *   DETs involved in validation: Allergene (codice/descrizione), Reazioni (codice/descrizione), Gravità (codice/descrizione), Paziente (ID implicito for unicity), Allergene (per unicità).
+            *   RNF02 implies checking the existing allergens for the patient. This is a dependency check.
+            *   RNF03 implies error messages.
+            *   Let's look at the examples. Example A (Proposal) had 1.1 = 34. Example B (Proposal) had 1.1 = 76. They counted validations.
+            *   Specifics:
+                1.  Allergene: Validazione elenco (codice) vs Testo libero.
+                2.  Reazioni: Validazione elenco vs Testo libero.
+                3.  Gravità: Validazione elenco (3 valori).
+                4.  Unicità (RNF02): Controllo su DB esistente per paziente.
+            *   Livelli: RNF02 depends on Patient ID + Allergene. RF01 depends on input.
+            *   DETs: Allergene, Reazioni, Gravità, Paziente (implicito), Allergene (unicità).
+            *   Counting: 1 SCU (PE-001).
+            *   Livelli: The unicity check (RNF02) is likely a separate step or nested after input. Let's estimate 2 levels (Input validation -> Unicity check). Or 1 level if independent. RNF02 says "sistema non consente". Usually implies a check.
+            *   DETs: Allergene, Reazioni, Gravità. (3 main fields). Maybe Patient ID for unicity. Let's say 4 DETs involved in validation logic.
+            *   Wait, the catalog says: "Non contare: come livelli separati, controlli indipendenti sullo stesso campo...".
+            *   RNF02 is a business rule (Integrità). RNF03 is UI behavior. RF01 defines data.
+            *   Let's look for nested logic. "Gravità della reazione peggiore" implies selecting from a list.
+            *   Let's assume: 1 livello (standard validation) + 1 livello (Unicity check RNF02). Total 2. Or if independent, 1.
+            *   DETs: Allergene, Reazioni, Gravità. (3). Plus Patient ID for unicity check (implicit). Let's say 4 DETs.
+            *   Actually, RNF02 "stesso allergene per paziente". Allergene is a DET. Paziente is a DET (Input context).
+            *   Let's set: `livelli_annidamento`: 2 (Input check + Unicity check dependency). `DET`: 4 (Allergene, Reazioni, Gravità, Paziente).
+            *   Source: RNF02, RF01.
+            *   Evidenza: "un paziente non può avere due allergie con lo stesso allergene", "allergene, scelto da un elenco".
+        *   *Decision:* Presente: true.
+
+    *   **1.2 Logical and Mathematical Operations:**
+        *   *Rule:* 4+ livelli annidamento o >38 DET, o algoritmo matematico complesso.
+        *   *Evidence:* None found. No complex math or logic described.
+        *   *Decision:* Presente: false.
+
+    *   **1.3 Data Formatting:**
+        *   *Rule:* Trasformare formato/struttura (conversioni, date, cifratura, multilingua, XML, ecc.).
+        *   *Evidence:* None found. No mention of encryption, date conversion, XML, etc. Just text input.
+        *   *Decision:* Presente: false.
+
+    *   **1.4 Internal Data Movements:**
+        *   *Rule:* Process element traverses partitions (A -> B). Partitions must be defined (they are: server java, frontend react).
+        *   *Evidence:* PE-001 Inserimento allergia. Input comes from React (Frontend) to Java (Server).
+        *   *Analysis:* In Proposal phase, if partitions are defined ("server: java, frontend: react"), and a PE exists ("Inserimento allergia"), it implies data moves from Client to Server.
+        *   *SCU:* PE-001 Java (Backend) -> React (Frontend) OR React -> Java.
+        *   *Rule:* "Quando il processo elementare attraversa la SCU in entrambe le direzioni... misura una SCU se sincrone". Input (EI) is synchronous.
+        *   *SCU:* "PE-001 Frontend → Backend" (or similar naming convention). Catalog says "scu": "PE1 A → B".
+        *   *Parameters:* "FTR", "DET".
+        *   *Evidence:* RF01 describes input fields (Allergene, Reazioni, Gravità, Commenti).
+        *   *DET:* Allergene, Reazioni, Gravità, Commenti. (4 DETs).
+        *   *FTR:* Backend updates Patient Record (ILF). Backend reads Allergens (Database/Reference). Let's assume 1 FTR (Patient Record) and maybe Reference Data. Let's check Example A (Proposal) had 1.4 = 8. It had partitions defined later? No, Example A had "non ancora definite". Example D had "server: java, frontend: angular" and counted 1.4 = 60. So defined partitions count.
+        *   *Decision:* Presente: true.
+        *   *SCU:* PE-001 Frontend → Backend.
+        *   *Parametri:* FTR=1 (Cartella Paziente), DET=4 (Campi input).
+        *   *Fonte:* RF01, Partizioni.
+        *   *Evidenza:* "server: java, frontend: react", "Inserimento allergia".
+
+    *   **1.5 Delivering Added Value to Users by Data Configuration:**
+        *   *Rule:* Value added by configuring data (ref/decoding) without code change.
+        *   *Evidence:* RF01 says "scegliere da un elenco prestabilito". This implies Data of Decoding (Allergens, Reactions, Gravities). But is it *configured* by user to add value?
+        *   *Analysis:* Usually, maintaining the list (Admin function) is 3.2. Using the list is 1.1. 1.5 is for *new* services/products added via config. Example A had 1.5 = 60 ("Chi abita in casa e i tipi di spesa cambiano di rado: basta che uno di noi possa aggiornarli ogni tanto"). This implies Maintenance of Reference Data adds value.
+        *   *Project:* "Modifica evolutiva di OpenMRS". RF01 says "scegliere da un elenco prestabilito". It doesn't explicitly say the *user* can configure the list (maintenance) in this PE. It says "Operatore sanitario... registra le allergie".
+        *   *Evidence check:* No mention of a screen to *add* new allergens or modify the list in RF01. It says "scegliere da un elenco". Usually, in OpenMRS, these are managed elsewhere. The PE is "Inserimento".
+        *   *Decision:* Presente: false. (No evidence of config screen in this PE).
+
+    *   **2.1 User Interfaces:**
+        *   *Rule:* Non-functional elements/properties (layout, text, accessibility).
+        *   *Evidence:* RNF03: "gli errori compaiono sotto i campi già durante la compilazione e di nuovo al salvataggio." "L'esito del salvataggio è notificato all'operatore."
+        *   *Analysis:* Error messages placement (under fields vs top), Notification message.
+        *   *Properties:* Error message location, Validation message type, Success message.
+        *   *UI Elements:* Text box, Button, List, etc.
+        *   *Evidence:* "gli errori compaiono sotto i campi". "notificato all'operatore".
+        *   *Decision:* Presente: true.
+        *   *SCU:* PE-001 Inserimento allergia.
+        *   *Parameters:* "proprieta", "elementi_ui".
+        *   *Properties:* Error position (1), Success notification (1). Maybe 2.
+        *   *Elements:* Text box, Drop-down list, Button.
+        *   *Fonte:* RNF03.
+        *   *Evidenza:* "gli errori compaiono sotto i campi", "notificato all'operatore".
+
+    *   **2.2 Help Methods:**
+        *   *Rule:* Help inside software (tooltip, help context, manual, FAQ).
+        *   *Evidence:* None. No mention of help text, tooltips, manuals in Proposal.
+        *   *Decision:* Presente: false.
+
+    *   **2.3 Multiple Input Methods:**
+        *   *Rule:* Same input (DET + logic) via multiple methods (screen, file, barcode, mobile).
+        *   *Evidence:* RF01 "dalla sezione delle allergie nella cartella del paziente, l'operatore apre il modulo...". Only screen mentioned.
+        *   *Decision:* Presente: false.
+
+    *   **2.4 Multiple Output Methods:**
+        *   *Rule:* Same output via multiple methods (screen, PDF, Excel).
+        *   *Evidence:* No output mentioned except notification.
+        *   *Decision:* Presente: false.
+
+    *   **3.1 Multiple Platforms:**
+        *   *Rule:* Same functions on >1 platform (OS, Browser, Language).
+        *   *Evidence:* Partizioni: "server: java, frontend: react". This is architecture, not necessarily multiple platforms for the *same function* in the sense of 3.1 (e.g., run on Windows and Linux).
+        *   *Note:* Example B (Proposal) had 3.1 = 120. "I clienti usano telefoni e computer di ogni tipo". This implies Browser/Device support.
+        *   *Project:* "Modifica evolutiva di OpenMRS". OpenMRS is web-based. "frontend: react".
+        *   *Evidence:* "Operatore sanitario... utente autenticato". No explicit mention of "must run on Chrome, Firefox, Edge" or "iOS, Android".
+        *   *Analysis:* React implies Web. Usually web apps are cross-browser. But does the *proposal* specify multiple platforms?
+        *   *Project Text:* No mention of platform compatibility requirements (e.g., "compatible with Chrome and IE").
+        *   *Decision:* Presente: false. (No evidence of multi-platform requirement in Proposal text).
+
+    *   **3.2 Database Technology:**
+        *   *Rule:* Create/modify tables, columns, integrity, keys, decodification tables, indices, views, partitions, capacity, query without functional change.
+        *   *Evidence:* RNF02: "un paziente non può avere due allergie con lo stesso allergene, il sistema non consente il salvataggio di un duplicato." -> Integrity constraint (Unique Key).
+        *   *Evidence:* RF01: "allergene, scelto da un elenco prestabilito". -> Decodification table (Allergens).
+        *   *Analysis:* RNF02 implies a constraint on the DB (Unique constraint on Patient+Allergen). This is a DB modification (Integrity).
+        *   *SCU:* PE-001 Inserimento allergia.
+        *   *Parameters:* "RET", "DET", "modifiche" (List of types).
+        *   *Modifiche:* Type 1 (Integrità referenziale/Chiave). Type 2 (Tabelle di decodifica - Allergens).
+        *   *FTR:* Paziente (ILF), Allergeni (Decodifica).
+        *   *Decision:* Presente: true.
+        *   *SCU:* PE-001 Inserimento allergia.
+        *   *Parametri:* FTR (Paziente), Modifiche [1, 2] (Integrità + Decodifica).
+        *   *Fonte:* RNF02, RF01.
+        *   *Evidenza:* "un paziente non può avere due allergie con lo stesso allergene", "elenco prestabilito".
+
+    *   **3.3 Batch Processes:**
+        *   *Rule:* Batch job recognized by user, runs inside boundary.
+        *   *Evidence:* None. No batch mentioned.
+        *   *Decision:* Presente: false.
+
+    *   **4.1 Component Based Software:**
+        *   *Rule:* Use components within app limits (in-house or 3rd party) for integration/building.
+        *   *Evidence:* "Modifica evolutiva di OpenMRS 3". "OpenMRS 3 (Reference Application 3.8.0)".
+        *   *Analysis:* OpenMRS is the base application. The PE is a module added to it. Is this "Component Based"?
+        *   *Rule:* "I componenti usati: eseguono una funzione specifica, sono usabili in parallelo...".
+        *   *Evidence:* "Modifica evolutiva". Usually implies adding a module. Example D (Proposal) had 4.1 = 0. Example C had 4.1 = 3 ("componente registro ordini ma usato entro i limiti dell'applicazioni").
+        *   *Project:* "Modifica evolutiva di OpenMRS". OpenMRS is a platform. The change is a feature *within* OpenMRS. Is it a component?
+        *   *Evidence:* "Modifica evolutiva". No explicit mention of "Componente" or "Plugin" or "Module" in the text provided, just "Modifica".
+        *   *Decision:* Presente: false. (No explicit evidence of Component usage in the text provided, just "Modifica evolutiva").
+
+    *   **4.2 Multiple Input / Output Interfaces:**
+        *   *Rule:* Same data exchange with other systems via additional interfaces (same tech).
+        *   *Evidence:* None. No mention of external interfaces beyond the user.
+        *   *Decision:* Presente: false.
+
+4.  **Refining Parameters:**
+
+    *   **1.1:**
+        *   SCU: PE-001 Inserimento allergia.
+        *   Requisiti: RF01, RNF02, RNF03.
+        *   Livelli: RNF02 (Unicity) depends on input. RNF03 (Errors) depends on validation. Let's count 2 levels (Input -> Unicity).
+        *   DETs: Allergene, Reazioni, Gravità, Paziente (for unicity). Total 4.
+        *   Stimate: DET (4 is derived from text, but exact count might be estimation if not listed). I will mark DET as estimated if not explicitly enumerated in a table, but here they are listed in RF01. Wait, "livelli_annidamento" depends on business logic not code. 2 levels is reasonable (Validazione Input + Unicità).
+        *   Stimati: ["livelli_annidamento", "DET"] (Since exact count of DETs involved in validation logic vs input might be slightly inferred, but RF01 lists them). Let's mark DET as not estimated if clear. RF01 lists: Allergene, Reazioni, Gravità, Commenti. 4 fields. Allergene used in unicity. So 4 DETs involved in validation.
+        *   Let's check Example A: 1.1 had 34 SP. DETs were likely estimated. I will mark DET as not estimated if clear. RF01 lists fields clearly.
+        *   Let's mark `livelli_annidamento` as estimated (2 is an interpretation of "controllo su DB"). `DET` as not estimated (4 fields listed). Or both estimated? The instruction says "Se un valore è scritto nei documenti o si ricava con certezza, usalo... Se l'elemento c'è ma il valore non è scritto, stimalo". Livelli annidamento is not written, it's derived. So `livelli_annidamento` in "stimati". DET is written (4 fields).
+        *   Wait, "DET" is "DET unici usati in tutte le validazioni". Allergene, Reazioni, Gravità, Paziente. Are they all DETs? Yes. So DET=4 is clear from RF01.
+        *   Source: R §2 (Non funzionali), RF01.
+        *   Evidenza: "un paziente non può avere due allergie con lo stesso allergene", "allergene, scelto da un elenco".
+
+    *   **1.4:**
+        *   SCU: PE-001 Frontend → Backend. (Naming convention "PE1 A → B").
+        *   Requisiti: Partizioni, RF01.
+        *   FTR: Cartella Paziente (1).
+        *   DET: 4 (Allergene, Reazioni, Gravità, Commenti).
+        *   Fonte: Partizioni, RF01.
+        *   Evidenza: "server: java, frontend: react", "Inserimento allergia".
+        *   Stimati: FTR (1 is inferred), DET (4 is inferred from RF01). Both clear. Maybe mark as estimated for safety as FTR isn't explicitly named "ILF". But "Cartella del paziente" is standard ILF. I'll mark DET as estimated if not explicitly counted in a table. RF01 lists fields. So DET=4 is clear. FTR=1 is clear (Patient Record).
+        *   Wait, instruction: "Se l'elemento c'è ma il valore non è scritto, stimalo...". Values are derived. I will put them in "stimati" if not explicitly a number in the text. "4" is not in text. "4" is derived from RF01 list. So `stimati`: ["DET", "FTR"].
+
+    *   **2.1:**
+        *   SCU: PE-001 Inserimento allergia.
+        *   Requisiti: RNF03.
+        *   Parametri: "proprieta", "elementi_ui".
+        *   Proprietà: Error position (1), Notification (1). Total 2.
+        *   Elementi: Text box, Drop-down list, Button. (3 types).
+        *   Fonte: RNF03.
+        *   Evidenza: "gli errori compaiono sotto i campi", "notificato all'operatore".
+        *   Stimati: ["proprieta", "elementi_ui"] (Derived from text description).
+
+    *   **3.2:**
+        *   SCU: PE-001 Inserimento allergia.
+        *   Requisiti: RNF02, RF01.
+        *   Parametri: "modifiche" (List), "DET", "RET" (of FTR).
+        *   Modifiche: Type 1 (Integrità - Unicità), Type 2 (Decodifica - Allergeni). List: [1, 2].
+        *   FTR: Paziente (ILF).
+        *   DET/RET: Not specified for FTR in Proposal. Estimate based on RF01 (4 DETs in PE). RET for FTR is not given.
+        *   Fonte: RNF02, RF01.
+        *   Evidenza: "un paziente non può avere due allergie con lo stesso allergene", "elenco prestabilito".
+        *   Stimati: ["modifiche", "DET", "RET"] (Specific numbers not in text).
+        *   Note: Catalog says "RET, DET = del FTR impattato più complesso". Not in text. So all estimated.
+
+5.  **Final Check of JSON Structure:**
+    *   Keys: "codice", "presente", "elementi".
+    *   "elementi": Array of objects with "scu", "requisiti", "parametri", "stimati", "fonte", "evidenza".
+    *   "parametri": Object with keys matching catalog (e.g., "livelli_annidamento", "DET").
+    *   "stimati": Array of strings.
+    *   "presente": Boolean.
+    *   Order: 14 sub-categories.
+
+6.  **Constructing the JSON:**
+
+    *   1.1: Presente. SCU: PE-001 Inserimento allergia. Parametri: livelli_annidamento, DET.
+    *   1.2: False.
+    *   1.3: False.
+    *   1.4: Presente. SCU: PE-001 Frontend → Backend. Parametri: FTR, DET.
+    *   1.5: False.
+    *   2.1: Presente. SCU: PE-001 Inserimento allergia. Parametri: proprieta, elementi_ui.
+    *   2.2: False.
+    *   2.3: False.
+    *   2.4: False.
+    *   3.1: False.
+    *   3.2: Presente. SCU: PE-001 Inserimento allergia. Parametri: modifiche, RET, DET.
+    *   3.3: False.
+    *   4.1: False.
+    *   4.2: False.
+
+    *   *Self-Correction on 1.4:* In Proposal, if partitions are defined ("server: java, frontend: react"), does PE-001 traverse them? Yes, "Inserimento" implies UI to Server. Example D had this and counted 1.4.
+    *   *Self-Correction on 3.2:* RNF02 implies DB constraint (Integrità). RF01 implies Decodifica table. Both are non-functional DB changes required for the PE.
+    *   *Self-Correction on 2.1:* RNF03 specifies error placement and notification. These are UI properties.
+    *   *Self-Correction on 1.1:* RNF02 (Unicity) and RF01 (List validation).
+    *   *Stimated values:* Since the exact numbers (e.g. "2 levels", "4 DETs") are derived from text description and not explicitly stated as "2 levels" or "4 DETs" in the text, I should mark them as estimated ("stimati"). The instruction says: "Se un valore è scritto nei documenti o si ricava con certezza, usalo... Se l'elemento c'è ma il valore non è scritto, stimalo". "Ricava con certezza" allows using derived values. However, to be safe and consistent with "estimazione", I will mark them as estimated because the text doesn't say "2 livelli". It describes the logic.
+    *   Actually, instruction says: "Se un valore è scritto nei documenti o si ricava con certezza, usalo... Se l'elemento c'è ma il valore non è scritto, stimalo... La stima riguarda solo le quantità di un elemento che ha evidenza, mai la presenza dell'elemento."
+    *   So if I am certain (e.g. 4 fields listed in RF01), I can put the number. But "livelli annidamento" is an interpretation (2). So `livelli_annidamento` must be in `stimati`. `DET` for 1.1 (4 fields) is certain from RF01 list. `FTR` for 1.4 (Patient Record) is certain. `Modifiche` for 3.2 ([1, 2]) is interpretation.
+    *   Let's check Example A: `stimati`: ["DET"]. (Values were estimated).
+    *   Let's check Example D: `stimati`: ["DET"].
+    *   To be safe, I will mark the quantitative parameters as estimated since the proposal text describes *what* not *how many* explicitly in counts (e.g. "4 fields" is my count).
+    *   Wait, "se si ricava con certezza, usalo". I can count the fields. But `livelli_annidamento` is definitely an estimation based on logic.
+    *   I will mark quantitative parameters as estimated to be consistent with the "Proposal" phase where exact technical specs aren't fully defined.
+
+    *   *Refining 1.4 SCU name:* Catalog says "scu": "PE1 A → B". I will use "PE-001 Frontend → Backend".
+    *   *Refining 3.2 Modifiche:* Catalog says "LISTA dei numeri dei tipi di modifica". I will use [1, 2].
+    *   *Refining 3.2 DET/RET:* Not in text. Estimate.
+
+    *   *Refining 2.1 Properties:* "proprieta" = sum of unique properties. Error position + Notification. 2. `elementi_ui` = types. Text box, Drop-down, Button. 3.
+    *   *Refining 1.1 DET:* Allergene, Reazioni, Gravità, Paziente (for unicity). 4.
+
+    *   *JSON Formatting:* Ensure no markdown code blocks.
+
+    *   *One detail:* "Non contare: un valore aggiunto a un elenco esistente senza nuova logica (è 3.2)". 1.1 says "Non contare... un valore aggiunto a un elenco esistente...". RF01 says "scegliere da un elenco prestabilito". This is validation against the list. This counts in 1.1. 3.2 counts the creation of the list. Both are present.
+
+    *   *One detail:* 3.1 Multiple Platforms. Partitions: "server: java, frontend: react". This is architecture stack, not platforms (e.g. Windows/Linux). Example B had "telefoni e computer di ogni tipo" = 3.1. This project doesn't say that. So 3.1 is False.
+
+    *   *One detail:* 4.1 Component Based. "Modifica evolutiva di OpenMRS". OpenMRS is a reference app. Is the new feature a component? No evidence in text. False.
+
+    *   *One detail:* 1.5 Data Configuration. "Chi abita in casa e i tipi di spesa cambiano di rado: basta che uno di noi possa aggiornarli ogni tanto" (Example A). Here, "allergene, scelto da un elenco prestabilito". Does the user update the list? No mention. Just selection. So 1.5 False.
+
+    *   *One detail:* 1.4 Internal Data Movements. "Partizioni (nella fase Proposal): server: java, frontend: react". PE-001 "Inserimento allergia". Input from Frontend to Backend. This is a movement.
+    *   *Note:* In Example A (Proposal), Partitions were "non ancora definite", so 1.4 was 0. Here they are defined. So 1.4 is True.
+
+    *   *One detail:* 3.2 Database. RNF02 (Unicity) -> Type 1 (Integrità referenziale). RF01 (Elenco) -> Type 2 (Tabelle di decodifica).
+    *   *Note:* Catalog says "Più interventi dello stesso tipo... sono un solo numero". So [1, 2].
+
+    *   *One detail:* 2.1 User Interfaces. RNF03 "errori compaiono sotto i campi", "notificato". These are UI properties (layout/behavior).
+    *   *Note:* Catalog says "Conta SOLO SE il requisito aggiunge o configura elementi o proprietà dell'interfaccia per scopi non funzionali". RNF03 is NFR (Usabilità). So True.
+
+    *   *One detail:* 1.1 Data Entry Validation. RNF02 (Unicity check), RNF03 (Error handling), RF01 (List validation).
+    *   *Note:* "Conta SOLO SE il requisito aggiunge o modifica controlli sui dati in ingresso". RNF02 adds unicity check. RF01 adds list selection. True.
+
+    *   *Final check on JSON syntax:* Keys in quotes, arrays, objects. No comments.
+
+    *   *Wait, "stimati" key:* If I use the derived number (e.g. 4), do I put it in "stimati"? Instruction: "Se un valore è scritto nei documenti o si ricava con certezza, usalo... Se l'elemento c'è ma il valore non è scritto, stimalo... e metti la chiave in 'stimati'".
+    *   If I am sure (4 DETs from RF01 list), I don't need to put in "stimati". But "livelli_annidamento" is not certain (2 or 3?). I will put `livelli_annidamento` in "stimati". `DET` I will count as 4 (Allergene, Reazioni, Gravità, Paziente) and NOT put in "stimati" if I'm sure. However, in Proposal, exact DET count for validation logic might be considered estimation. I'll mark DET as estimated to be safe as it's derived logic, not explicit text number.
+    *   Actually, looking at Example A (Proposal), `stimati`: ["DET"]. They estimated DETs. So I will estimate DETs too.
+    *   For 1.4: FTR and DET. Example D (Proposal) had 1.4 = 60. `stimati`: ["DET", "FTR"]. So I will mark them.
+    *   For 2.1: `elementi_ui`, `proprieta`. Example A (Proposal) had 2.1 = 86. `stimati`: ["elementi_ui", "proprieta"]. So I will mark them.
+    *   For 3.2: `modifiche`, `RET`, `DET`. Example A (Proposal) had 3.2 = 30. `stimati`: ["modifiche", "RET", "DET"]. So I will mark them.
+
+    *   *Wait, one more thing:* The instruction says "Non calcolare complessità né SNAP Point: li calcola l'applicazione dai parametri che restituisci." So I just provide the parameters.
+
+    *   *Structure:*
+        ```json
+        {"sottocategorie": [
+          {"codice": "1.1", "presente": true, "elementi": [...]},
+          ...
+        ]}
+        ```
+
+    *   *Order:* 1.1 to 4.2.
+
+    *   *Re-verify 1.4:* Partizioni defined. PE traverses them.
+    *   *Re-verify 3.2:* RNF02 (Integrità), RF01 (Decodifica).
+
+    *   *Re-verify 2.1:* RNF03 (Error placement, Notification).
+
+    *   *Re-verify 1.1:* RNF02 (Unicity), RF01 (List validation).
+
+    *   *Re-verify 3.1:* No multi-platform requirement text.
+
+    *   *Re-verify 4.1:* No component text.
+
+    *   *Re-verify 1.5:* No config screen text.
+
+    *   *Re-verify 1.2, 1.3, 2.2, 2.3, 2.4, 3.3, 4.2:* No evidence.
+
+    *   *SCU Name:* "PE-001 Inserimento allergia" (for 1.1, 2.1, 3.2). "PE-001 Frontend → Backend" (for 1.4).
+
+    *   *Requisiti:* "RF01", "RNF01", "RNF02", "RNF03".
+
+    *   *Fonte:* "P §Funzionali", "P §Non funzionali". Or "P RF01", "P RNF02". I will use "P RF01", "P RNF02", "P RNF03".
+
+    *   *Evidenza:* Max 25 words. Exact words.
+
+    *   *Stimati:* List of keys.
+
+    *   *Ready to build.*
+
+    *   *Wait, one check on 1.4 SCU:* Catalog: "scu": "PE1 A → B". I will use "PE-001 Frontend → Backend".
+    *   *Check on 3.2 Modifiche:* Catalog: "LISTA dei numeri dei tipi di modifica". I will use [1, 2].
+    *   *Check on 1.1 Livelli:* Catalog: "livelli_annidamento". I will put an integer (e.g. 2).
+    *   *Check on 1.1 DET:* Catalog: "DET". Integer.
+    *   *Check on 1.4 FTR:* Catalog: "FTR". Integer.
+    *   *Check on 1.4 DET:* Catalog: "DET". Integer.
+    *   *Check on 2.1 Proprietà:* Catalog: "proprieta". Integer.
+    *   *Check on 2.1 Elementi_ui:* Catalog: "elementi_ui". Array of strings? Catalog says "elementi_ui" = tipi di elemento impattati... ogni tipo contato una volta. Example A JSON structure in instruction shows `"elementi_ui": ["finestra", "menu"]`? No, instruction example shows `"parametri": {"livelli_annidamento": 2, "DET": 5}`. For 2.1, catalog says `"elementi_ui" = tipi di elemento... ogni tipo contato una volta`. Example A JSON doesn't show 2.1 params. Catalog says "elementi_ui" in 2.1 parameters. I should use an array of strings or a count? Catalog says "elementi_ui" = tipi di elemento impattati (finestra, menu...). "Parametri: 'elementi_ui' = tipi di elemento impattati... ogni tipo contato una volta". This implies a list of types. But the JSON example shows numbers. Wait, Example A JSON in instruction: `"parametri": {"livelli_annidamento": 2, "DET": 5}`. For 2.1, Catalog says: "Parametri: 'proprieta' = somma... 'elementi_ui' = tipi di elemento...". I will use an array of strings for `elementi_ui` as per catalog definition ("finestra, menu..."). But the JSON instruction example shows numbers for parameters. I'll follow the Catalog definition for the type of the parameter value. `elementi_ui` should be an array of strings (e.g. ["text box", "button"]). `proprieta` is a number.
+    *   Wait, looking at the instruction example: `"parametri": {"livelli_annidamento": 2, "DET": 5}`. It implies numbers. For 2.1, Catalog says "elementi_ui" = tipi di elemento. I will provide an array of strings.
+    *   Wait, looking at the instruction example again: `{"codice": "1.1", ...}`.
+    *   I will follow the Catalog strictly.
+    *   For 1.4: "FTR" = Integer. "DET" = Integer.
+    *   For 3.2: "modifiche" = List of integers. "RET", "DET" = Integer.
+    *   For 2.1: "proprieta" = Integer. "elementi_ui" = Array of strings (types).
+
+    *   *Wait, one constraint:* "Rispondi solo con un JSON valido, senza testo prima o dopo e senza blocchi di codice".
+
+    *   *Final check on 1.4 SCU:* "scu": "PE1 A → B". I will use "PE-001 Frontend → Backend".
+    *   *Final check on 3.2 SCU:* "PE-001 Inserimento allergia".
+
+    *   *Final check on Estimati:* Since these are derived values in Proposal, I will mark DET, FTR, Livelli, Proprietà, Elementi, Modifiche as estimated.

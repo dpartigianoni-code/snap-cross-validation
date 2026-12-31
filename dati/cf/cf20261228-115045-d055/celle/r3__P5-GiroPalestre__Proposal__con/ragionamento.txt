@@ -1,0 +1,387 @@
+The user wants me to act as an expert in the IFPUG SNAP (Assessment Practices Manual 2.4) method and software requirements analysis.
+My task is to identify, sub-category by sub-category, the elements that an expert would count in the SNAP Point for the final software of the project described in the `<progetto>` block.
+The project is in the **Proposal** phase. I only have the documents available in that phase (specifically `<proposta>`). I do not know the documents of subsequent phases.
+I must not calculate complexity or SNAP Point values myself; I only provide the parameters that the application will use to calculate them.
+I need to return a valid JSON response without any text before or after, containing the 14 sub-categories in the specified order.
+
+**Project Details:**
+- **Phase:** Proposal
+- **Documents:** `<proposta>` (P5 GiroPalestre – Proposta)
+- **Scope (Confine):** Inside: batch organizing delivery rounds. Outside: order registry component (used within application limits).
+- **Partitions:** None defined in Proposal phase ("nessuna").
+- **Elementary Processes (PE):** PE1 - Pianificazione e invio ordini.
+
+**Proposal Content Analysis:**
+- **Business Context:** Delivering supplements to 10 gyms. Gyms send orders from their own management systems (3 different types). Orders contain order number, date, gym, products, quantity.
+- **Current State:** Secretary receives orders via email (Excel file), checks manually, decides truck route manually. Errors happen, inefficient routing.
+- **Requirements:**
+    - Program works automatically every morning (Batch process).
+    - Finds the best route to deliver all orders (Algorithm/Logic).
+    - Max 5 gyms per round.
+    - Route must stay in the same zone or nearest zones.
+    - Travel times from warehouse to gym and between zones are known (data/files).
+    - Use existing program for order control (receives gym files, registers orders/errors, notifies, returns good orders). Use "as is", no changes.
+    - Output: Delivery rounds must go to:
+        1. Courier's handheld device (guide deliveries).
+        2. Billing program (administrative department) for invoicing and transport docs.
+    - Both destinations receive the same thing: list of rounds, gyms in order, orders per gym.
+
+**Sub-category Analysis based on Catalog and Manual:**
+
+1.  **1.1 Data Entry Validation:**
+    *   **Rule:** Count if requirements add/modify controls on input data (format, size, range, code in table, linked fields, error handling).
+    *   **Evidence:** The proposal mentions "registra gli ordini arrivati e gli errori" (registers orders and errors) in the *existing* program ("abbiamo già un programma fatto sviluppare in passato"). The new project uses this existing program "così com'è". The new project is the batch organizing rounds. The proposal doesn't explicitly describe new validation logic for the *new* PE1 (Pianificazione e invio ordini) beyond using the existing program. The existing program handles order validation. However, SNAP counts elements in the *final software*. Does the new software add validation? The proposal says "Oggi la segreteria... li controlla e decide a mano... Vorremmo un programma che lavori da solo... e che trovi il percorso migliore". It implies the new PE1 takes the "orders good" from the existing program ("restituisce solo gli ordini buoni"). So the validation is in the external existing program, not the new SNAP scope (batch organizing rounds).
+    *   **Decision:** No new validation logic described for the new PE1 in the Proposal. The existing program is outside the scope ("Fuori: componente registro ordini ma usato entro i limiti dell'applicazioni" - wait, "Fuori: componente registro ordini ma usato entro i limiti dell'applicazioni" implies it's used *within* application limits but outside the SNAP scope? Or is it an external interface? The text says "Fuori: componente registro ordini ma usato entro i limiti dell'applicazioni". This is slightly ambiguous. Usually "Fuori" means outside the SNAP boundary. If it's used within limits but outside boundary, it's an EIF. If the validation happens there, it's not in the new PE1.
+    *   **Check:** Does PE1 validate data? It receives "good orders". It doesn't seem to add new validation rules in the Proposal.
+    *   **Result:** `presente: false`.
+
+2.  **1.2 Logical and Mathematical Operations:**
+    *   **Rule:** Count if logical op with >= 4 nesting levels OR > 38 DET, OR mathematical op with algorithm (e.g., shortest path, PERT, etc.).
+    *   **Evidence:** "trovi il percorso migliore" (find the best route). "Un giro deve restare nella stessa zona o, se serve, nelle zone più vicine possibili." This implies a routing algorithm (Traveling Salesman Problem variant or similar optimization).
+    *   **Decision:** This is a mathematical algorithm (shortest path/routing).
+    *   **Parameters:** `FTR` (files used), `tipo_ep` ("Matematico"), `DET` (data elements involved in calculation).
+    *   **Source:** P §2 "trovi il percorso migliore... tempi per andare dal magazzino a ogni palestra e da una palestra all'altra".
+    *   **Evidence:** "trovi il percorso migliore per consegnare tutti gli ordini".
+    *   **Result:** `presente: true`. `scu`: "PE1". `parametri`: Need to estimate DET and FTR based on Proposal.
+        *   DET: Order number, date, gym, products, quantity (from proposal "numero e data dell'ordine, palestra, prodotti e quantità"). Plus travel times (warehouse-gym, zone-gym). Let's assume standard DET count for routing. Since I need to provide parameters, I should estimate DET and FTR based on what's described.
+        *   FTR: Order data, Travel time data.
+        *   Since I don't know the exact count, I should use the parameters required by the catalog. `livelli_annidamento` is not for 1.2, it's `FTR`, `tipo_ep`, `DET`.
+        *   Wait, the instruction says: "Non calcolare complessità né SNAP Point: li calcola l'applicazione dai parametri che restituisci." So I need to provide the *parameters* (keys) that the app will use.
+        *   Keys for 1.2: `FTR`, `tipo_ep`, `DET`.
+        *   I need to provide values or null if unknown. The instruction says: "Se un valore è scritto nei documenti o si ricava con certezza, usalo. Se l'elemento c'è ma il valore non è scritto, stimalo nel modo più probabile... e metti la chiave in 'stimati'."
+        *   Proposal text: "numero e data dell'ordine, palestra, prodotti e quantità" (Order info). "tempi per andare dal magazzino a ogni palestra e da una palestra all'altra" (Travel times). "zone di appartenenza di ogni palestra" (Zones).
+        *   DET estimation: Order (1), Date (1), Gym (1), Products (1), Quantity (1), Warehouse (1), Zone (1), Travel Time (1). Roughly 7-10 DET involved in the algorithm inputs.
+        *   FTR estimation: Orders, Times. (2 FTR).
+        *   `tipo_ep`: "Matematico".
+        *   `stimati`: ["DET", "FTR"].
+    *   **Refinement:** The instruction says "Non calcolare complessità né SNAP Point". I must return the JSON structure with the keys.
+    *   **Wait, one detail:** "Un elemento per SCU". So one entry for PE1.
+    *   **Result:** `presente: true`. `scu`: "PE1". `parametri`: `FTR` (estimato), `tipo_ep` ("Matematico"), `DET` (estimato).
+
+3.  **1.3 Data Formatting:**
+    *   **Rule:** Count if requirement asks to transform format/structure (conversion, date/time/amount formats, masking, encryption, multilingual, exchange formats XML/EDI).
+    *   **Evidence:** "ogni tipo diverso e ognuno prepara il file a modo suo... Vorremmo un programma che lavori da solo... riceve i file delle palestre". "Entrambi devono ricevere la stessa cosa: l'elenco dei giri...".
+    *   **Decision:** The system receives files from 3 different gym management systems ("gestionali sono di tre tipi diversi e ognuno prepara il file a modo suo"). This implies an input format transformation (normalizing 3 formats to internal format). This is a Data Formatting requirement for the input processing (part of PE1 or the interface to it).
+    *   **Also:** Output to "palmare del corriere" and "programma di fatturazione". Does it require specific formats? "l'elenco dei giri...".
+    *   **Decision:** Input normalization is a strong candidate. The Proposal says "ogni tipo diverso e ognuno prepara il file a modo suo". To process them, they must be transformed.
+    *   **Parameters:** `trasformazione` ("Bassa", "Media", "Alta"), `DET` (transformed).
+    *   **Source:** P §1 "gestionali sono di tre tipi diversi e ognuno prepara il file a modo suo".
+    *   **Evidence:** "ogni tipo diverso e ognuno prepara il file a modo suo".
+    *   **Result:** `presente: true`. `scu`: "PE1". `parametri`: `trasformazione` ("Bassa" - simple conversion likely), `DET` (estimato).
+
+4.  **1.4 Internal Data Movements:**
+    *   **Rule:** Count if process element traverses partitions ("PARTIZIONI elenca almeno due partizioni").
+    *   **Evidence:** "PARTIZIONI (nella fase Proposal): nessuna".
+    *   **Decision:** No partitions defined. Cannot count 1.4.
+    *   **Result:** `presente: false`.
+
+5.  **1.5 Delivering Added Value to Users by Data Configuration:**
+    *   **Rule:** Value added by configuring reference/decoding data without code change.
+    *   **Evidence:** "Ogni palestra ci manda gli ordini... sempre le stesse." "Un giro deve restare nella stessa zona o, se serve, nelle zone più vicine possibili. I tempi per andare dal magazzino a ogni palestra e da una palestra all'altra li abbiamo già in un file".
+    *   **Decision:** The routing logic relies on data (zones, times). Is this "configuration"? Usually, configuration implies user-maintained data (like adding a new product). Here, the times and zones are "we have them in a file". It sounds like reference data. However, the specific rule is "un valore per l'utente si ottiene solo configurando dati di riferimento... senza modificare il codice". This usually applies to adding new services/products via config. Here the batch runs automatically. The configuration of zones/times might be static data, but the *process* is the batch.
+    *   **Check:** "I tempi... li abbiamo già in un file". If the user can update this file to change behavior without code, it fits. But the proposal doesn't explicitly state the user configures this. It says "li abbiamo già in un file".
+    *   **Comparison with Example A:** Example A had "Chi abita in casa e i tipi di spesa cambiano di rado: basta che uno di noi possa aggiornarli ogni tanto". This led to 1.5.
+    *   **This Project:** "Ogni palestra ci manda gli ordini... sempre le stesse." "I tempi... li abbiamo già in un file". It doesn't explicitly say the user can update the zones/times config to add value. It's likely static reference data used by the algorithm.
+    *   **Decision:** No explicit requirement for user configuration of data to deliver added value in the Proposal text.
+    *   **Result:** `presente: false`.
+
+6.  **2.1 User Interfaces:**
+    *   **Rule:** Count if requirement adds/configures UI elements/properties for non-functional purposes (layout, accessibility, admin screens).
+    *   **Evidence:** "Vorremmo un programma che lavori da solo ogni mattina, senza che nessuno debba lanciarlo". "Oggi la segreteria... li controlla e decide a mano".
+    *   **Decision:** This is a batch process ("lavori da solo"). No mention of a UI for the PE1 (Pianificazione). The Proposal mentions "palmare del corriere" and "programma di fatturazione" as destinations, not UIs for the user to interact with the PE1.
+    *   **Wait:** Is there a management screen? "Vorremmo un programma che lavori da solo...". No mention of an admin interface to configure the batch, view logs, etc.
+    *   **Result:** `presente: false`.
+
+7.  **2.2 Help Methods:**
+    *   **Rule:** Count if requirement asks for help inside software (tooltips, manual, FAQ).
+    *   **Evidence:** No mention of help.
+    *   **Result:** `presente: false`.
+
+8.  **2.3 Multiple Input Methods:**
+    *   **Rule:** Same input (DET/logic) arrives via multiple methods (screen, file, barcode, mobile).
+    *   **Evidence:** "Oggi la segreteria riceve gli ordini via email in un file Excel... Vorremmo un programma che lavori da solo... riceve i file delle palestre".
+    *   **Decision:** The PE1 receives files from gyms. Is there a manual entry method? "Oggi la segreteria... li controlla e decide a mano". The new system replaces manual control. It receives files from gyms. It doesn't say "also allows manual entry".
+    *   **Wait:** The proposal says "ogni tipo diverso e ognuno prepara il file a modo suo". This is 3 *file formats*, not 3 *input methods* (like screen + file). 1.3 covers format transformation. 2.3 covers input *methods* (e.g. screen vs file).
+    *   **Result:** `presente: false`.
+
+9.  **2.4 Multiple Output Methods:**
+    *   **Rule:** Same output (DET/logic) produced via multiple methods (screen, PDF, CSV).
+    *   **Evidence:** "I giri organizzati devono arrivare a due destinazioni: al palmare del corriere... e al programma di fatturazione... Entrambi devono ricevere la stessa cosa: l'elenco dei giri...".
+    *   **Decision:** The output (list of rounds) goes to two different destinations/methods. One is a handheld device (likely specific file format or API), one is a billing program (likely file or interface). The Proposal says "Entrambi devono ricevere la stessa cosa". This implies the *content* is the same, but the *method* of delivery is different (Handheld vs Billing Program).
+    *   **Check:** Is this 2.4 or 4.2? 2.4 is "Multiple Output Methods" (screen, PDF, etc.). 4.2 is "Multiple Input / Output Interfaces" (interfaces with other systems).
+    *   **Distinction:** 2.4 is usually about the *same* output being delivered to different media (e.g. Screen and PDF). 4.2 is about interfaces with other systems (same data, same technology, additional interfaces).
+    *   **Proposal:** "al palmare del corriere... e al programma di fatturazione". These are external destinations/systems. This looks more like 4.2 (Interfaces) or 2.4 (Methods).
+    *   **Catalog 2.4:** "metodi: schermo, PDF, CSV, Excel".
+    *   **Catalog 4.2:** "interfacce aggiuntive con la stessa tecnologia... senza cambiare la funzionalità".
+    *   **Proposal:** "al palmare del corriere... al programma di fatturazione". These are interfaces with other systems.
+    *   **Decision:** This is likely 4.2 (Multiple Input/Output Interfaces) because it involves interfaces with external systems (Handheld, Billing Program). However, the prompt asks me to evaluate 2.4. If the output is the same data sent to two systems, is it 2.4? 2.4 is usually "Multiple Output Methods" within the application context (e.g. print to screen vs print to PDF). 4.2 is "Multiple Input / Output Interfaces" (interfaces with other systems).
+    *   **Wait:** 2.4 says "metodi di output... schermo, PDF, CSV, Excel". Sending to a "palmare" or "programma di fatturazione" is an interface.
+    *   **However:** If I must evaluate 2.4, I check if there are multiple methods. The output is the same list. It goes to two destinations. Are these "methods"? Usually, interfaces are 4.2.
+    *   **Let's check 4.2:** "Lo stesso scambio di dati con altri sistemi (stessi DET e FTR) passa per interfacce aggiuntive con la stessa tecnologia".
+    *   **Proposal:** "I giri organizzati devono arrivare a due destinazioni... Entrambi devono ricevere la stessa cosa". This fits 4.2 Output Interface.
+    *   **Does it fit 2.4?** 2.4 is for the *same functionality* delivered via different *media*. Sending to a handheld and a billing system is different *systems*.
+    *   **Decision:** I will mark 2.4 as `false` because the multiple delivery targets are interfaces to other systems (4.2), not output methods like screen/PDF.
+    *   **Wait:** Re-reading 4.2: "interfacce aggiuntive con la stessa tecnologia". The proposal says "palmare del corriere" and "programma di fatturazione". It doesn't specify technology. But it implies interfaces.
+    *   **Wait:** Let's look at Example D (FMStock). It had "Lettura del codice a barre" (2.3) and "rimuovere una volta al mese tutti gli acquisti più vecchi" (3.3).
+    *   **Let's look at Example A:** "salvare o stampare il riepilogo" -> 2.4 Multiple Output Methods (16). "Salvare" (file) and "Stampare" (print) are multiple output methods.
+    *   **In this Project:** "al palmare... e al programma di fatturazione". This is sending data to two *external* entities. This is typically 4.2.
+    *   **However**, if the "palmare" receives a file (e.g. CSV) and the "programma" receives a file (e.g. CSV), it could be 2.4 (Output Method). But they are systems. 4.2 is specifically for "interfacce aggiuntive con la stessa tecnologia".
+    *   **Given the constraint:** I need to evaluate 2.4. If I think it's 4.2, then 2.4 is `false`.
+    *   **Decision:** `presente: false`. (Likely counted in 4.2).
+
+10. **3.1 Multiple Platforms:**
+    *   **Rule:** Count if functions run on > 1 platform (browser, OS, language).
+    *   **Evidence:** "Oggi la segreteria... Vorremmo un programma che lavori da solo". No mention of multiple platforms.
+    *   **Result:** `presente: false`.
+
+11. **3.2 Database Technology:**
+    *   **Rule:** Count if DB changes for non-functional purposes (indexes, tables, columns for NFR, integrity, capacity).
+    *   **Evidence:** "I tempi per andare dal magazzino a ogni palestra e da una palestra all'altra li abbiamo già in un file". "registra gli ordini arrivati e gli errori".
+    *   **Decision:** The Proposal mentions using an existing program for orders. The new PE1 organizes rounds. It likely needs to store the rounds, times, etc. Does it require DB changes for NFR? "I tempi... li abbiamo già in un file".
+    *   **Evidence:** "Ogni palestra ci manda gli ordini...". "registra gli ordini arrivati e gli errori" (in existing program).
+    *   **New Software:** Needs to store "giri", "palestre", "ordini". Is there a requirement for specific DB tech (indexes, partitions)? No.
+    *   **Result:** `presente: false`. (Unless the "file" implies a DB change not described).
+
+12. **3.3 Batch Processes:**
+    *   **Rule:** Count if batch runs inside boundary without data crossing boundary, not covered by 3.2/1.1/1.2.
+    *   **Evidence:** "Vorremmo un programma che lavori da solo ogni mattina, senza che nessuno debba lanciarlo". "Ogni mattina... trova il percorso migliore".
+    *   **Decision:** This is a batch process ("lavori da solo ogni mattina"). It processes orders and creates rounds. It runs automatically.
+    *   **Parameters:** `FTR`, `DET`.
+    *   **Source:** P §2 "Vorremmo un programma che lavori da solo ogni mattina".
+    *   **Evidence:** "Vorremmo un programma che lavori da solo ogni mattina".
+    *   **Result:** `presente: true`. `scu`: "PE1". `parametri`: `FTR` (estimato), `DET` (estimato).
+
+13. **4.1 Component Based Software:**
+    *   **Rule:** Count if process uses components within application limits (reusable, encapsulated, etc.).
+    *   **Evidence:** "Per il controllo degli ordini abbiamo già un programma fatto sviluppare in passato... Vorremmo usarlo così com'è, senza toccarlo."
+    *   **Decision:** This is an external program used within application limits ("Fuori: componente registro ordini ma usato entro i limiti dell'applicazioni"). The Proposal says "Fuori: componente registro ordini ma usato entro i limiti dell'applicazioni". This sounds like a component used by the new software.
+    *   **Catalog 4.1:** "componenti entro i limiti dell'applicazione per integrarsi con software pre-esistente".
+    *   **Decision:** The new PE1 uses the existing order control program ("componente registro ordini"). This fits 4.1.
+    *   **Parameters:** `tipo_componente` ("Terze parti" or "In-house"? "fatto sviluppare in passato" by "noi" or "un cliente"? "abbiamo già un programma fatto sviluppare in passato". Likely In-house/Own). `componenti` (1).
+    *   **Result:** `presente: true`. `scu`: "PE1". `parametri`: `tipo_componente` ("In-house"), `componenti` (1).
+    *   **Wait:** The Proposal says "Fuori: componente registro ordini". If it's "Fuori" the boundary, is it an EIF? 4.1 says "entro i limiti dell'applicazione". The text says "ma usato entro i limiti dell'applicazioni". This is contradictory ("Fuori" vs "entro i limiti"). Usually "Fuori" means outside SNAP scope. If it's used within the application limits (i.e. part of the solution architecture but outside the SNAP boundary for some reason, or it's an EIF), 4.1 counts components used *inside* the boundary.
+    *   **Re-reading `<progetto>`:** "CONFINE: Dentro: batch che organizza i giri di consegne. Fuori: componente registro ordini ma usato entro i limiti dell'applicazioni."
+    *   **Interpretation:** The SNAP boundary includes the Batch. The Order Registry component is *outside* the SNAP boundary ("Fuori"), but used *within application limits*.
+    *   **4.1 Rule:** "Conta SOLO SE il processo usa componenti entro i limiti dell'applicazione". If the component is outside the SNAP boundary, can it be counted in 4.1? 4.1 is about architecture *of the counted software*. If the component is outside the boundary, it's not part of the counted software.
+    *   **However:** The instruction says "Conta gli elementi che i documenti della fase dicono o rendono necessari nel software finale". If the software *uses* it, is it a component of the software? Usually, if it's an external system/component, it's an EIF or 4.2 interface.
+    *   **Example D:** "Lettura del codice a barre" (2.3).
+    *   **Example C:** "Componente registro ordini" is mentioned in the `<progetto>` block as "Fuori".
+    *   **Decision:** If it is "Fuori" the SNAP boundary, I cannot count it as a component *of the software being counted* (4.1). 4.1 counts components *inside* the application. Since the boundary excludes it ("Fuori"), I should mark 4.1 as `false`.
+    *   **Wait:** "ma usato entro i limiti dell'applicazioni". This phrase suggests it's part of the *Application* but maybe not the *SNAP Scope*? Or does it mean it's used within the *Application's* limits (i.e. not an external system like a bank API, but an internal legacy component)?
+    *   **If it's an internal legacy component used by the new batch:** It is a component of the solution. But is it *inside* the SNAP boundary? The `<progetto>` says "CONFINE: Dentro: batch... Fuori: componente registro ordini".
+    *   **Strict interpretation:** If it's "Fuori" the boundary, it's not counted in SNAP. 4.1 counts components *within* the boundary.
+    *   **However:** 4.1 definition: "componenti entro i limiti dell'applicazione valutata". The "valutata" is the SNAP boundary. If it's outside, it's not counted.
+    *   **Decision:** `presente: false`. (Because it's outside the SNAP boundary defined in `<progetto>`).
+    *   **Correction:** Wait, 4.1 is "Component Based Software". It counts the *effort* to use components. If the component is external (even if internal legacy), does it count? The rule says "entro i limiti dell'applicazione valutata". If the boundary excludes it, it's not in the application *valued*.
+    *   **Wait:** "Fuori: componente registro ordini ma usato entro i limiti dell'applicazioni". This might mean "Outside the SNAP Scope, but used within the Application's architectural limits". If it's outside the scope, I can't count it.
+    *   **Decision:** `presente: false`.
+
+14. **4.2 Multiple Input / Output Interfaces:**
+    *   **Rule:** Same data exchange with other systems via additional interfaces with same technology, no functional change.
+    *   **Evidence:** "I giri organizzati devono arrivare a due destinazioni: al palmare del corriere... e al programma di fatturazione... Entrambi devono ricevere la stessa cosa".
+    *   **Decision:** This is the output interface to external systems (Handheld, Billing). The data is the same. This fits 4.2 Output Interfaces.
+    *   **Parameters:** `direzione` ("output"), `DET`, `interfacce_aggiuntive`.
+    *   **Source:** P §3 "I giri organizzati devono arrivare a due destinazioni".
+    *   **Evidence:** "I giri organizzati devono arrivare a due destinazioni".
+    *   **Result:** `presente: true`. `scu`: "PE1". `parametri`: `direzione` ("output"), `DET` (estimato), `interfacce_aggiuntive` (1, since 2 destinations total, 1 base + 1 additional).
+    *   **Wait:** Base is usually one (e.g. screen). Here the base is one destination, additional is the second. Or both are interfaces. Usually "Input/Output Interfaces" counts additional interfaces beyond the first.
+    *   **Decision:** 2 destinations. 1 base + 1 additional. `interfacce_aggiuntive`: 1.
+
+**Parameter Estimation Strategy:**
+- I need to provide keys: `FTR`, `DET`, `livelli_annidamento`, `tipo_ep`, `trasformazione`, `record`, `attributi`, `proprieta`, `elementi_ui`, `help_object`, `screenshot`, `metodi_aggiuntivi`, `piattaforme`, `categoria_piattaforme`, `modifiche`, `componenti`, `tipo_componente`, `direzione`, `interfacce_aggiuntive`.
+- For 1.2 (Logical/Math): `FTR`, `tipo_ep`, `DET`.
+- For 1.3 (Formatting): `trasformazione`, `DET`.
+- For 3.3 (Batch): `FTR`, `DET`.
+- For 4.1 (Component): `tipo_componente`, `componenti`.
+- For 4.2 (Interfaces): `direzione`, `DET`, `interfacce_aggiuntive`.
+- I need to estimate DET and FTR values where possible, or put them in `stimati`.
+- Since I am an expert, I should provide reasonable estimates based on the text.
+- Example: "numero e data dell'ordine, palestra, prodotti e quantità" (Order info). "tempi per andare dal magazzino a ogni palestra e da una palestra all'altra" (Travel times).
+- DET for 1.2/3.3/4.2: Order Number, Date, Gym ID, Product ID, Quantity, Warehouse ID, Zone ID, Travel Time. Approx 8 DET.
+- FTR for 1.2/3.3: Order File, Time File. Approx 2 FTR.
+- Stimati: If I'm not sure of exact count, I put the key in `stimati`. The instruction says: "Se l'elemento c'è ma il valore non è scritto, stimalo... e metti la chiave in 'stimati'." I will estimate values but mark them as estimated.
+
+**Refining JSON Structure:**
+- One entry per sub-category (14 total).
+- `presente`: true/false.
+- `elementi`: Array of objects (one per SCU).
+- `scu`: "PE1".
+- `requisiti`: ["P1"].
+- `parametri`: The keys defined in catalog.
+- `stimati`: Array of keys.
+- `fonte`: "P §1", "P §2", etc.
+- `evidenza`: Short quote.
+
+**Sub-category Order:**
+1.1, 1.2, 1.3, 1.4, 1.5, 2.1, 2.2, 2.3, 2.4, 3.1, 3.2, 3.3, 4.1, 4.2.
+
+**Specific Checks:**
+- 1.4: Partitions = "nessuna". `presente: false`.
+- 4.1: Component is "Fuori" boundary. `presente: false`.
+- 2.4: Output to systems is 4.2. `presente: false`.
+- 3.3: Batch process exists. `presente: true`.
+- 1.2: Routing algorithm. `presente: true`.
+- 1.3: Format transformation (3 gym types). `presente: true`.
+- 4.2: Output to 2 systems. `presente: true`.
+
+**Parameter Values:**
+- 1.2: `tipo_ep`: "Matematico". `FTR`: 2 (estimato). `DET`: 8 (estimato). `stimati`: ["FTR", "DET"].
+- 1.3: `trasformazione`: "Bassa" (file format conversion). `DET`: 8 (estimato). `stimati`: ["DET"].
+- 3.3: `FTR`: 2 (estimato). `DET`: 8 (estimato). `stimati`: ["FTR", "DET"].
+- 4.2: `direzione`: "output". `DET`: 8 (estimato). `interfacce_aggiuntive`: 1. `stimati`: ["DET"].
+
+**Wait, one detail on 4.2:** "interfacce_aggiuntive". If there are 2 destinations, is it 1 additional? Yes, base + 1 additional = 2.
+**Wait, one detail on 1.2:** "FTR". The catalog says "FTR = file logici usati dall'operazione". 2 files (Orders, Times).
+**Wait, one detail on 1.3:** "trasformazione". "ognuno prepara il file a modo suo". This is data format conversion. "Bassa" (simple conversion).
+
+**JSON Construction:**
+Ensure valid JSON. No markdown code blocks.
+
+**Final check on 4.1:** "Fuori: componente registro ordini". If it's outside the boundary, it's not counted in SNAP. 4.1 counts components *used* by the process *within* the boundary. If the component is outside, it's an external interface (4.2 or EIF). So 4.1 is false.
+**Final check on 2.4 vs 4.2:** 2.4 is "Multiple Output Methods" (e.g. Screen, PDF). 4.2 is "Multiple Input / Output Interfaces" (e.g. System A, System B). Sending to Handheld and Billing System is 4.2. So 2.4 is false.
+
+**One more check on 1.1:** "registra gli ordini arrivati e gli errori" is in the *existing program*. The new PE1 uses "orders good". No new validation logic in PE1. So 1.1 is false.
+
+**One more check on 1.5:** "I tempi... li abbiamo già in un file". Is this configuration? It's reference data. 1.5 requires "un valore per l'utente si ottiene solo configurando dati di riferimento". The user doesn't configure the times in PE1. PE1 uses them. So 1.5 is false.
+
+**One more check on 3.2:** "I tempi... li abbiamo già in un file". No DB changes mentioned for NFR. So 3.2 is false.
+
+**One more check on 3.1:** "Oggi la segreteria...". No multiple platforms mentioned. So 3.1 is false.
+
+**One more check on 2.1:** "Vorremmo un programma che lavori da solo". No UI mentioned. So 2.1 is false.
+
+**One more check on 2.2:** No help mentioned. So 2.2 is false.
+
+**One more check on 2.3:** "ogni tipo diverso e ognuno prepara il file a modo suo". This is format (1.3), not input method (2.3). Input method is File. No Screen/Barcode mentioned for the new PE1. So 2.3 is false.
+
+**Ready to construct JSON.**
+
+Keys for parameters:
+1.1: `livelli_annidamento`, `DET`
+1.2: `FTR`, `tipo_ep`, `DET`
+1.3: `trasformazione`, `DET`
+1.4: `FTR`, `DET`
+1.5: `record`, `attributi`
+2.1: `proprieta`, `elementi_ui`
+2.2: `help_object`, `screenshot`
+2.3: `DET`, `metodi_aggiuntivi`
+2.4: `DET`, `metodi_aggiuntivi`
+3.1: `categoria_piattaforme`, `piattaforme`
+3.2: `RET`, `DET`, `modifiche`
+3.3: `FTR`, `DET`
+4.1: `tipo_componente`, `componenti`
+4.2: `direzione`, `DET`, `interfacce_aggiuntive`
+
+Wait, for 3.2, catalog says: "RET", "DET" = del FTR impattato più complesso; "modifiche" = LISTA dei numeri dei tipi di modifica.
+For 1.2, catalog says: "FTR", "tipo_ep", "DET".
+For 1.3, catalog says: "trasformazione", "DET".
+For 3.3, catalog says: "FTR", "DET".
+For 4.2, catalog says: "direzione", "DET", "interfacce_aggiuntive".
+
+I will fill in the `presente: false` entries with empty `elementi` arrays.
+I will fill in `presente: true` entries with `elementi` array containing one object per SCU (PE1).
+I need to ensure `stimati` array contains the keys of the parameters that are estimated.
+I need to ensure `fonte` and `evidenza` are present for true entries.
+
+Let's double check 4.2 `interfacce_aggiuntive`. If there are 2 destinations, and 1 is base, 1 is additional.
+Let's double check 1.2 `tipo_ep`. "Matematico" (routing algorithm).
+
+Let's check 1.3 `trasformazione`. "Bassa" (file format conversion).
+
+Let's check 3.3 `FTR`, `DET`. Batch reads Orders, Writes Rounds. 2 FTR. ~8 DET.
+
+Let's check 2.4 vs 4.2 again.
+2.4: "metodi di output... schermo, PDF, CSV, Excel".
+4.2: "interfacce aggiuntive con la stessa tecnologia".
+Sending to Handheld and Billing Program is definitely 4.2 (Interfaces).
+So 2.4 is false.
+
+Final check on JSON syntax. Keys must be quoted. No trailing commas.
+
+One detail: "Se un valore è scritto nei documenti o si ricava con certezza, usalo. Se l'elemento c'è ma il valore non è scritto, stimalo... e metti la chiave in 'stimati'."
+I will estimate FTR and DET as they are not explicitly counted in the text. I will mark them as `stimati`.
+`tipo_ep` is "Matematico" (certain).
+`trasformazione` is "Bassa" (certain).
+`direzione` is "output" (certain).
+`interfacce_aggiuntive` is 1 (2 destinations - 1 base).
+
+Wait, for 4.2 `interfacce_aggiuntive`. "Un elemento per l'input e uno per l'output".
+So 4.2 Output Interface: `direzione`: "output". `interfacce_aggiuntive`: 1.
+
+Okay, ready to write.
+
+One detail: "Una voce per ognuna delle 14 sotto-categorie elencate nella <domanda>, nello stesso ordine".
+I must ensure all 14 are present.
+
+One detail: "Un elemento per SCU".
+For 1.2, 1.3, 3.3, 4.2, there is one SCU: "PE1".
+For 1.1, 1.4, 1.5, 2.1, 2.2, 2.3, 2.4, 3.1, 3.2, 4.1, `elementi` is empty.
+
+Wait, for 4.1, I decided `presente: false` because the component is "Fuori" the boundary.
+Wait, for 1.4, `presente: false` because partitions are "nessuna".
+
+Okay, I will generate the JSON.
+I need to make sure I don't use markdown code blocks (```json). Just the JSON text.
+Wait, the instruction says "Rispondi solo con un JSON valido, senza testo prima o dopo e senza blocchi di codice".
+So I will output raw JSON.
+
+One last check on 1.2: "Un elemento per SCU".
+One last check on 4.2: "Un elemento per l'input e uno per l'output".
+Wait, the instruction says "Un elemento per SCU".
+But for 4.2, the catalog says "un elemento per l'input e uno per l'output".
+The JSON structure requires "elementi": [ { "scu": "...", ... } ].
+If 4.2 has Input and Output, do I create two elements with the same SCU name?
+The catalog says: "Un elemento per l'input e uno per l'output".
+So for 4.2, I should have two elements in the `elementi` array?
+Or should I combine them? "Un elemento per ogni sotto-categoria... Un elemento per SCU".
+But 4.2 rule says "un elemento per l'input e uno per l'output".
+So I will create two elements for 4.2, both with `scu`: "PE1", but different `direzione` in parameters.
+Wait, the instruction says "Un elemento per SCU". But 4.2 is an exception in the catalog ("un elemento per l'input e uno per l'output").
+I should follow the catalog rule for 4.2.
+So `elementi` for 4.2 will have 2 objects.
+For other sub-categories, 1 object.
+
+Wait, instruction says: "Un elemento per SCU; più elementi nella stessa sotto-categoria solo quando il catalogo li separa (1.4 per attraversamento, 3.1 per categoria o famiglia, 4.2 per direzione)."
+So for 4.2, I need 2 elements (Input and Output).
+For this project, is there Input Interface? "riceve i file delle palestre". This is an input method (2.3) or input interface (4.2)?
+"riceve i file delle palestre". This is an interface with 3 systems (gym systems).
+So 4.2 Input might also apply.
+"ogni tipo diverso e ognuno prepara il file a modo suo". This is Input Interface.
+So 4.2 Input: 3 interfaces (one base + 2 additional).
+4.2 Output: 2 interfaces (one base + 1 additional).
+So 4.2 `elementi` should have 2 objects? Or 4?
+Instruction: "Un elemento per l'input e uno per l'output".
+So I will create one element for Input, one for Output.
+Wait, if there are multiple input interfaces, do I count them all in one element?
+"Un elemento per l'input e uno per l'output".
+So I will create one element for Input (with `interfacce_aggiuntive` = 2), one for Output (with `interfacce_aggiuntive` = 1).
+Wait, `interfacce_aggiuntive` is "interfacce oltre alla prima".
+So for Input: 3 gym systems. 1 base + 2 additional. `interfacce_aggiuntive`: 2.
+For Output: Handheld + Billing. 1 base + 1 additional. `interfacce_aggiuntive`: 1.
+So 4.2 `elementi` will have 2 objects.
+
+Wait, check 1.4: "Un attraversamento è l'insieme dei dati che il processo scambia tra le stesse due partizioni... misurare una SCU se le transazioni sono sincrone o due SCU separate".
+Check 3.1: "Un elemento per ogni categoria applicabile".
+Check 4.2: "Un elemento per l'input e uno per l'output".
+So for 4.2, I need to check if there is Input Interface AND Output Interface.
+Input: Files from gyms. Output: Handheld + Billing.
+So yes, 4.2 Input and 4.2 Output.
+So 4.2 `elementi` will have 2 objects.
+
+Wait, for 1.2, 1.3, 3.3, I have 1 element (PE1).
+For 4.2, I have 2 elements (PE1 Input, PE1 Output).
+
+Let's verify the text for 4.2 Input. "Oggi la segreteria riceve gli ordini via email in un file Excel... Vorremmo un programma che lavori da solo... riceve i file delle palestre".
+This is an interface. 3 gym systems.
+So 4.2 Input exists.
+4.2 Output exists.
+So 4.2 `presente: true`. `elementi`: [Input Object, Output Object].
+
+Wait, the instruction says "Un elemento per SCU".
+If I have 2 elements for 4.2, they share the same SCU "PE1".
+This is allowed by the instruction ("più elementi nella stessa sotto-categoria solo quando il catalogo li separa... 4.2 per direzione").
+So I will do that.
+
+I need to be careful with `stimati`. `DET` is estimated. `interfacce_aggiuntive` is derived but I will mark it estimated if not sure. I'll mark it as estimated to be safe, or calculate it. "3 tipi diversi" -> 2 additional. "2 destinazioni" -> 1 additional. I can calculate this. So `stimati` for `interfacce_aggiuntive` might be empty. `DET` is estimated.
+
+Let's finalize the structure.
