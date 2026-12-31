@@ -265,7 +265,8 @@ def _cf_cambiamenti(config, ist):
     except ValueError as e:
         return cambiati + [f"istruzioni non valide: {e}"]
     nomi = {"istruzioni": f"istruzioni e catalogo (prompt/{istruzioni})", "manuale": "manuale ridotto",
-            "esperto": f"blocco del risultato dell'esperto (prompt/{os.path.basename(cf.FILE_ESPERTO)})"}
+            "esperto": f"blocco del risultato dell'esperto (prompt/{os.path.basename(cf.FILE_ESPERTO)})",
+            "esperto_fase": f"blocco della stima dell'esperto nella fase (prompt/{os.path.basename(cf.FILE_ESPERTO_FASE)})"}
     return cambiati + [nomi.get(k, k) for k, v in config["impronte"].items() if attuali.get(k) != v] \
         + cf.cambiamenti_modello(config)
 
@@ -274,7 +275,8 @@ def _cf_richiesta(config, ist, c):
     pacc = cf.pacchetto(ist, config, c["progetto"], c["variante"], c["fase"])
     testo_man = cf.manuale_di(config)
     testo, blocchi = cf.componi(pacc, testo_man, config.get("istruzioni"))
-    comuni = cf.testi_comuni(testo_man, config.get("istruzioni"), esperto="esperto_finale" in pacc)
+    comuni = cf.testi_comuni(testo_man, config.get("istruzioni"), esperto="esperto_finale" in pacc,
+                             esperto_fase="stima_esperto_fase" in pacc)
     controlli = cf.controlli(pacc, blocchi, ist, config, comuni)
     return pacc, testo, blocchi, controlli
 
@@ -445,17 +447,20 @@ def _cf_stato(cid):
 
 @app.get("/api/cf/verifica")
 def cf_verifica():
-    try:
-        cf.leggi_blocco_esperto()
-        esperto = {"ok": True, "file": os.path.basename(cf.FILE_ESPERTO)}
-    except ValueError as e:
-        esperto = {"ok": False, "file": os.path.basename(cf.FILE_ESPERTO), "errore": str(e)}
+    def stato_blocco(leggi, percorso):
+        try:
+            leggi()
+            return {"ok": True, "file": os.path.basename(percorso)}
+        except ValueError as e:
+            return {"ok": False, "file": os.path.basename(percorso), "errore": str(e)}
+
     return jsonify({**cf.verifica(), "ripetizioni_max": cf.RIPETIZIONI_MAX,
                     "ripetizioni_predefinite": cf.RIPETIZIONI_PREDEFINITE, "min_progetti": cf.MIN_PROGETTI,
                     "min_esempi": cf.MIN_ESEMPI, "fasi": list(cf.FASI), "varianti": list(cf.VARIANTI),
                     "varianti_predefinite": list(cf.VARIANTI_PREDEFINITE), "nomi_varianti": cf.NOMI_VARIANTI,
                     "istruzioni": cf.elenco_istruzioni(), "istruzioni_predefinite": cf.ISTRUZIONI_PREDEFINITE,
-                    "blocco_esperto": esperto})
+                    "blocco_esperto": stato_blocco(cf.leggi_blocco_esperto, cf.FILE_ESPERTO),
+                    "blocco_esperto_fase": stato_blocco(cf.leggi_blocco_esperto_fase, cf.FILE_ESPERTO_FASE)})
 
 
 @app.get("/api/cf")
@@ -552,7 +557,8 @@ def _chiave_cache(nome, c):
     esempi = cf.con_esempi(c["variante"])
     return {"istruzioni": "fissa", "esempi": ("esempi", c["progetto"], c["fase"]),
             "progetto": ("progetto", c["progetto"], c["fase"], esempi),
-            "esperto": ("esperto", c["progetto"], c["fase"], esempi), "domanda": None}[nome]
+            "esperto": ("esperto", c["progetto"], c["fase"], esempi),
+            "esperto_fase": ("esperto_fase", c["progetto"], c["fase"], esempi), "domanda": None}[nome]
 
 
 @app.get("/api/cf/<cid>/stima")
@@ -648,7 +654,8 @@ def cf_anteprima(cid):
     testo_man = (cf.manuale_di(config) or "").strip()
     etichette = {"istruzioni": "Istruzioni, catalogo e manuale ridotto" if testo_man else "Istruzioni e catalogo",
                  "esempi": "Esempi (altri progetti)", "progetto": "Progetto da contare",
-                 "esperto": "Risultato finale dell'esperto (progetto da contare)", "domanda": "Domanda"}
+                 "esperto": "Risultato finale dell'esperto (progetto da contare)",
+                 "esperto_fase": f"Stima dell'esperto nella fase {c['fase']} (progetto da contare)", "domanda": "Domanda"}
     nomi = [etichette[n] for n in cf.nomi_blocchi(pacc)]
     parti = []
     for n, (t, cache) in zip(nomi, blocchi):

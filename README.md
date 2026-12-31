@@ -50,26 +50,31 @@ Tutte si fanno alla creazione e restano salvate in `config.json`:
 | Storico | colonna «Storico» | progetti usati come esempi e per la regola base; possono essere anche progetti che non si stimano. Il progetto da contare non è mai nel proprio storico |
 | Fasi | «Fasi da stimare» | Proposal, Requirements, Design, Construction |
 | Con o senza storico | «Storico» | senza: nessun esempio; con: per ogni progetto dello storico i documenti della stessa fase (in Construction fino al Design) e gli SP finali dell'esperto per sotto-categoria |
-| Con o senza il risultato finale dell'esperto | «Risultato finale dell'esperto» | con: il modello riceve anche gli SP finali dell'esperto, per sotto-categoria e totale, del progetto da stimare |
+| Dato dell'esperto sul progetto da stimare | «Dato dell'esperto sul progetto da stimare» | senza; con il risultato finale: il modello riceve anche gli SP finali dell'esperto, per sotto-categoria e totale; con la stima dell'esperto nella fase (dal 29/12/2026): al posto degli SP finali riceve quelli stimati dall'esperto nella fase da stimare |
 | Ripetizioni | «Ripetizioni» | da 1 a 20; con i provider `openai` e `ollama` la ripetizione n usa seed = n |
 | Istruzioni | «Istruzioni» | un file di `prompt/` (vedi sotto) |
 
-Le scelte su storico ed esperto si combinano in un massimo di 4 **varianti**, che sono i concorrenti del modello:
+Le scelte su storico ed esperto si combinano in un massimo di 6 **varianti**, che sono i concorrenti del modello:
 
-| Variante (id) | Esempi | Finale dell'esperto del progetto |
+| Variante (id) | Esempi | Dato dell'esperto del progetto |
 |---|---|---|
-| `senza` | no | no |
-| `con` | sì | no |
-| `senza-esperto` | no | sì |
-| `con-esperto` | sì | sì |
+| `senza` | no | nessuno |
+| `con` | sì | nessuno |
+| `senza-esperto` | no | SP finali |
+| `con-esperto` | sì | SP finali |
+| `senza-esempi-esperto-fase` | no | SP stimati nella fase |
+| `con-esempi-esperto-fase` | sì | SP stimati nella fase |
+
+Per creare un'esecuzione con le sole varianti con l'esperto nella fase, in «Dato dell'esperto sul progetto da stimare» si lascia spuntata solo «Con la stima dell'esperto nella fase».
 
 Le esecuzioni create prima hanno le varianti `senza` e `con`, e le loro richieste restano identiche (verificato sulle 400 celle di «Fable_x10_v1_3.1»: stesse richieste, controlli, risultati, CSV ed Excel).
 
 - **Risultato finale dell'esperto:** il blocco `<risultato_esperto>` va tra `<progetto>` e `<domanda>`. Il testo è in `prompt/risultato_esperto.txt`, con il segnaposto `{RISULTATO_ESPERTO}` dove l'applicazione scrive gli SP. È una bozza da rivedere prima di creare le esecuzioni: la sua impronta si salva nell'esecuzione e, se cambia, le celle rimaste non partono. Un controllo anti-leakage verifica che del progetto ci siano solo gli SP finali, una volta e solo in quel blocco, e che le altre varianti non li abbiano.
-- **Istruzioni:** ogni file `.txt` di `prompt/` con i marcatori `<esempi>`, `<progetto>` e `<domanda>` si può scegliere (escluso `risultato_esperto.txt`). Il manuale ridotto entra nella richiesta solo se le istruzioni hanno il segnaposto `{MANUALE_SNAP}`: per un contesto ridotto basta un file di istruzioni senza segnaposto. `cv_conteggio_fasi.txt` è quello delle esecuzioni di Fable: non va modificato.
+- **Stima dell'esperto nella fase:** è lo stesso blocco `<risultato_esperto>`, nella stessa posizione, con il testo di `prompt/stima_esperto_fase.txt` (segnaposti `{FASE}` e `{STIMA_ESPERTO_FASE}`); il resto della richiesta è identico alle varianti con il finale. Ha una sua impronta. Il controllo anti-leakage verifica che del progetto ci siano solo gli SP dell'esperto in quella fase, non quelli finali né quelli delle altre fasi. In Construction la stima della fase è il valore finale. Servono gli SP dell'esperto per sotto-categoria in ogni fase scelta. Nei risultati si legge anche quanti progetti il modello migliora, lascia uguali o peggiora rispetto all'esperto della fase.
+- **Istruzioni:** ogni file `.txt` di `prompt/` con i marcatori `<esempi>`, `<progetto>` e `<domanda>` si può scegliere (esclusi `risultato_esperto.txt` e `stima_esperto_fase.txt`). Il manuale ridotto entra nella richiesta solo se le istruzioni hanno il segnaposto `{MANUALE_SNAP}`: per un contesto ridotto basta un file di istruzioni senza segnaposto. `cv_conteggio_fasi.txt` è quello delle esecuzioni di Fable: non va modificato.
 - **Regola base:** mediana degli SP finali dello storico; senza storico non c'è.
 - **Avvio:** nella scheda Esecuzione, per fasi, progetti da stimare e varianti con celle da eseguire compaiono le caselle con il numero di celle. Togliendo una spunta partono solo le celle scelte; le scelte si combinano. Le API: `POST /api/cf/<id>/avvia` con `{"fasi": [...], "progetti": [...], "varianti": [...]}` (tutti facoltativi) e `GET /api/cf/<id>/stima?fasi=…&progetti=…&varianti=…`.
-- **Ordine delle celle:** fase, progetto, variante (`senza`, `senza-esperto`, `con`, `con-esperto`), ripetizione: ogni variante riusa il prefisso più lungo della precedente nella cache del servizio (anche quella dei server locali).
+- **Ordine delle celle:** fase, progetto, variante (`senza`, `senza-esperto`, `senza-esempi-esperto-fase`, `con`, `con-esperto`, `con-esempi-esperto-fase`), ripetizione: ogni variante riusa il prefisso più lungo della precedente nella cache del servizio (anche quella dei server locali).
 - **Risultati:** un progetto entra nel confronto di una fase quando ha tutte le ripetizioni riuscite in tutte le varianti. Oltre alle letture di prima, per ogni coppia `senza`/`senza-esperto` e `con`/`con-esperto` si legge se il finale dell'esperto avvicina la stima al finale.
 
 ## Qwen3-30B-A3B-Instruct-2507 in locale (02/12/2026)
@@ -166,6 +171,7 @@ Una voce per modello:
 | `snapcv/catalogo.py`, `documenti.py`, `excel.py`, `manuale.py`, `util.py` | tabelle APM, lettura dei documenti, Excel, manuale, utilità |
 | `prompt/cv_conteggio_fasi.txt` | istruzioni e catalogo (quelle delle esecuzioni di Fable) |
 | `prompt/risultato_esperto.txt` | blocco del risultato finale dell'esperto, per le varianti `senza-esperto` e `con-esperto` |
+| `prompt/stima_esperto_fase.txt` | blocco della stima dell'esperto nella fase, per le varianti `senza-esempi-esperto-fase` e `con-esempi-esperto-fase` |
 | `manuale/manuale_ridotto.txt` | estratto dell'APM 2.4 (IFPUG, CC BY-NC-SA 3.0) |
 | `static/` | interfaccia (JavaScript senza librerie) |
 | `dati/progetti/<id>/` | progetti |

@@ -89,7 +89,12 @@ def _ragionamento_atteso(config):
 
 
 def _base(variante):
-    return variante.replace("-esperto", "")
+    """"senza" o "con" esempi, qualunque sia il dato dell'esperto."""
+    return "con" if cf.con_esempi(variante) else "senza"
+
+
+def _ha_esperto(variante):
+    return cf.con_esperto(variante) or cf.con_esperto_fase(variante)
 
 
 def _passaggio(prec, c):
@@ -99,7 +104,7 @@ def _passaggio(prec, c):
         return "cambio di fase"
     if prec["variante"] == c["variante"]:
         return "ripetizione (stesso prompt)"
-    if _base(prec["variante"]) == _base(c["variante"]) and c["variante"].endswith("esperto"):
+    if _base(prec["variante"]) == _base(c["variante"]) and _ha_esperto(c["variante"]) and not _ha_esperto(prec["variante"]):
         return "aggiunta del risultato dell'esperto"
     if _base(c["variante"]) == "con" and _base(prec["variante"]) == "senza":
         return "aggiunta dello storico"

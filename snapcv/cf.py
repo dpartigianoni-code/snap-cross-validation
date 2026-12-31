@@ -14,7 +14,10 @@ possono essere anche progetti che non si stimano. Concorrenti:
                    fino al Design, senza codice) e gli SP finali dell'esperto per sotto-categoria;
   "senza-esperto"  come "senza", più gli SP finali dell'esperto, per sotto-categoria, del progetto da contare
                    (blocco <risultato_esperto>, testo in prompt/risultato_esperto.txt);
-  "con-esperto"    come "con", più gli SP finali dell'esperto del progetto da contare.
+  "con-esperto"    come "con", più gli SP finali dell'esperto del progetto da contare;
+  "senza-esempi-esperto-fase", "con-esempi-esperto-fase" (dal 29/12/2026)  come "senza-esperto" e "con-esperto", ma
+                   al posto degli SP finali ci sono gli SP stimati dall'esperto nella fase da stimare (testo in
+                   prompt/stima_esperto_fase.txt). In Construction la stima della fase è il valore finale.
 Le esecuzioni create prima hanno le varianti "senza" e "con".
 
 Istruzioni: un file di prompt/ con i marcatori <esempi>, <progetto>, <domanda> (predefinito cv_conteggio_fasi.txt,
@@ -35,8 +38,8 @@ Archivio in dati/cf/<id>/:
                    fasi, ripetizioni, varianti, modello (id in modelli.json), effort, modello_config (provider,
                    modello, endpoint e parametri al momento della creazione; assente nelle esecuzioni
                    dell'applicazione precedente), istruzioni (file in prompt/), manuale ("ridotto" o null),
-                   impronte dei testi comuni (istruzioni, manuale se usato, blocco del risultato dell'esperto se
-                   usato), creazione
+                   impronte dei testi comuni (istruzioni, manuale se usato, blocchi del risultato finale e della
+                   stima nella fase dell'esperto se usati), creazione
   istantanea.json  per progetto: nome, SP finali (Construction), SP dell'esperto per fase, confine, processi,
                    partizioni per fase, impronte dei documenti e del codice
   celle/<cella>/   se riuscita: prompt.txt, risposta_grezza.txt, risposta.json, conteggio.json, esecuzione.json;
@@ -62,8 +65,12 @@ CARTELLA_PROMPT = os.path.join(RADICE, "prompt")
 ISTRUZIONI_PREDEFINITE = "cv_conteggio_fasi.txt"
 FILE_MODELLO = os.path.join(CARTELLA_PROMPT, ISTRUZIONI_PREDEFINITE)
 FILE_ESPERTO = os.path.join(CARTELLA_PROMPT, "risultato_esperto.txt")
+FILE_ESPERTO_FASE = os.path.join(CARTELLA_PROMPT, "stima_esperto_fase.txt")
 SEGNAPOSTO_MANUALE = "{MANUALE_SNAP}"
 SEGNAPOSTO_ESPERTO = "{RISULTATO_ESPERTO}"
+SEGNAPOSTO_ESPERTO_FASE = "{STIMA_ESPERTO_FASE}"
+SEGNAPOSTO_FASE = "{FASE}"
+FILE_BLOCCHI_ESPERTO = (os.path.basename(FILE_ESPERTO), os.path.basename(FILE_ESPERTO_FASE))   # non sono istruzioni
 MANUALE = "ridotto"
 FASI = ("Proposal", "Requirements", "Design", "Construction")
 FASE_FINALE = "Construction"
@@ -75,12 +82,15 @@ TIPI_TESTO = ("proposta", "requisiti", "design")
 FASE_ESEMPI = {"Proposal": "Proposal", "Requirements": "Requirements", "Design": "Design", "Construction": "Design"}
 # varianti del modello, nell'ordine di presentazione; le celle di un progetto partono nell'ordine di ORDINE_ESECUZIONE,
 # così ogni variante riusa il prefisso più lungo della precedente (istruzioni, esempi, progetto) nella cache del servizio
-VARIANTI = ("senza", "con", "senza-esperto", "con-esperto")
+VARIANTI_ESPERTO_FASE = ("senza-esempi-esperto-fase", "con-esempi-esperto-fase")
+VARIANTI = ("senza", "con", "senza-esperto", "con-esperto") + VARIANTI_ESPERTO_FASE
 VARIANTI_PREDEFINITE = ("senza", "con")
-ORDINE_ESECUZIONE = ("senza", "senza-esperto", "con", "con-esperto")
+ORDINE_ESECUZIONE = ("senza", "senza-esperto", "senza-esempi-esperto-fase", "con", "con-esperto", "con-esempi-esperto-fase")
 NOMI_VARIANTI = {"senza": "Modello senza esempi", "con": "Modello con esempi",
                  "senza-esperto": "Modello senza esempi, con il finale dell'esperto",
-                 "con-esperto": "Modello con esempi e con il finale dell'esperto"}
+                 "con-esperto": "Modello con esempi e con il finale dell'esperto",
+                 "senza-esempi-esperto-fase": "Modello senza esempi, con l'esperto nella fase",
+                 "con-esempi-esperto-fase": "Modello con esempi e con l'esperto nella fase"}
 CODICI = [c for c, _ in SOTTOCATEGORIE]
 MIN_PROGETTI = 1
 MIN_ESEMPI = 1
@@ -94,15 +104,22 @@ MISURE = ("documentati", "stimati")
 NOMI_MISURE = {"documentati": "SP documentati", "stimati": "SP stimati"}
 TITOLO_SP_ESEMPI = "SNAP POINT CONTATI DALL'ESPERTO NEL SOFTWARE FINALE"
 TITOLO_SP_PROGETTO = "RISULTATO FINALE DELL'ESPERTO PER IL PROGETTO DA CONTARE"
+INIZIO_TITOLO_FASE = "STIMA DELL'ESPERTO NELLA FASE "
 _blocco = threading.Lock()
 
 
 def con_esempi(variante):
-    return variante in ("con", "con-esperto")
+    return variante in ("con", "con-esperto", "con-esempi-esperto-fase")
 
 
 def con_esperto(variante):
+    """Varianti con gli SP finali dell'esperto del progetto da contare."""
     return variante in ("senza-esperto", "con-esperto")
+
+
+def con_esperto_fase(variante):
+    """Varianti con gli SP stimati dall'esperto, per il progetto da contare, nella fase da stimare."""
+    return variante in VARIANTI_ESPERTO_FASE
 
 
 def varianti_di(config):
@@ -383,6 +400,11 @@ def verifica(pids=None, fasi=None, esempi=None, varianti=None):
                 richiesti += [t for t in documenti_richiesti(fasi_controllo, "storico") if t not in richiesti]
             err += [f"manca il documento {NOMI_DOCUMENTI[t]}" for t in DOCUMENTI_FASE["Construction"]
                     if t in richiesti and not documenti[t]]
+            if pid in stima and any(con_esperto_fase(v) for v in (varianti or ())):
+                senza_stima = [f for f in fasi_controllo if f in FASI_ESPERTO and valori_esperto_fase(pid, f) is None]
+                if senza_stima:
+                    err.append(f"mancano gli SP dell'esperto per sotto-categoria in {', '.join(senza_stima)}, che "
+                               "servono alle varianti con l'esperto nella fase")
         if not p.get("confine", "").strip():
             avvisi.append("manca il confine")
         if not p.get("processi", "").strip():
@@ -456,7 +478,7 @@ def cambiamenti(ist):
 
 def _percorso_istruzioni(nome=None):
     nome = nome or ISTRUZIONI_PREDEFINITE
-    if nome != os.path.basename(nome) or not nome.endswith(".txt") or nome == os.path.basename(FILE_ESPERTO):
+    if nome != os.path.basename(nome) or not nome.endswith(".txt") or nome in FILE_BLOCCHI_ESPERTO:
         raise ValueError(f"file di istruzioni non valido: {nome}")
     return os.path.join(CARTELLA_PROMPT, nome)
 
@@ -498,12 +520,12 @@ def usa_manuale(nome=None):
 
 
 def elenco_istruzioni():
-    """I file di istruzioni in prompt/ (escluso il blocco del risultato dell'esperto), con validità e manuale."""
+    """I file di istruzioni in prompt/ (esclusi i blocchi con i dati dell'esperto), con validità e manuale."""
     out = []
     if not os.path.isdir(CARTELLA_PROMPT):
         return out
     for nome in sorted(os.listdir(CARTELLA_PROMPT)):
-        if not nome.endswith(".txt") or nome == os.path.basename(FILE_ESPERTO):
+        if not nome.endswith(".txt") or nome in FILE_BLOCCHI_ESPERTO:
             continue
         voce = {"file": nome, "predefinito": nome == ISTRUZIONI_PREDEFINITE}
         try:
@@ -529,13 +551,24 @@ def manuale_di(config):
 
 def leggi_blocco_esperto():
     """Il testo del blocco <risultato_esperto> (prompt/risultato_esperto.txt) con il segnaposto {RISULTATO_ESPERTO}."""
-    nome_file = os.path.basename(FILE_ESPERTO)
-    if not os.path.exists(FILE_ESPERTO):
-        raise ValueError(f"manca il file prompt/{nome_file}, che serve alle varianti con il finale dell'esperto")
-    with open(FILE_ESPERTO, encoding="utf-8") as f:
+    return _leggi_blocco(FILE_ESPERTO, (SEGNAPOSTO_ESPERTO,), "il finale dell'esperto")
+
+
+def leggi_blocco_esperto_fase():
+    """Il blocco <risultato_esperto> con la stima dell'esperto nella fase (prompt/stima_esperto_fase.txt), con i
+    segnaposti {FASE} e {STIMA_ESPERTO_FASE}."""
+    return _leggi_blocco(FILE_ESPERTO_FASE, (SEGNAPOSTO_FASE, SEGNAPOSTO_ESPERTO_FASE), "l'esperto nella fase")
+
+
+def _leggi_blocco(percorso, segnaposti, uso):
+    nome_file = os.path.basename(percorso)
+    if not os.path.exists(percorso):
+        raise ValueError(f"manca il file prompt/{nome_file}, che serve alle varianti con {uso}")
+    with open(percorso, encoding="utf-8") as f:
         testo = f.read().strip()
-    if testo.count(SEGNAPOSTO_ESPERTO) != 1:
-        raise ValueError(f"nel file {nome_file} il segnaposto {SEGNAPOSTO_ESPERTO} va messo una volta")
+    for s in segnaposti:
+        if testo.count(s) != 1:
+            raise ValueError(f"nel file {nome_file} il segnaposto {s} va messo una volta")
     for m in MARCATORI + ("{ESEMPI}", "{PROGETTO}", "{DOMANDA}", SEGNAPOSTO_MANUALE):
         if m in testo:
             raise ValueError(f"il file {nome_file} non può contenere {m}")
@@ -543,29 +576,33 @@ def leggi_blocco_esperto():
 
 
 def impronte_comuni(nome=None, varianti=None):
-    """Impronte dei testi comuni: istruzioni, manuale (se le istruzioni lo includono) e blocco del risultato
-    dell'esperto (se una variante lo usa; con varianti=None, se il file esiste)."""
+    """Impronte dei testi comuni: istruzioni, manuale (se le istruzioni lo includono) e blocchi con il finale e con
+    la stima nella fase dell'esperto (se una variante li usa; con varianti=None, se i file esistono)."""
     parti = leggi_modello(nome)
     out = {"istruzioni": _sha1("".join(parti))}
     if SEGNAPOSTO_MANUALE in parti[0]:
         out["manuale"] = manuale.stato().get("sha1", "")
-    if varianti is None:
-        try:
-            out["esperto"] = _sha1(leggi_blocco_esperto())
-        except ValueError:
-            pass
-    elif any(con_esperto(v) for v in varianti):
-        out["esperto"] = _sha1(leggi_blocco_esperto())
+    for chiave, leggi, usa in (("esperto", leggi_blocco_esperto, con_esperto),
+                               ("esperto_fase", leggi_blocco_esperto_fase, con_esperto_fase)):
+        if varianti is None:
+            try:
+                out[chiave] = _sha1(leggi())
+            except ValueError:
+                pass
+        elif any(usa(v) for v in varianti):
+            out[chiave] = _sha1(leggi())
     return out
 
 
-def testi_comuni(testo_man, nome=None, esperto=False):
+def testi_comuni(testo_man, nome=None, esperto=False, esperto_fase=False):
     nome = nome or ISTRUZIONI_PREDEFINITE
     out = {f"istruzioni e catalogo ({nome})": "".join(leggi_modello(nome))}
     if testo_man is not None:
         out["manuale ridotto"] = testo_man
     if esperto:
         out[f"blocco del risultato dell'esperto ({os.path.basename(FILE_ESPERTO)})"] = leggi_blocco_esperto()
+    if esperto_fase:
+        out[f"blocco della stima dell'esperto nella fase ({os.path.basename(FILE_ESPERTO_FASE)})"] = leggi_blocco_esperto_fase()
     return out
 
 
@@ -599,9 +636,19 @@ def esempi_di(config, pid):
     return [e for e in config["esempi"] if e != pid]
 
 
+def stima_esperto_fase(ist, pid, fase):
+    """Gli SP dell'esperto del progetto da contare nella fase, dall'istantanea; in Construction sono quelli finali."""
+    dati = ist["progetti"][pid]
+    valori = dati["finale"] if fase == FASE_FINALE else (dati.get("esperto_fasi") or {}).get(fase)
+    if not valori:
+        raise ErroreArchivio(f"l'esperto non ha SP per sotto-categoria di {dati['nome']} nella fase {fase}")
+    return dict(valori)
+
+
 def pacchetto(ist, config, pid, variante, fase):
     """I soli dati ammessi per contare pid nella fase e nella variante. "pid" degli esempi serve solo ai controlli.
-    Nelle varianti con il finale dell'esperto, "esperto_finale" sono gli SP finali del progetto da contare."""
+    Nelle varianti con il finale dell'esperto, "esperto_finale" sono gli SP finali del progetto da contare; in
+    quelle con l'esperto nella fase, "stima_esperto_fase" sono gli SP che l'esperto ha stimato in quella fase."""
     if variante not in varianti_di(config):
         raise ErroreArchivio("variante non valida")
     if pid not in config["progetti"]:
@@ -617,6 +664,8 @@ def pacchetto(ist, config, pid, variante, fase):
             "codici": list(CODICI)}
     if con_esperto(variante):
         pacc["esperto_finale"] = dict(ist["progetti"][pid]["finale"])
+    if con_esperto_fase(variante):
+        pacc["stima_esperto_fase"] = stima_esperto_fase(ist, pid, fase)
     return pacc
 
 
@@ -652,6 +701,12 @@ def testo_risultato_esperto(sp):
     return _testo_sp(sp, TITOLO_SP_PROGETTO)
 
 
+def testo_stima_esperto_fase(sp, fase):
+    """Gli SP dell'esperto del progetto da contare nella fase, come compaiono nel blocco <risultato_esperto> delle
+    varianti con l'esperto nella fase."""
+    return _testo_sp(sp, f"{INIZIO_TITOLO_FASE}{fase} PER IL PROGETTO DA CONTARE")
+
+
 def testo_domanda(pacc):
     elenco = "\n".join(f"- {c} {NOMI[c]}" for c in pacc["codici"])
     return (f"Per il progetto da contare, che è nella fase {pacc['fase']}, individua per ognuna di queste "
@@ -662,13 +717,15 @@ def testo_domanda(pacc):
 def nomi_blocchi(pacc):
     """Il nome di ogni blocco della richiesta, nell'ordine di componi()."""
     return (["istruzioni"] + (["esempi"] if pacc["esempi"] else []) + ["progetto"]
-            + (["esperto"] if "esperto_finale" in pacc else []) + ["domanda"])
+            + (["esperto"] if "esperto_finale" in pacc else [])
+            + (["esperto_fase"] if "stima_esperto_fase" in pacc else []) + ["domanda"])
 
 
 def componi(pacc, testo_man, istruzioni=None):
     """(testo completo, blocchi [(testo, in_cache)]). In cache: istruzioni con catalogo e, se previsto, manuale
     (uguali per tutte le celle), esempi (uguali nelle ripetizioni dello stesso progetto e fase), progetto e, nelle
-    varianti con il finale dell'esperto, il blocco <risultato_esperto> (tra il progetto e la domanda)."""
+    varianti con il finale dell'esperto o con l'esperto nella fase, il blocco <risultato_esperto> (tra il progetto e la
+    domanda)."""
     parti_istruzioni, esempi, progetto, domanda = leggi_modello(istruzioni)
     if SEGNAPOSTO_MANUALE in parti_istruzioni:
         if testo_man is None:
@@ -682,6 +739,9 @@ def componi(pacc, testo_man, istruzioni=None):
     if "esperto_finale" in pacc:
         blocchi.append((leggi_blocco_esperto().replace(SEGNAPOSTO_ESPERTO,
                                                        testo_risultato_esperto(pacc["esperto_finale"])), True))
+    if "stima_esperto_fase" in pacc:
+        blocchi.append((leggi_blocco_esperto_fase().replace(SEGNAPOSTO_FASE, pacc["fase"]).replace(
+            SEGNAPOSTO_ESPERTO_FASE, testo_stima_esperto_fase(pacc["stima_esperto_fase"], pacc["fase"])), True))
     blocchi.append((domanda.replace("{DOMANDA}", testo_domanda(pacc)), False))
     return "".join(t for t, _ in blocchi), blocchi
 
@@ -709,6 +769,7 @@ def controlli(pacc, blocchi, ist, config, comuni):
     blocco_esempi = per_nome.get("esempi", "")
     blocco_progetto = per_nome["progetto"]
     blocco_esperto = per_nome.get("esperto", "")
+    blocco_esperto_fase = per_nome.get("esperto_fase", "")
     pid, fase, esiti = pacc["pid"], pacc["fase"], []
     variante = pacc["variante"]
     progetti = list(dict.fromkeys(config["progetti"] + config["esempi"]))
@@ -743,16 +804,18 @@ def controlli(pacc, blocchi, ist, config, comuni):
 
     # 2. dati dell'esperto
     problemi = []
-    for chiave in ("finale", "sp", "sp_finali", "esperto", "esperto_fasi"):
+    for chiave in ("finale", "sp", "sp_finali", "esperto", "esperto_fasi", "stima_esperto_fase"):
         if chiave in pacc["progetto"]:
             problemi.append(f"il pacchetto del progetto da contare contiene «{chiave}»")
     for chiave in ("esperto", "esperto_fasi", "finale"):
         if any(chiave in e for e in pacc["esempi"]):
             problemi.append(f"un esempio contiene «{chiave}»")
-    if TITOLO_SP_ESEMPI in blocco_progetto or TITOLO_SP_PROGETTO in blocco_progetto:
+    if any(t in blocco_progetto for t in (TITOLO_SP_ESEMPI, TITOLO_SP_PROGETTO, INIZIO_TITOLO_FASE)):
         problemi.append("nel blocco del progetto da contare ci sono SP dell'esperto")
     if TITOLO_SP_ESEMPI in testo and not pacc["esempi"]:
         problemi.append("SP dell'esperto in una richiesta senza esempi")
+    if not con_esperto_fase(variante) and ("stima_esperto_fase" in pacc or blocco_esperto_fase or INIZIO_TITOLO_FASE in testo):
+        problemi.append("stima dell'esperto nella fase in una variante che non la prevede")
     if con_esperto(variante):
         # solo gli SP finali del progetto da contare, per sotto-categoria, nel loro blocco: nessuna stima delle fasi
         atteso = testo_risultato_esperto(ist["progetti"][pid]["finale"])
@@ -767,6 +830,31 @@ def controlli(pacc, blocchi, ist, config, comuni):
         esito("Del progetto da contare solo il risultato finale dell'esperto", problemi,
               "SP finali dell'esperto del progetto da contare, per sotto-categoria, nel blocco <risultato_esperto> "
               "(variante con il finale dell'esperto); nessuna stima dell'esperto nelle fasi"
+              + ("; degli esempi solo gli SP finali per sotto-categoria" if pacc["esempi"] else ""))
+    elif con_esperto_fase(variante):
+        # solo gli SP dell'esperto nella fase da stimare, nel loro blocco: né quelli finali né quelli di altre fasi
+        valori = stima_esperto_fase(ist, pid, fase)
+        atteso = testo_stima_esperto_fase(valori, fase)
+        if pacc.get("stima_esperto_fase") != valori:
+            problemi.append(f"gli SP dell'esperto nel pacchetto non sono quelli della fase {fase}")
+        if atteso not in blocco_esperto_fase:
+            problemi.append(f"il blocco <risultato_esperto> non contiene gli SP dell'esperto nella fase {fase}")
+        if testo.count(INIZIO_TITOLO_FASE) != 1:
+            problemi.append("la stima dell'esperto nella fase non compare una sola volta")
+        if "esperto_finale" in pacc or blocco_esperto or TITOLO_SP_PROGETTO in testo:
+            problemi.append("c'è il risultato finale dell'esperto del progetto da contare")
+        elenco = _testo_sp(valori, "").split("\n", 1)[1]
+        altri = [("finali", ist["progetti"][pid]["finale"])] + [
+            (f"della fase {f}", v) for f, v in (ist["progetti"][pid].get("esperto_fasi") or {}).items() if v and f != fase]
+        for nome, sp in altri:
+            altro = _testo_sp(sp, "").split("\n", 1)[1]
+            if altro != elenco and altro in testo:
+                problemi.append(f"nella richiesta ci sono gli SP {nome} dell'esperto del progetto da contare")
+        esito(f"Del progetto da contare solo la stima dell'esperto nella fase {fase}", problemi,
+              f"SP dell'esperto del progetto da contare nella fase {fase}, per sotto-categoria, nel blocco "
+              "<risultato_esperto> (variante con l'esperto nella fase); "
+              + ("in Construction coincidono con gli SP finali" if fase == FASE_FINALE else
+                 "né il risultato finale né le stime delle altre fasi")
               + ("; degli esempi solo gli SP finali per sotto-categoria" if pacc["esempi"] else ""))
     else:
         if "esperto_finale" in pacc or blocco_esperto or TITOLO_SP_PROGETTO in testo:
@@ -1061,7 +1149,7 @@ def elimina(cid):
 
 def _cartella_cella(cid, cella_id):
     if not re.fullmatch(r"r\d+__[A-Za-z0-9_-]+?__(Proposal|Requirements|Design|Construction)__"
-                        r"(senza|con|senza-esperto|con-esperto)", cella_id or ""):
+                        rf"({'|'.join(VARIANTI)})", cella_id or ""):
         raise ErroreArchivio("cella non valida")
     return os.path.join(_cartella(cid), "celle", cella_id)
 
@@ -1420,6 +1508,20 @@ def risultati(config, ist, stati):
                         letture["finale_esperto"][senza_esp] = {
                             "avvicina": _minore(e[con_esp], e[senza_esp]), "errore_senza": e[senza_esp],
                             "errore_con": e[con_esp], "progetti_migliorati": migliorati(con_esp, senza_esp)}
+                # la stima dell'esperto nella fase: avvicina il modello al finale? e il modello migliora quella stima?
+                letture["esperto_fase"], letture["rispetto_esperto_fase"] = {}, {}
+                for senza_esp, con_esp in zip(("senza", "con"), VARIANTI_ESPERTO_FASE):
+                    if senza_esp in V and con_esp in V:
+                        letture["esperto_fase"][senza_esp] = {
+                            "avvicina": _minore(e[con_esp], e[senza_esp]), "errore_senza": e[senza_esp],
+                            "errore_con": e[con_esp], "progetti_migliorati": migliorati(con_esp, senza_esp)}
+                    if con_esp in V and esperto_completo:
+                        scarti = [r["metodi"][con_esp]["errore_sottocategorie"] - r["metodi"]["esperto"]["errore_sottocategorie"]
+                                  for r in confrontabili]
+                        letture["rispetto_esperto_fase"][con_esp] = {
+                            "migliorati": sum(1 for x in scarti if x < -1e-9),
+                            "uguali": sum(1 for x in scarti if abs(x) <= 1e-9),
+                            "peggiorati": sum(1 for x in scarti if x > 1e-9)}
             sottocategorie = []
             for c in CODICI:
                 voce = {"codice": c, "nome": NOMI[c], "finale": sum(r["finale"].get(c, 0) for r in confrontabili),

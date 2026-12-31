@@ -342,13 +342,17 @@ const FASI_CF = ["Proposal", "Requirements", "Design", "Construction"];
 const DOCUMENTI_FASE_CF = { Proposal: ["proposta"], Requirements: ["proposta", "requisiti"], Design: ["proposta", "requisiti", "design"], Construction: ["proposta", "requisiti", "design", "codice"] };
 const NOMI_DOC_CF = { proposta: "Proposta", requisiti: "Requisiti", design: "Design", codice: "Codice" };
 const FASE_ESEMPI_CF = { Proposal: "Proposal", Requirements: "Requirements", Design: "Design", Construction: "Design" };
-const VARIANTI_CF = ["senza", "con", "senza-esperto", "con-esperto"];
+const VARIANTI_CF = ["senza", "con", "senza-esperto", "con-esperto", "senza-esempi-esperto-fase", "con-esempi-esperto-fase"];
 const NOMI_BREVI_CF = { esperto: "Esperto della fase", base: "Regola base", senza: "Senza esempi", con: "Con esempi",
-  "senza-esperto": "Senza esempi + finale esperto", "con-esperto": "Con esempi + finale esperto" };
+  "senza-esperto": "Senza esempi + finale esperto", "con-esperto": "Con esempi + finale esperto",
+  "senza-esempi-esperto-fase": "Senza esempi + esperto nella fase", "con-esempi-esperto-fase": "Con esempi + esperto nella fase" };
 const MODELLO_CF = new Set(VARIANTI_CF);
-const SERIE_CF = { senza: 1, con: 2, base: 3, esperto: 4, "senza-esperto": 5, "con-esperto": 6 };   // colori del grafico
-const conEsempiCf = (v) => v === "con" || v === "con-esperto";
-const conEspertoCf = (v) => v.endsWith("-esperto");
+const SERIE_CF = { senza: 1, con: 2, base: 3, esperto: 4, "senza-esperto": 5, "con-esperto": 6,
+  "senza-esempi-esperto-fase": 7, "con-esempi-esperto-fase": 8 };   // colori del grafico
+const conEsempiCf = (v) => v === "con" || v === "con-esperto" || v === "con-esempi-esperto-fase";
+const conEspertoCf = (v) => v === "senza-esperto" || v === "con-esperto";          // SP finali dell'esperto
+const conEspertoFaseCf = (v) => v.endsWith("-esperto-fase");                        // SP dell'esperto nella fase
+const datoEspertoCf = (v) => (conEspertoCf(v) ? "con" : conEspertoFaseCf(v) ? "fase" : "senza");
 const nomeProgettoCf = (pid) => S.cf.dati?.config.nomi[pid] || pid;
 const spCf = (x) => (typeof x === "number" ? new Intl.NumberFormat("it-IT", { maximumFractionDigits: 2 }).format(Math.round(x * 100) / 100) : "—");
 const minimo1 = (valori) => { // il valore più basso, se uno solo
@@ -388,12 +392,14 @@ function vistaCf() { return S.cf.id && S.cf.dati ? vistaEsecuzioneCf() : vistaIn
 function sceltaNuovaCf() {
   const V = S.cf.verifica, N = S.cf.nuova, rmax = V?.ripetizioni_max || 20, minEs = V?.min_esempi ?? 1, minPr = V?.min_progetti ?? 1;
   const progetti = V?.progetti || [];
-  const varianti = VARIANTI_CF.filter((v) => N.storico.includes(conEsempiCf(v) ? "con" : "senza") && N.esperto.includes(conEspertoCf(v) ? "con" : "senza"));
-  const usaEsempi = varianti.some(conEsempiCf), usaEsperto = varianti.some(conEspertoCf);
+  const varianti = VARIANTI_CF.filter((v) => N.storico.includes(conEsempiCf(v) ? "con" : "senza") && N.esperto.includes(datoEspertoCf(v)));
+  const usaEsempi = varianti.some(conEsempiCf), usaEsperto = varianti.some(conEspertoCf), usaEspertoFase = varianti.some(conEspertoFaseCf);
+  const senzaStima = (p) => (usaEspertoFase ? N.fasi.filter((f) => f !== "Construction" && !p.esperto_fasi?.[f]) : [])
+    .map((f) => `mancano gli SP dell'esperto in ${f}`);
   const docStima = ["proposta", "requisiti", "design", "codice"].filter((t) => N.fasi.some((f) => DOCUMENTI_FASE_CF[f].includes(t)));
   const docStorico = ["proposta", "requisiti", "design"].filter((t) => N.fasi.some((f) => DOCUMENTI_FASE_CF[FASE_ESEMPI_CF[f]].includes(t)));
   const mancanti = (p, docs) => docs.filter((t) => !p.documenti[t]).map((t) => `manca il documento ${NOMI_DOC_CF[t]}`);
-  const stato = new Map(progetti.map((p) => [p.id, { stima: [...p.errori, ...mancanti(p, docStima)], storico: [...p.errori, ...(usaEsempi ? mancanti(p, docStorico) : [])] }]));
+  const stato = new Map(progetti.map((p) => [p.id, { stima: [...p.errori, ...mancanti(p, docStima), ...senzaStima(p)], storico: [...p.errori, ...(usaEsempi ? mancanti(p, docStorico) : [])] }]));
   const scelti = N.progetti.filter((pid) => stato.get(pid) && !stato.get(pid).stima.length);
   const storico = progetti.map((p) => p.id).filter((pid) => N.esempi.includes(pid) && !stato.get(pid).storico.length);
   const pochiEsempi = usaEsempi ? scelti.filter((pid) => storico.filter((e) => e !== pid).length < minEs) : [];
@@ -402,14 +408,15 @@ function sceltaNuovaCf() {
   const istruzione = (V?.istruzioni || []).find((x) => x.file === N.istruzioni && x.valido);
   const nome = (pid) => (progetti.find((q) => q.id === pid) || {}).nome || pid;
   const motivo = !N.fasi.length ? "Scegli almeno una fase."
-    : !varianti.length ? "Scegli almeno una variante: con o senza storico, con o senza il finale dell'esperto."
+    : !varianti.length ? "Scegli almeno una variante: con o senza storico, e quale dato dell'esperto dare al modello."
     : scelti.length < minPr ? `Scegli almeno ${minPr === 1 ? "un progetto" : `${minPr} progetti`} da stimare.`
     : pochiEsempi.length ? `Con lo storico ogni progetto da stimare ha bisogno di almeno ${minEs === 1 ? "un progetto" : `${minEs} progetti`} nello storico diversi da sé (manca per ${pochiEsempi.map(nome).join(", ")}).`
     : doppioni.length ? "Due progetti scelti hanno le stesse stime dell'esperto: sono versioni dello stesso progetto, tienine uno solo."
     : !istruzione ? "Scegli un file di istruzioni valido."
     : usaEsperto && !V?.blocco_esperto?.ok ? `Il blocco del risultato dell'esperto non è valido: ${V?.blocco_esperto?.errore || ""}`
+    : usaEspertoFase && !V?.blocco_esperto_fase?.ok ? `Il blocco della stima dell'esperto nella fase non è valido: ${V?.blocco_esperto_fase?.errore || "riavvia l'applicazione"}`
     : !(N.ripetizioni >= 1 && N.ripetizioni <= rmax) ? `Le ripetizioni vanno da 1 a ${rmax}.` : "";
-  return { varianti, usaEsempi, usaEsperto, docStima, docStorico, stato, scelti, storico, pochiEsempi, doppioni, istruzione, motivo, pronto: !motivo, rmax };
+  return { varianti, usaEsempi, usaEsperto, usaEspertoFase, docStima, docStorico, stato, scelti, storico, pochiEsempi, doppioni, istruzione, motivo, pronto: !motivo, rmax };
 }
 
 function vistaInizioCf() {
@@ -440,7 +447,7 @@ function vistaInizioCf() {
   const istruzioni = (V?.istruzioni || []);
   const scelta = (nome, valore, testo) => `<label><input type="checkbox" data-cf-${nome}="${valore}" ${N[nome].includes(valore) ? "checked" : ""}> ${testo}</label>`;
   return `<div class="intestazione"><div><span class="etichetta-sezione">Cross-validation</span><h1>Conteggio per fase</h1>
-      <div class="sotto">In ogni fase, leggendo solo i documenti disponibili in quella fase, quanti SNAP Point per sotto-categoria l'esperto conterà nel software finale? Il modello restituisce elementi e parametri, l'applicazione calcola gli SP con le tabelle dell'APM. Ogni progetto da stimare, a turno, è quello da contare. Concorrenti: l'esperto della stessa fase e la regola base (senza chiamate al modello) e il modello nelle varianti scelte: con o senza lo storico (gli altri progetti, con i documenti della stessa fase e gli SP finali per sotto-categoria) e con o senza il risultato finale dell'esperto del progetto da stimare.</div></div></div>
+      <div class="sotto">In ogni fase, leggendo solo i documenti disponibili in quella fase, quanti SNAP Point per sotto-categoria l'esperto conterà nel software finale? Il modello restituisce elementi e parametri, l'applicazione calcola gli SP con le tabelle dell'APM. Ogni progetto da stimare, a turno, è quello da contare. Concorrenti: l'esperto della stessa fase e la regola base (senza chiamate al modello) e il modello nelle varianti scelte: con o senza lo storico (gli altri progetti, con i documenti della stessa fase e gli SP finali per sotto-categoria) e senza dati dell'esperto del progetto da stimare, con il suo risultato finale oppure con la sua stima nella fase.</div></div></div>
     ${elenco}
     <section class="pannello"><h2>Nuova esecuzione</h2>
       <p class="descrizione">Nella colonna «Da stimare» scegli i progetti da contare: servono gli SP dell'esperto per sotto-categoria in Construction (sono il riferimento) e i documenti delle fasi scelte (Proposal la proposta, Requirements anche i requisiti, Design anche il design, Construction anche il codice). Nella colonna «Storico» scegli i progetti che fanno da esempio e da regola base: possono essere anche progetti che non si stimano; con lo storico servono i loro documenti fino alla fase (in Construction fino al Design, senza codice). Il progetto da contare non è mai nel proprio storico. L'ordine della tabella è l'ordine degli esempi.</p>
@@ -455,9 +462,9 @@ function vistaInizioCf() {
         <fieldset class="campo"><legend>Storico</legend><div class="scelte">
           ${scelta("storico", "senza", "Senza storico")}${scelta("storico", "con", "Con storico (esempi)")}</div>
           <span class="aiuto">Con storico: per ogni progetto dello storico i documenti della stessa fase e gli SP finali dell'esperto per sotto-categoria.</span></fieldset>
-        <fieldset class="campo"><legend>Risultato finale dell'esperto</legend><div class="scelte">
-          ${scelta("esperto", "senza", "Senza")}${scelta("esperto", "con", "Con il risultato finale del progetto da stimare")}</div>
-          <span class="aiuto">Con: il modello riceve anche gli SP finali dell'esperto, per sotto-categoria, del progetto da stimare (blocco <code>&lt;risultato_esperto&gt;</code>, testo in <code>prompt/${esc(V?.blocco_esperto?.file || "risultato_esperto.txt")}</code>)${V?.blocco_esperto && !V.blocco_esperto.ok ? `. <strong class="cv-manca">${esc(V.blocco_esperto.errore)}</strong>` : ""}.</span></fieldset>
+        <fieldset class="campo"><legend>Dato dell'esperto sul progetto da stimare</legend><div class="scelte">
+          ${scelta("esperto", "senza", "Senza")}${scelta("esperto", "con", "Con il risultato finale")}${scelta("esperto", "fase", "Con la stima dell'esperto nella fase")}</div>
+          <span class="aiuto">Con il risultato finale: il modello riceve anche gli SP finali dell'esperto, per sotto-categoria, del progetto da stimare (blocco <code>&lt;risultato_esperto&gt;</code>, testo in <code>prompt/${esc(V?.blocco_esperto?.file || "risultato_esperto.txt")}</code>)${V?.blocco_esperto && !V.blocco_esperto.ok ? `. <strong class="cv-manca">${esc(V.blocco_esperto.errore)}</strong>` : ""}. Con la stima dell'esperto nella fase: al posto degli SP finali riceve quelli stimati dall'esperto nella fase da stimare (testo in <code>prompt/${esc(V?.blocco_esperto_fase?.file || "stima_esperto_fase.txt")}</code>)${V?.blocco_esperto_fase && !V.blocco_esperto_fase.ok ? `. <strong class="cv-manca">${esc(V.blocco_esperto_fase.errore)}</strong>` : ""}.${X.usaEspertoFase && N.fasi.includes("Construction") ? " <strong>In Construction la stima dell'esperto nella fase coincide con il risultato finale.</strong>" : ""}</span></fieldset>
         <label class="campo">Ripetizioni<input type="number" min="1" max="${rmax}" step="1" data-cf-campo="ripetizioni" value="${N.ripetizioni}" style="max-width:7em">
           <span class="aiuto">Da 1 a ${rmax}. Ogni risposta conta, senza voto di maggioranza.</span></label>
         <label class="campo">Istruzioni<select data-cf-campo="istruzioni">${istruzioni.map((x) => `<option value="${esc(x.file)}" ${x.file === N.istruzioni ? "selected" : ""} ${x.valido ? "" : "disabled"}>${esc(x.file)}${x.valido ? (x.manuale ? " · con il manuale ridotto" : " · senza manuale") : " · non valido"}</option>`).join("")}</select>
@@ -642,10 +649,13 @@ function schedaRisultatiCf() {
   const esp = L.esperto_confrontabile;
   const confrEsperto = (v) => (esp && typeof L[`${v}_supera_esperto`] === "boolean" ? voceControllo(L[`${v}_supera_esperto`], `<strong>Il modello ${esc(NOMI_BREVI_CF[v].toLowerCase())} ${L[`${v}_supera_esperto`] ? "supera" : "non supera"} l'esperto della fase</strong>: errore ${pct(S_[v].errore_sottocategorie)} contro ${pct(S_.esperto.errore_sottocategorie)}.`) : "");
   const finaleEsperto = Object.entries(L.finale_esperto || {}).map(([v, x]) => (typeof x.avvicina === "boolean" ? voceControllo(x.avvicina, `<strong>Con il risultato finale dell'esperto il modello ${v === "con" ? "con" : "senza"} esempi ${x.avvicina ? "si avvicina" : "non si avvicina"} al finale</strong>: errore ${pct(x.errore_con)} contro ${pct(x.errore_senza)} senza; migliorano ${x.progetti_migliorati} progetti su ${L.progetti}.`) : "")).join("");
+  const esempiTesto = (v) => (conEsempiCf(v) ? "con" : "senza");
+  const espertoFase = Object.entries(L.esperto_fase || {}).map(([v, x]) => (typeof x.avvicina === "boolean" ? voceControllo(x.avvicina, `<strong>Con la stima dell'esperto nella fase il modello ${esempiTesto(v)} esempi ${x.avvicina ? "si avvicina" : "non si avvicina"} al finale</strong>: errore ${pct(x.errore_con)} contro ${pct(x.errore_senza)} senza; migliorano ${x.progetti_migliorati} progetti su ${L.progetti}.`) : "")).join("");
+  const rispettoFase = Object.entries(L.rispetto_esperto_fase || {}).map(([v, x]) => voceControllo(x.migliorati > x.peggiorati, `<strong>Rispetto alla stima dell'esperto nella fase, il modello ${esempiTesto(v)} esempi che la conosce</strong> migliora ${x.migliorati} progetti, ne lascia uguali ${x.uguali} e ne peggiora ${x.peggiorati} (errore per sotto-categoria).`)).join("");
   const letture = [
     typeof L.leggere_serve === "boolean" ? voceControllo(L.leggere_serve, `<strong>Leggere i documenti ${L.leggere_serve ? "serve" : "non serve"}</strong>: errore del modello senza esempi ${pct(S_.senza.errore_sottocategorie)} contro ${pct(S_.base.errore_sottocategorie)} della regola base.`) : "",
     typeof L.esempi_servono === "boolean" ? voceControllo(L.esempi_servono, `<strong>Gli esempi ${L.esempi_servono ? "servono" : "non servono"}</strong>: errore con esempi ${pct(S_.con.errore_sottocategorie)}, senza ${pct(S_.senza.errore_sottocategorie)}, regola base ${S_.base.progetti ? pct(S_.base.errore_sottocategorie) : "non disponibile"}; migliorano ${L.progetti_migliorati_con_esempi} progetti su ${L.progetti} (ne servono più della metà).`) : "",
-    finaleEsperto, ...R.varianti.map(confrEsperto)].join("");
+    finaleEsperto, espertoFase, ...R.varianti.map(confrEsperto), rispettoFase].join("");
   const esclusi = D.config.progetti.length - n;
   return `${selMisura}${andamento}${schedeFasi}<section class="pannello"><h2>Sintesi, fase ${esc(fase)} · ${esc(R.nomi_misure[mis])}</h2>
       <p class="descrizione">Media dei ${n} progetti confrontabili. Per il modello ogni risposta conta: gli errori sono la media delle ${rip} ripetizioni di ogni progetto; la F1 somma le risposte. Evidenziato l'errore per sotto-categoria più basso.</p>
@@ -654,7 +664,7 @@ function schedaRisultatiCf() {
       <h3 style="margin-top:18px">Lettura secondo il protocollo</h3>
       ${letture ? `<ul class="controllo">${letture}</ul>` : `<p class="tenue">Nessuna lettura del protocollo si applica alle varianti di questa esecuzione.</p>`}
       ${fase === "Construction" ? `<p class="tenue piccolo-testo">In Construction si misura la precisione del conteggio sul codice, non la previsione: si legge a parte.</p>` : esp ? "" : `<p class="tenue piccolo-testo">Confronto con l'esperto della fase non calcolato: l'esperto non ha valori per sotto-categoria in tutti i progetti confrontabili.</p>`}
-      <p class="tenue piccolo-testo">Con pochi progetti i risultati sono descrittivi: non c'è un test di significatività. L'esperto della fase non vedeva gli SP finali degli altri progetti, il modello con esempi sì.${R.varianti.some(conEspertoCf) ? " Nelle varianti con il finale dell'esperto il modello conosce il riferimento del progetto da stimare: l'errore misura quanto se ne discosta, non una previsione." : ""}</p>
+      <p class="tenue piccolo-testo">Con pochi progetti i risultati sono descrittivi: non c'è un test di significatività. L'esperto della fase non vedeva gli SP finali degli altri progetti, il modello con esempi sì.${R.varianti.some(conEspertoCf) ? " Nelle varianti con il finale dell'esperto il modello conosce il riferimento del progetto da stimare: l'errore misura quanto se ne discosta, non una previsione." : ""}${R.varianti.some(conEspertoFaseCf) ? (fase === "Construction" ? " Nelle varianti con l'esperto nella fase, in Construction il modello conosce il riferimento: la stima della fase è il valore finale." : " Nelle varianti con l'esperto nella fase il modello conosce la stima dell'esperto in questa fase, non il finale.") : ""}</p>
       ${scaricamenti}</section>
     ${pannelloRipetizioniCf(F, metodi, rip)}
     ${pannelloProgettiCf(D, F, metodi, tipi, rip)}
@@ -848,7 +858,7 @@ document.addEventListener("change", (ev) => {
     render();
   } else if (el.matches("[data-cf-storico]") || el.matches("[data-cf-esperto]")) {
     const campo = el.matches("[data-cf-storico]") ? "storico" : "esperto", valore = el.dataset[campo === "storico" ? "cfStorico" : "cfEsperto"];
-    N[campo] = ["senza", "con"].filter((x) => (x === valore ? el.checked : N[campo].includes(x)));
+    N[campo] = ["senza", "con", "fase"].filter((x) => (x === valore ? el.checked : N[campo].includes(x)));
     render();
   } else if (el.matches("[data-cf-esempio]")) {
     const pid = el.dataset.cfEsempio;
