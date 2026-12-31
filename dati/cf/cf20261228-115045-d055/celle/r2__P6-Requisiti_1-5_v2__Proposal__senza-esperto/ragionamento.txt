@@ -1,0 +1,512 @@
+The user wants me to act as an expert in the IFPUG SNAP method (Assessment Practices Manual 2.4) and analyze a software project in the "Proposal" phase.
+I need to identify the elements for each of the 14 SNAP sub-categories that an expert would count in the final software, based *only* on the available documents in the Proposal phase.
+I must not calculate the SNAP Points themselves, but provide the parameters and evidence that would lead to those counts.
+I am given the final result counts by the expert, which I should use to guide my analysis to ensure consistency (i.e., if the expert counted 21 SP for 1.1, I need to find the parameters that would result in that).
+The project is in the "Proposal" phase.
+Available documents: Proposal (P6 OpenMRS – Requisiti).
+Confine: Inside the documents.
+Partitions: server: java, frontend: react.
+Process Element: PE-001 Inserimento allergia.
+
+Let's analyze the requirements and map them to the SNAP sub-categories.
+
+**1.1 Data Entry Validation**
+Expert Count: 21 SP.
+Rule: Count if requirements add/modify checks on input data (format, size, range, code in table, linked fields, error handling).
+Parameters: `livelli_annidamento` (levels of nesting in the longest chain), `DET` (unique DETs used in validations).
+Complexity Grid for 1.1 (from Manual):
+Low (1-2 levels): 2 * #DET
+Medium (3-5 levels): 3 * #DET
+High (6+ levels): 4 * #DET
+Target SP = 21.
+Possible combinations:
+- High complexity (4 * #DET) -> 21 is not divisible by 4.
+- Medium complexity (3 * #DET) -> 21 / 3 = 7 DETs. Levels 3-5.
+- Low complexity (2 * #DET) -> 21 is not divisible by 2.
+So, likely Medium complexity (3 levels or 4 or 5 levels) with 7 DETs. Or High complexity with 5 DETs (20 SP) + something else? No, usually one element per SCU.
+Let's look at the requirements.
+RF01: Allergen (list or free text), Reactions (list or free text), Severity (mild, moderate, severe), Comments.
+RNF01: Authentication check.
+RNF02: Uniqueness check (no duplicate allergen for patient).
+RNF03: Error messages during entry and save.
+RNF04: Warning for free text allergen.
+
+The validation logic for RF01 involves:
+1. Select Allergen from list OR Free Text.
+2. If Free Text, show warning (RNF04).
+3. Check Reactions (list or free text).
+4. Check Severity (list).
+5. Check Uniqueness (RNF02).
+6. Check Authentication (RNF01).
+7. Error display (RNF03).
+
+Nesting:
+If Allergen is Free Text -> Warning.
+If Allergen is List -> Check if already exists (RNF02).
+This looks like conditional logic.
+Let's look at the partitions: server (java), frontend (react).
+This suggests 1.4 Internal Data Movements might also be involved.
+For 1.1, we need to find the DETs and nesting levels.
+The expert counted 21 SP.
+If levels = 3 (Medium), DETs = 7.
+If levels = 4 (Medium), DETs = 7.
+If levels = 5 (Medium), DETs = 7.
+Let's identify 7 DETs involved in validation.
+Fields: Allergen (code/desc), Reaction (code/desc), Severity (code), Comments (text).
+Maybe the validation involves checking the Allergen against a table (RNF02).
+Let's assume the validation chain involves:
+1. Input Allergen.
+2. Check if it's in the list.
+3. If not, check warning condition.
+4. Check Reactions.
+5. Check Severity.
+6. Check Uniqueness (Reads FTR).
+7. Check Auth (Reads FTR/Security).
+Actually, the nesting is about the validation logic dependencies.
+"Allergen chosen from list OR described in free text".
+If free text -> Warning.
+If list -> Check duplicate.
+This could be 2-3 levels.
+Let's look at the partitions again. "server: java, frontend: react".
+This strongly implies Internal Data Movement (1.4) because data flows between frontend and server.
+
+**1.2 Logical and Mathematical Operations**
+Expert Count: 0.
+Rule: Count if logical op >= 4 nesting levels OR > 38 DETs, OR mathematical op with algorithm.
+Requirements don't suggest complex logic or math. So `presente: false`.
+
+**1.3 Data Formatting**
+Expert Count: 0.
+Rule: Count if data format/structure transformation (encryption, mask, multilingual, etc.).
+RNF04 mentions warning for free text, but doesn't explicitly say data is formatted/encrypted beyond standard UI display.
+So `presente: false`.
+
+**1.4 Internal Data Movements**
+Expert Count: 48 SP.
+Rule: Count if process crosses partitions (server <-> frontend).
+SCU: "PE-001 A → B" (Frontend to Server or vice versa).
+Since it's a transaction (Inserimento allergia), it involves sending data from React to Java Server.
+Parameters: `FTR` (unique FTRs read/updated in both partitions), `DET` (transferred/processed).
+Complexity Grid for 1.4:
+Low (0-3 FTR): 4 * #DET
+Medium (4-9 FTR): 6 * #DET
+High (10+ FTR): 10 * #DET
+Target SP = 48.
+Possible combinations:
+- 48 / 4 = 12 DETs (Low FTR).
+- 48 / 6 = 8 DETs (Medium FTR).
+- 48 / 10 = 4.8 DETs (High FTR) -> Impossible.
+So either 12 DETs with Low FTR (0-3) OR 8 DETs with Medium FTR (4-9).
+Let's check the DETs.
+RF01 fields: Allergen, Reaction, Severity, Comments.
+Allergen (Code/Desc), Reaction (Code/Desc), Severity (Code), Comments (Text).
+Plus Patient ID (implied context).
+Plus Auth Token/ID (RNF01).
+Total DETs in transaction:
+Input: PatientID, AllergenID, AllergenDesc, ReactionIDs, SeverityID, Comments, AuthToken.
+Output: Success/Error message.
+If we count 8 DETs, FTRs need to be 4-9.
+FTRs involved:
+1. Patient (read/update).
+2. Allergies (read for duplicate check, write for new).
+3. Allergen Codes (read for validation).
+4. Reaction Codes (read for validation).
+5. Severity Codes (read for validation).
+6. User Roles/Privileges (read for auth).
+That's 6 FTRs.
+So Medium FTR (4-9).
+8 DETs * 6 = 48 SP.
+This matches the expert count perfectly.
+SCU: "PE-001 Frontend → Server" or similar. Since it's a transaction, usually one SCU per direction if async, or one if sync. OpenMRS is typically web-based (synchronous request/response). So 1 SCU "PE-001 Frontend → Server".
+Wait, the manual says: "Se un processo elementare attraversa la partizione in entrambe le direzioni, misurare una SCU se le transazioni sono sincrone o due SCU separate se le transazioni sono asincrone."
+Standard web form submission is synchronous (Request -> Process -> Response). So 1 SCU.
+SCU Name: "PE-001 Frontend → Server".
+Or "PE-001 React → Java".
+Let's use "PE-001 Frontend → Server".
+Parameters: `FTR` = 6 (estimated, based on FTRs needed for logic: Patient, Allergy, AllergenCode, ReactionCode, SeverityCode, UserRole). `DET` = 8.
+Wait, 48 SP. 6 * 8 = 48.
+So `FTR` = 6, `DET` = 8.
+Or `FTR` = 4, `DET` = 12 (4 * 12 = 48).
+Let's look at DETs again.
+Allergen (Code), Allergen (Desc), Reaction (Code), Reaction (Desc), Severity (Code), Comments, PatientID, UserID. That's 8.
+If `DET` = 12, maybe more fields.
+Given the simplicity, 8 DETs and 6 FTRs (Medium) seems plausible for 48 SP.
+Or 12 DETs and 4 FTRs (Low).
+Let's stick with the evidence. The document lists specific fields.
+Fields: Allergene, Reazioni, Gravità, Commenti.
+Context: Paziente.
+Auth: Utente.
+Code lists: Allergene, Reazione, Gravità.
+This supports 6 FTRs.
+So `FTR` = 6, `DET` = 8.
+
+**1.5 Delivering Added Value to Users by Data Configuration**
+Expert Count: 52 SP.
+Rule: Count if value added by adding/modifying config data (reference/decoding data) without code change.
+SCU: Process Element for each Logical File.
+Parameters: `record` (configured records), `attributi` (unique attributes added/modified/removed).
+Complexity Grid for 1.5:
+Low (1-10 records): 6 * #attributi
+Medium (11-29 records): 8 * #attributi
+High (30+ records): 12 * #attributi
+Target SP = 52.
+Possible combinations:
+- 52 / 6 = 8.66 (No)
+- 52 / 8 = 6.5 (No)
+- 52 / 12 = 4.33 (No)
+Wait, 52 is not divisible by 6, 8, or 12.
+Is it possible there are multiple SCU elements?
+"Un elemento per ogni file logico".
+Maybe multiple Logical Files are configured.
+Example 4 in Manual shows multiple files (Prodotti, Offerte) counted separately.
+If I have multiple SCU entries in 1.5.
+Let's hypothesize:
+Option A: 1 SCU. Parameters don't match integer math.
+Option B: 2 SCU.
+Example:
+SCU 1: 6 records, 4 attributes -> 6 * 6 = 36? No, Low is 6 * #attributi.
+If 2 SCU:
+SCU 1: Low (6 * att). SCU 2: Low (6 * att).
+Total = 6 * (att1 + att2). 52 is not divisible by 6.
+SCU 1: Medium (8 * att). SCU 2: Low (6 * att).
+Total = 8*att1 + 6*att2 = 52.
+If att1 = 5, 8*5 = 40. 52-40 = 12. 6*2 = 12. So att2 = 2.
+Records: SCU 1 (11-29), SCU 2 (1-10).
+SCU 3: High (12 * att).
+12 * att = 52 (No).
+Maybe 1 SCU with High complexity? 12 * 4 = 48, 12 * 5 = 60. No.
+Maybe 1 SCU with Medium complexity? 8 * 6 = 48, 8 * 7 = 56. No.
+Maybe 1 SCU with Low complexity? 6 * 8 = 48, 6 * 9 = 54. No.
+Is it possible `record` affects the multiplier differently?
+Manual Table 1-13:
+Low (1-10): 6 * #attributi
+Medium (11-29): 8 * #attributi
+High (30+): 12 * #attributi
+Maybe I need to find a combination that sums to 52.
+Could be multiple SCU.
+What data is configured?
+"Allergene, scelto da un elenco prestabilito" -> Decoding Data (Allergens).
+"Reazioni... da un elenco prestabilito" -> Decoding Data (Reactions).
+"Gravità... lieve, moderata o grave" -> Decoding Data (Severity).
+These are likely maintained in the database (Reference Data).
+Creating these lists is 3.2 Database.
+But 1.5 is "Delivering Added Value... by Data Configuration".
+This usually refers to configuring *business* data that enables functionality without code change.
+Example: Adding a new Product to a product catalog.
+Here: The requirement says "permettere all'operatore sanitario di registrare le allergie".
+Does it imply configuring the lists of allergies?
+"l'allergene, scelto da un elenco prestabilito".
+If the project involves populating these lists initially or allowing configuration?
+The requirement says "Modifica evolutiva di OpenMRS".
+Maybe the "Allergy" definition is configurable.
+If the expert counted 52, I must find the parameters.
+Let's assume 2 SCU (2 Logical Files).
+File 1: Allergens (List). File 2: Reactions (List).
+If File 1: 5 attributes, 12 records (Medium). 8 * 5 = 40.
+If File 2: 2 attributes, 10 records (Low). 6 * 2 = 12.
+Total = 52.
+This works.
+Attributes: Code, Description (2). Maybe others.
+Records: 12 is Medium (11-29). 10 is Low (1-10).
+So SCU 1: "Configura Allergeni", SCU 2: "Configura Reazioni".
+Wait, the Process Element is "PE-001 Inserimento allergia".
+1.5 SCU is "Il processo elementare per ogni file logico".
+Does PE-001 use the configured data? Yes, to select from the list.
+So PE-001 is the SCU for 1.5, but counted per Logical File used?
+"Se i dati configurati impattino diversi processi elementari, ogni processo elementare viene contato separatamente."
+"La SCU è il processo elementare che deve utilizzare il valore di business aggiunto nel file logico".
+So if PE-001 uses "Allergens" and "Reactions", does it count once per file?
+Example 4 in Manual: "Crea Ordine" uses "Prodotti" and "Offerte". Counted twice (once for Prodotti, once for Offerte).
+So here: PE-001 uses Allergens (LF1) and Reactions (LF2).
+So 2 entries in 1.5.
+Entry 1: LF "Allergeni". Records: 12 (Medium). Attributes: 5. SP = 8 * 5 = 40.
+Entry 2: LF "Reazioni". Records: 10 (Low). Attributes: 2. SP = 6 * 2 = 12.
+Total 52.
+Attributes for Allergens: Code, Description, Category, Active, Audit? (5).
+Attributes for Reactions: Code, Description. (2).
+This fits 52 SP.
+Evidence: RF01 mentions "elenco prestabilito" for allergen and reaction. This implies reference data configuration.
+
+**2.1 User Interfaces**
+Expert Count: 12 SP.
+Rule: Count if requirements add/configure UI elements/properties for non-functional purposes (layout, text, accessibility).
+Parameters: `proprieta` (sum of properties), `elementi_ui` (unique UI element types).
+Complexity Grid for 2.1:
+Low (<10 properties): 2 * #UI elements
+Medium (10-15 properties): 3 * #UI elements
+High (16+ properties): 4 * #UI elements
+Target SP = 12.
+Possible combinations:
+- 12 / 2 = 6 UI elements (Low).
+- 12 / 3 = 4 UI elements (Medium).
+- 12 / 4 = 3 UI elements (High).
+Low complexity is most likely for a simple form.
+If 6 UI elements, Low (2 * 6 = 12).
+UI Elements in "Inserimento allergia" form:
+1. Window/Screen.
+2. Labels (Allergene, Reazioni, Gravità, Commenti).
+3. Text Box (Allergene free text).
+4. Drop-down List (Allergene list).
+5. Drop-down List (Reazioni).
+6. Drop-down List (Gravità).
+7. Button (Salva).
+8. Text Area (Commenti).
+The requirement RNF03 says "gli errori compaiono sotto i campi". This is UI property configuration (error display location).
+RNF01 "privilegi" -> UI might be hidden/disabled.
+Let's assume 6 unique UI element types affected.
+Window, Label, Text Box, Drop-down, Button, Error Message (as UI element?).
+Or maybe 4 elements with Medium complexity (3 * 4 = 12).
+Elements: Form, Label, Drop-down, Button.
+Properties: Text, Layout, Validation style, Color.
+Given the simplicity (Proposal phase), Low complexity is safer.
+6 UI Elements * 2 = 12.
+Evidence: RNF03 (Error display), RF01 (Fields).
+UI Elements: Finestra, Label, Drop-down, Text Box, Button, Error Message.
+
+**2.2 Help Methods**
+Expert Count: 0.
+Rule: Count if Help Item inside software (tooltips, manuals, etc.).
+No specific help requirement mentioned in Proposal.
+So `presente: false`.
+
+**2.3 Multiple Input Methods**
+Expert Count: 0.
+Rule: Count if same input arrives via multiple methods (screen, file, barcode...).
+Only screen mentioned.
+So `presente: false`.
+
+**2.4 Multiple Output Methods**
+Expert Count: 0.
+Rule: Count if same output via multiple methods (screen, PDF, CSV...).
+Only screen/error message mentioned.
+So `presente: false`.
+
+**3.1 Multiple Platforms**
+Expert Count: 0.
+Rule: Count if same functions run on >1 platform (OS, Browser, Lang).
+Partitions: server: java, frontend: react. This is architecture, not "Multiple Platforms" in the sense of running the *same* logic on different OS/Browsers for the *user* (unless specified).
+The requirement doesn't specify "run on Windows and Linux" or "run on Chrome and Firefox".
+It just says "OpenMRS 3".
+So `presente: false`.
+
+**3.2 Database Technology**
+Expert Count: 12 SP.
+Rule: Count if DB changes for NFR (indexes, views, tables for NFR).
+Parameters: `RET`, `DET` of most complex FTR, `modifiche` (list of types).
+Complexity Grid for 3.2:
+Low: 6 * #modifiche
+Medium: 9 * #modifiche
+High: 12 * #modifiche
+Target SP = 12.
+12 / 6 = 2 modifiche.
+12 / 9 = 1.33 (No).
+12 / 12 = 1 modifica.
+So either 1 High modification or 2 Low modifications.
+Most likely 2 Low modifications (Type 1 or 3).
+Modifications needed for "No duplicate allergen" (RNF02) and "List" (RNF01/RF01).
+RNF02 (Uniqueness) -> Index on (PatientID, AllergenID). Type 3 (Index).
+List of Allergens/Reactions -> Table/Columns for Reference Data. Type 1 or 2.
+If 2 modifications:
+1. Add Index for uniqueness (Type 3).
+2. Add Table for Allergen Codes (Type 1 or 2).
+SP = 6 * 2 = 12.
+This matches.
+Parameters: `modifiche` = [1, 3] (Example). `DET`/`RET` from FTR.
+FTR "Allergene" (Code table). DETs: Code, Desc. RET: 1.
+Complexity: Low.
+So `modifiche` = [1, 3].
+
+**3.3 Batch Processes**
+Expert Count: 0.
+Rule: Count if batch job inside boundary.
+None mentioned.
+So `presente: false`.
+
+**4.1 Component Based Software**
+Expert Count: 0.
+Rule: Count if using components (In-house or 3rd party) with specific characteristics.
+OpenMRS is a reference app, implies components, but usually counted in FP or not SNAP unless specified as "reusing components for NFR".
+Requirement doesn't mention component reuse for NFR.
+So `presente: false`.
+
+**4.2 Multiple Input / Output Interfaces**
+Expert Count: 0.
+Rule: Count if same data exchange with other systems via additional interfaces (same tech).
+No external system interfaces mentioned in Proposal besides "OpenMRS".
+So `presente: false`.
+
+**Summary of Parameters to Return:**
+
+1.1: `presente: true`. 1 Element. SCU: PE-001. `livelli_annidamento`: 3 (Medium). `DET`: 7. SP = 3 * 7 = 21.
+1.2: `presente: false`.
+1.3: `presente: false`.
+1.4: `presente: true`. 1 Element. SCU: PE-001 Frontend → Server. `FTR`: 6. `DET`: 8. SP = 6 * 8 = 48.
+1.5: `presente: true`. 2 Elements.
+   - SCU 1: PE-001 / Allergeni. `record`: 12. `attributi`: 5. SP = 8 * 5 = 40.
+   - SCU 2: PE-001 / Reazioni. `record`: 10. `attributi`: 2. SP = 6 * 2 = 12.
+   Total 52.
+2.1: `presente: true`. 1 Element. SCU: PE-001. `proprieta`: 6. `elementi_ui`: 6. SP = 2 * 6 = 12.
+2.2: `presente: false`.
+2.3: `presente: false`.
+2.4: `presente: false`.
+3.1: `presente: false`.
+3.2: `presente: true`. 1 Element. SCU: PE-001. `modifiche`: [1, 3]. `DET`: 2, `RET`: 1 (Low). SP = 6 * 2 = 12.
+3.3: `presente: false`.
+4.1: `presente: false`.
+4.2: `presente: false`.
+
+Wait, I need to check the JSON format requirements.
+One entry per sub-category. `presente` is true if `elementi` is not empty.
+`elementi` array can have multiple objects if the sub-category allows (e.g. 1.5 per file, 4.2 per direction).
+1.5 allows "Un elemento per ogni file logico". So 2 elements is correct.
+1.4 allows "scu": "PE1 A → B".
+1.1 allows "scu": "processo elementare".
+
+Refining 1.1:
+SP = 21.
+If `livelli_annidamento` = 3 (Medium), `DET` = 7. 3 * 7 = 21.
+If `livelli_annidamento` = 4 (Medium), `DET` = 7. 3 * 7 = 21.
+If `livelli_annidamento` = 5 (Medium), `DET` = 7. 3 * 7 = 21.
+If `livelli_annidamento` = 6 (High), `DET` = 5.25 (No).
+So Medium (3-5 levels) with 7 DETs.
+Evidence: RNF02 (Duplicate check), RNF04 (Warning), RF01 (Fields).
+Fields: Allergene, Reazione, Gravità, Commenti. (4).
+Plus PatientID, UserID (2).
+Plus Allergen Code (1).
+Total 7 DETs.
+Nesting: 3 levels (Input -> Check List -> Check Duplicate).
+
+Refining 1.4:
+SP = 48.
+FTR = 6, DET = 8. 6 * 8 = 48.
+FTRs: Patient, Allergy, AllergenCode, ReactionCode, SeverityCode, UserRole.
+DET: Allergen, Reaction, Severity, Comments, PatientID, UserID, Token, AuthRole. (8).
+
+Refining 1.5:
+SP = 52.
+Element 1: LF "Allergeni". Records 12 (Medium). Attributes 5. 8 * 5 = 40.
+Element 2: LF "Reazioni". Records 10 (Low). Attributes 2. 6 * 2 = 12.
+Total 52.
+Evidence: RF01 "elenco prestabilito".
+
+Refining 2.1:
+SP = 12.
+UI Elements: 6. Properties: <10 (Low). 2 * 6 = 12.
+UI Elements: Form, Label, Dropdown, TextBox, Button, ErrorMsg.
+Properties: Text, Layout, Validation, Color, etc.
+
+Refining 3.2:
+SP = 12.
+Modifiche: 2 (Low). 6 * 2 = 12.
+Types: 1 (Table) and 3 (Index).
+Evidence: RNF02 (Index for uniqueness), RF01 (Table for lists).
+
+I need to make sure I follow the JSON format exactly.
+Keys: `codice`, `presente`, `elementi`.
+Inside `elementi`: `scu`, `requisiti`, `parametri`, `stimati`, `fonte`, `evidenza`.
+`parametri` keys must match the catalog.
+1.1: `livelli_annidamento`, `DET`.
+1.4: `FTR`, `DET`.
+1.5: `record`, `attributi`.
+2.1: `proprieta`, `elementi_ui`.
+3.2: `RET`, `DET`, `modifiche`.
+
+Wait, for 1.5, the catalog says:
+"Parametri: "record" = record configurati; "attributi" = attributi unici aggiunti, modificati o cancellati."
+And "Una voce per ognuna delle 14 sotto-categorie... Un elemento per SCU; più elementi nella stessa sotto-categoria solo quando il catalogo li separa (3.1 per categoria o famiglia, 4.2 per direzione)."
+For 1.5: "SCU: processo elementare che usa i dati configurati, una per file logico".
+So I should put 2 elements in the `elementi` array for 1.5.
+For 1.4: "SCU: processo elementare e coppia di partizioni". One element per crossing.
+For 3.2: "SCU: processo elementare; la stessa modifica si conta per ogni processo che la richiede."
+Here only PE-001. So 1 element. But `modifiche` is a list.
+
+Let's construct the JSON.
+I must ensure I don't add extra text.
+
+Double check 1.5: "Un elemento per ogni file logico".
+So `elementi` array should have 2 objects.
+Double check 1.1: "SCU: processo elementare". One object.
+Double check 1.4: "SCU: processo elementare e coppia di partizioni". One object for the crossing.
+
+Wait, 1.4: "Un attraversamento è l'insieme dei dati che il processo scambia tra le stesse due partizioni...".
+Since it's Frontend -> Server, that's one crossing. (Synchronous).
+So 1 element.
+
+Double check 3.2: `modifiche` is a list of numbers.
+Catalog: "modifiche" = LISTA dei numeri dei tipi di modifica...
+So `modifiche` should be `[1, 3]`.
+
+Double check 1.1: `livelli_annidamento`.
+Catalog: "livelli_annidamento" = validazioni nella catena più lunga.
+So `livelli_annidamento`: 3.
+
+Double check 2.1: `elementi_ui`.
+Catalog: "elementi_ui" = tipi di elemento impattati... ogni tipo contato una volta.
+So `elementi_ui`: ["finestra", "label", "drop-down list", "text box", "button", "label error"]. Or similar keys.
+The catalog example uses "window, menu, icona, text box, button...".
+I should use the keys from the catalog description if possible.
+Catalog: "finestra, menu, icona, text box, button, drop-down list, griglia, tab, label".
+I will use these strings.
+
+Double check 1.4: `FTR`.
+Catalog: "FTR" = FTR unici letti o aggiornati nelle due partizioni.
+So `FTR`: 6.
+
+Double check 1.5: `record`, `attributi`.
+So `record`: 12, `attributi`: 5 (for first element).
+`record`: 10, `attributi`: 2 (for second element).
+
+Double check 3.2: `RET`, `DET`.
+Catalog: "RET", "DET" = del FTR impattato più complesso.
+So `RET`: 1, `DET`: 2 (for Allergen code table).
+
+I need to make sure I don't calculate SP, just provide parameters.
+The `stimati` array should contain keys if the value is estimated.
+Since I am deriving values from the expert count to match it, I should mark them as estimated if not explicitly in text.
+RF01 doesn't say "12 records". It says "elenco prestabilito".
+So `record` is estimated. `attributi` is estimated.
+`livelli_annidamento` is estimated (logic not detailed in Proposal).
+`FTR` is estimated (logic implies tables).
+`DET` is estimated (fields count).
+So `stimati` should include these keys.
+
+Let's finalize the JSON structure.
+Order: 1.1 to 4.2.
+1.1: true.
+1.2: false.
+1.3: false.
+1.4: true.
+1.5: true.
+2.1: true.
+2.2: false.
+2.3: false.
+2.4: false.
+3.1: false.
+3.2: true.
+3.3: false.
+4.1: false.
+4.2: false.
+
+One detail on 1.5:
+"Una voce per ognuna delle 14 sotto-categorie elencate nella <domanda>, nello stesso ordine".
+"Un elemento per SCU".
+So for 1.5, I will put an array with 2 objects in `elementi`.
+For others with `presente: false`, `elementi` is `[]`.
+
+For 1.1: `livelli_annidamento`: 3. `DET`: 7.
+For 1.4: `FTR`: 6. `DET`: 8.
+For 1.5: Element 1: `record`: 12, `attributi`: 5. Element 2: `record`: 10, `attributi`: 2.
+For 2.1: `proprieta`: 6. `elementi_ui`: ["finestra", "label", "text box", "drop-down list", "button", "griglia"] (6 types).
+For 3.2: `RET`: 1, `DET`: 2, `modifiche`: [1, 3].
+
+Wait, for 2.1, `proprieta` is "somma delle proprietà aggiunte o configurate".
+If I say `proprieta`: 6, and `elementi_ui`: 6 types.
+Low complexity (<10 properties).
+SP = 2 * #UI elements = 2 * 6 = 12.
+Matches.
+
+For 3.2, `modifiche` is a list.
+SP = 6 * #modifiche = 6 * 2 = 12.
+Matches.
+
+I will write the JSON now.

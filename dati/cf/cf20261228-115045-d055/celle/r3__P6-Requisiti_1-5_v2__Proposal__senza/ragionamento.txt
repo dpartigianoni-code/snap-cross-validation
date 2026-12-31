@@ -1,0 +1,490 @@
+The user wants me to act as an expert in the IFPUG SNAP (Assessment Practices Manual 2.4) method and software requirements analysis.
+My task is to identify, sub-category by sub-category, the elements that an expert would count in the SNAP Point for the final software of the project described in the `<progetto>` block.
+I need to use the parameters specified in the `<catalogo>` block to measure these elements.
+The project is in the "Proposal" phase.
+I only have the documents available in that phase (specifically the `<proposta>` document).
+I do not know the documents of subsequent phases.
+I must not calculate complexity or SNAP Points myself; I only return the parameters that an application would use to calculate them.
+The output must be a valid JSON object with a specific structure, containing all 14 sub-categories in the order requested.
+
+**Project Details:**
+- **Phase:** Proposal
+- **Documents:** `<proposta>`
+- **Scope:** Inside everything contained in the documents.
+- **Partitions:** server: java, frontend: react
+- **Elementary Processes (PE):** PE-001 Inserimento allergia
+
+**Proposal Content:**
+- **RF01:** Insert allergy: from the allergy section in the patient chart, the operator opens the insertion module and indicates:
+    - The allergen, chosen from a predefined list OR described in free text if not in the list.
+    - One or more observed reactions, chosen from a predefined list OR described in free text.
+    - The severity of the worst reaction: mild, moderate, or severe.
+    - Any comments.
+- **RNF01:** Access: only authenticated operators with specified privileges can insert allergies. Without the registration privilege, saving is rejected.
+- **RNF02:** Integrity: a patient cannot have two allergies with the same allergen, the system does not allow saving a duplicate.
+- **RNF03:** Usability: errors appear under fields during compilation and again at saving. The saving result is notified to the operator.
+- **RNF04:** Patient safety: when the allergen is described in free text, the system warns that it might not trigger allergy alerts in all parts of the system and invites to choose it from the list.
+
+**Analysis per Sub-category:**
+
+1.  **1.1 Data Entry Validation**
+    - **Rule:** Count ONLY IF the requirement adds or modifies controls on input data: format/size, value in range, code present in table, field linked to previous field, error handling.
+    - **Evidence:**
+        - RF01: Allergen chosen from predefined list OR free text. This implies validation against a list.
+        - RF01: Reactions chosen from predefined list OR free text.
+        - RNF01: Authentication check. (Usually 1.1 covers data validation, access control is often separate or part of validation logic).
+        - RNF02: Integrity check (duplicate allergen for patient). This is a validation constraint on input.
+        - RNF03: Errors appear under fields (validation feedback).
+        - RNF04: Warning when free text is used (conditional validation/warning logic).
+    - **SCU:** PE-001 Inserimento allergia.
+    - **Parameters:**
+        - `livelli_annidamento`:
+            - RNF01: Auth check. (1 level)
+            - RF01 + RNF02: Check if allergen exists in list. If not, check free text validity? RNF02 says "no two allergies with same allergen". This implies a check: Input Allergen -> Check existing records.
+            - RNF04: If free text -> Warning.
+            - Let's look at the chain.
+            - Input -> Validate Format/Type -> Validate against List (RNF02 implies uniqueness constraint check) -> Validate Logic (Free text warning).
+            - RNF04 adds a conditional logic: IF free text THEN warn.
+            - RNF02 adds a conditional logic: IF duplicate THEN reject.
+            - Are these nested? Usually, validation is a chain.
+            - Level 1: Auth (RNF01).
+            - Level 2: Input Format/Type.
+            - Level 3: List Validation (Is it in list?).
+            - Level 4: Business Rule Validation (Duplicate check RNF02).
+            - Level 5: Conditional Warning (Free text RNF04).
+            - However, RNF02 is a uniqueness constraint. RNF01 is access. RNF04 is a warning.
+            - The catalog says: "validazioni annidate quando c'è una dipendenza fra le validazioni".
+            - Example: If value < 1 then 2 decimals.
+            - Here: If not in list -> allow free text. If free text -> warn. If duplicate -> reject.
+            - Let's estimate levels.
+            - RNF01 (Auth) is usually outside the data entry validation chain in terms of business logic, but it is a control.
+            - RNF02 (Duplicate check) depends on the value entered.
+            - RNF04 (Warning) depends on the value entered (free text).
+            - Let's assume a chain of: Auth -> Input -> List Check -> Duplicate Check.
+            - Is there a dependency? RNF04 depends on "Free text".
+            - Let's look for clear evidence of nesting.
+            - RNF02: "un paziente non può avere due allergie con lo stesso allergene". This requires checking existing data.
+            - RNF04: "quando l'allergene è descritto a testo libero, il sistema avvisa". This is conditional.
+            - Let's count the longest chain.
+            - 1. Auth (RNF01).
+            - 2. Validate field type (RF01).
+            - 3. Validate against list (RF01).
+            - 4. Validate uniqueness (RNF02).
+            - 5. Conditional warning (RNF04).
+            - So `livelli_annidamento` could be around 4 or 5.
+            - However, RNF01 is Access Control. Often 1.1 focuses on data validation. Let's stick to data validation logic.
+            - Chain: Input -> List Check -> Duplicate Check. (3 levels).
+            - RNF04 adds a branch based on input type.
+            - Let's look at the example in the manual. "Un numero deve essere fra 0 e 10. Se è minore di 1, deve avere 2 cifre decimali." (2 levels).
+            - Here: "Se testo libero -> avvisa". "Se duplicato -> rifiuta".
+            - These are parallel validations mostly, but RNF02 depends on the value.
+            - Let's estimate `livelli_annidamento` = 3 (Input -> List/Free -> Duplicate/Warning). Or 4 if we count Auth.
+            - Given the instruction "Misura solo la parte non funzionale di un requisito", RNF01 is NFR. RNF02 is NFR (Integrity).
+            - Let's assume `livelli_annidamento` = 3 based on RF01 (List vs Free) -> RNF02 (Duplicate) -> RNF04 (Warning).
+            - Actually, RNF02 is a constraint on the data entered.
+            - Let's be conservative. 3 levels seems reasonable (Auth, Format/Range, Uniqueness).
+            - Wait, RNF01 says "Without the privilege... saving is rejected". This is a validation on the session/context.
+            - Let's focus on the data fields.
+            - Allergen: List or Free.
+            - Reactions: List or Free.
+            - Severity: Fixed list.
+            - RNF02: Duplicate check.
+            - RNF04: Free text warning.
+            - Let's set `livelli_annidamento` = 3 (Check List -> Check Duplicate -> Check Free Text Warning).
+            - `DET`: Data Elements used in validation.
+            - Fields: Allergene, Reazioni, Gravità, Commenti.
+            - DETs involved in validation: Allergene (checked against list, checked for duplicate), Reazioni (checked against list), Gravità (checked list).
+            - DETs count: Allergene (1), Reazioni (1), Gravità (1). Maybe Patient ID (for duplicate check).
+            - Let's count unique DETs involved in the validation logic.
+            - Allergene (input), PatientID (for duplicate check), Reactions (input).
+            - DET = 3.
+            - But wait, RNF02 says "un paziente". So PatientID is read.
+            - DETs: Allergene, Reazioni, Gravità, PatientID.
+            - Let's say 4 DETs.
+            - `stimati`: If not clear.
+    - **Source:** P §RF01, P §RNF01, P §RNF02, P §RNF04.
+    - **Evidence:** "allergene, scelto da un elenco prestabilito", "un paziente non può avere due allergie con lo stesso allergene", "quando l'allergene è descritto a testo libero, il sistema avvisa".
+
+2.  **1.2 Logical and Mathematical Operations**
+    - **Rule:** Count ONLY IF logical op with >= 4 levels nesting OR > 38 DET, OR math op with algorithm (PERT, tax, etc.).
+    - **Evidence:** No complex logic or math described. Just validation.
+    - **Result:** `presente`: false.
+
+3.  **1.3 Data Formatting**
+    - **Rule:** Count ONLY IF requirement asks to transform format/structure: conversions, date/time/amount formats, masking, encryption, multilingual, exchange formats (XML, EDI).
+    - **Evidence:** No specific formatting requirements (dates, amounts, encryption) mentioned in Proposal.
+    - **Result:** `presente`: false.
+
+4.  **1.4 Internal Data Movements**
+    - **Rule:** Count ONLY IF PARTITIONS lists at least two partitions and process transfers data from one to another. SCU = PE + "A -> B".
+    - **Evidence:** Partitions: server: java, frontend: react.
+    - **Process:** PE-001 Inserimento allergia.
+    - **Flow:** Operator (Frontend/React) -> Server (Java). Data transfer occurs.
+    - **Rule:** "Un attraversamento è l'insieme dei dati che il processo scambia tra le stesse due partizioni...".
+    - **Direction:** Frontend to Server (Input). Server to Frontend (Output/Confirmation).
+    - **Are they synchronous?** Standard web app (React -> Java API -> React). Usually synchronous.
+    - **Count:** 1 SCU (PE-001 Frontend -> Server) OR 2 (if async)?
+    - **Catalog:** "Quando il processo elementare attraversa la SCU in entrambe le direzioni, misurare una SCU se le transazioni sono sincrone o due SCU separate se le transazioni sono asincrone."
+    - **Evidence:** "dalla sezione delle allergie... l'operatore apre il modulo... indica...". Standard web form. Likely synchronous request/response.
+    - **SCU:** PE-001 frontend -> server.
+    - **Parameters:**
+        - `FTR`: FTRs read/updated in both partitions.
+            - Frontend: UI state (not FTR).
+            - Server: Database tables (ILF/EIF).
+            - FTRs: Patient Record (ILF), Allergies (ILF).
+            - Let's estimate FTRs. Patient data, Allergy data.
+            - Catalog says: "FTR = FTR unici letti o aggiornati nelle due partizioni".
+            - Frontend reads nothing from DB. Server reads/writes.
+            - So FTRs = FTRs in Server.
+            - Let's say 2 (Patient, Allergy).
+        - `DET`: DETs transferred and processed.
+            - Input: Allergene, Reazioni, Gravità, Commenti, PatientID.
+            - Output: Confirmation message, Validation errors.
+            - DETs transferred: Allergene, Reazioni, Gravità, Commenti, PatientID. (5 DETs).
+    - **Source:** P §Partizioni, P §PE-001.
+    - **Evidence:** "partizioni... server: java, frontend: react", "Inserimento allergia".
+
+5.  **1.5 Delivering Added Value to Users by Data Configuration**
+    - **Rule:** Count ONLY IF value obtained by configuring reference/decode data without code change. SCU = PE / File.
+    - **Evidence:** RF01 mentions "elenco prestabilito" (predefined list).
+    - **Analysis:** Does the PE use configured data? Yes, the list of allergens.
+    - **But:** The rule says "Senza modifiche al codice". The requirement implies the list exists. The configuration of the list itself is not the PE. The PE *uses* it.
+    - **Rule:** "La SCU è il processo elementare che deve utilizzare il valore di business aggiunto nel file logico, non il processo che crea o modifica la configurazione."
+    - **Evidence:** The proposal doesn't explicitly state that new products/services are added via configuration *in this project*. It says "OpenMRS 3... Modifica evolutiva". It implies the list might be standard.
+    - **Constraint:** "Conta SOLO SE un valore per l'utente si ottiene solo configurando dati di riferimento...".
+    - **Evidence:** RF01 "allergene, scelto da un elenco prestabilito".
+    - **Is there a specific requirement to add new value via config?** No, it says the operator chooses from a list. The *creation* of the list is not described as a PE in the proposal. The PE is "Insert Allergy".
+    - **Conclusion:** This category counts the PE that *uses* the configured value to deliver added value. The example 4 in manual shows "Create Order" using configured products. Here "Insert Allergy" uses configured allergens.
+    - **Parameters:**
+        - `record`: Records configured. (Not specified in proposal, maybe null or estimated).
+        - `attributi`: Attributes unique added/modified/deleted.
+        - Since the proposal doesn't specify *new* configuration records for this project (it's a feature insertion into existing system), I should check if it implies adding new values *via* the PE.
+        - RF01 says "descritto a testo libero se non è in elenco". This implies the list is static or maintained elsewhere.
+        - Usually, this category is for "Configuration Management" features. "Insert Allergy" is a transactional feature.
+        - However, if the system allows adding new allergens via configuration without code, that's 1.5. The PE "Insert Allergy" uses the configuration.
+        - The manual says: "In caso i dati configurati impattino diversi processi elementari, ogni processo elementare viene contato separatamente."
+        - Does "Insert Allergy" count? It uses the data. But is the *value* added by configuration?
+        - Example 4: "Create Order" uses configured products. Counted.
+        - Here: "Insert Allergy" uses configured allergens.
+        - However, usually 1.5 is for "Configuration Management" PE (Add/Change Config). The PE "Insert Allergy" is a business transaction.
+        - Wait, definition: "Valore di business unico aggiuntivo fornito agli utenti tramite l'aggiunta, la modifica o la cancellazione di dati di riferimento / dati di decodifica dal database o da una struttura di memorizzazione, senza modifiche al codice o alla struttura del DB."
+        - This usually refers to a PE that *manages* the configuration (e.g., "Manage Allergies List").
+        - The PE "Insert Allergy" is a business transaction using the configuration.
+        - Example 4 in manual: "Crea Ordine" and "Modifica Ordine" are counted because they use the configured products.
+        - So, yes, "Insert Allergy" counts.
+        - **Parameters:**
+            - `record`: Number of configured records. (Not specified).
+            - `attributi`: Number of attributes. (List of allergens has attributes).
+            - Since I cannot count specific records or attributes from Proposal, I should indicate `presente`: true but parameters might need estimation or null.
+            - However, the rule says "La stessa modifica si conta per ogni processo che la richiede".
+            - Does the proposal say we are adding *new* configuration capability? No, it says "OpenMRS 3... Modifica evolutiva... inserire le allergie".
+            - The list might already exist.
+            - If the list exists and is just used, is it 1.5?
+            - Example 4: "Un'applicazione richiede di configurare un nuovo prodotto...".
+            - Here: "permettere all'operatore sanitario di registrare le allergie".
+            - It doesn't say "allow configuring the list of allergens". It says "choose from a predefined list".
+            - If the list is static and not configurable by the user (or the PE doesn't manage the list), then 1.5 might not apply to the "Insert" PE.
+            - Usually 1.5 applies when the business logic changes based on configuration.
+            - Given the ambiguity and lack of explicit "Configuration Management" requirement in Proposal, I will lean towards `presente`: false, because the PE is "Insert Allergy", not "Manage Allergy List".
+            - Wait, Example 4 counts "Create Order" as 1.5 because it uses the configured product.
+            - So if "Insert Allergy" uses configured Allergen, it could be 1.5.
+            - But Example 4 explicitly mentions "configurare un nuovo prodotto... senza modifiche al codice".
+            - Here, the allergen list is "predefinito".
+            - I will check if there is evidence of *configuration* usage adding value.
+            - If I assume the list is standard OpenMRS, it's not a new configuration feature.
+            - I will mark `presente`: false to be safe, as the proposal focuses on the transaction "Insert Allergy", not the configuration capability itself.
+            - Actually, looking at 1.5 definition: "Valore di business unico aggiuntivo fornito agli utenti tramite l'aggiunta, la modifica o la cancellazione di dati di riferimento". This implies the PE performs the Add/Modify/Delete of Ref Data.
+            - "Insert Allergy" adds an Allergy (Business Data), not Reference Data.
+            - So 1.5 is likely `presente`: false.
+
+6.  **2.1 User Interfaces**
+    - **Rule:** Count ONLY IF requirement adds/configures UI elements/properties for non-functional purposes (usability, layout, access).
+    - **Evidence:**
+        - RNF03: "gli errori compaiono sotto i campi già durante la compilazione e di nuovo al salvataggio. L'esito del salvataggio è notificato". (Error display, feedback).
+        - RF01: "modulo di inserimento".
+        - RNF04: "invita a sceglierlo dall'elenco". (Warning message).
+    - **Analysis:**
+        - RNF03 specifies error placement ("sotto i campi"). This is a UI property.
+        - RNF03 specifies saving notification ("notificato all'operatore"). This is UI feedback.
+        - RNF04 specifies a warning message.
+        - Are these non-functional? Yes, usability/accessibility.
+        - **Parameters:**
+            - `proprieta`: Properties added (Error placement, Notification).
+            - `elementi_ui`: Types (Text box, Button, Message, Label).
+        - **Source:** P §RNF03, P §RNF04.
+        - **Evidence:** "gli errori compaiono sotto i campi", "L'esito del salvataggio è notificato".
+
+7.  **2.2 Help Methods**
+    - **Rule:** Count ONLY IF requirement asks for help inside software (tooltip, help context, static pages, manual).
+    - **Evidence:** None in Proposal.
+    - **Result:** `presente`: false.
+
+8.  **2.3 Multiple Input Methods**
+    - **Rule:** Count ONLY IF same input (same DET/logic) arrives via multiple methods (screen, file, barcode, mobile).
+    - **Evidence:** Only "modulo di inserimento" (Screen) mentioned.
+    - **Result:** `presente`: false.
+
+9.  **2.4 Multiple Output Methods**
+    - **Rule:** Count ONLY IF same output (same DET/logic) produced via multiple methods (screen, PDF, CSV).
+    - **Evidence:** Only "notificato all'operatore" (Screen) mentioned.
+    - **Result:** `presente`: false.
+
+10. **3.1 Multiple Platforms**
+    - **Rule:** Count ONLY IF same functions run on >1 platform (browser, OS, language).
+    - **Evidence:** Partitions: server: java, frontend: react.
+    - **Analysis:** This is architecture (Frontend/Backend). Does it mean "Multiple Platforms" (e.g. Windows + Linux, Chrome + Firefox)?
+    - **Definition:** "Operazioni fornite per supportare la capacità del software di funzionare su più piattaforme."
+    - **Evidence:** "frontend: react". React runs in browsers. Does it specify multiple browsers? No.
+    - **Partitions:** Server/Client. This is architecture, not necessarily multiple platforms in the SNAP sense (unless specified "Support Windows and Linux").
+    - **Result:** `presente`: false. (No explicit requirement for cross-platform support mentioned).
+
+11. **3.2 Database Technology**
+    - **Rule:** Count ONLY IF requirement adds/modifies DB objects for NFR (performance, capacity, integrity) without changing functionality.
+    - **Evidence:**
+        - RNF02: "un paziente non può avere due allergie con lo stesso allergene, il sistema non consente il salvataggio di un duplicato."
+        - This implies a unique constraint on the database (Integrity).
+        - Creating a unique index or constraint is a 3.2 modification (Type 3 Index or Type 1 Table modification).
+        - RNF03: "Errori compaiono...". Not DB specific.
+    - **Analysis:** RNF02 requires enforcing uniqueness. This is a DB integrity constraint.
+    - **Parameters:**
+        - `RET`, `DET`: Of the most complex FTR impacted. (Patient/Allergy tables).
+        - `modifiche`: List of modification types.
+            - Type 1: Table/Column integrity (Unique constraint).
+            - Type 3: Index (Unique index).
+            - Usually Unique Constraint = Type 1 (Integrity) + Type 3 (Index).
+            - Let's check catalog: "tipo 1... aggiungere o modificare relazioni di integrità referenziale, modificare la chiave primaria". "tipo 3... aggiungere... un indice".
+            - Unique constraint on Allergen for Patient implies a composite key or unique index.
+            - I will count Type 1 (Integrity) and Type 3 (Index).
+            - Let's select Type 1 (Integrity referenziale/Uniqueness).
+    - **Source:** P §RNF02.
+    - **Evidence:** "un paziente non può avere due allergie con lo stesso allergene".
+
+12. **3.3 Batch Processes**
+    - **Rule:** Count ONLY IF batch runs inside boundary without data crossing, recognized as batch by user.
+    - **Evidence:** No batch mentioned.
+    - **Result:** `presente`: false.
+
+13. **4.1 Component Based Software**
+    - **Rule:** Count ONLY IF process uses components within limits (In-house or 3rd party) with specific criteria (encapsulated, versionable, etc.).
+    - **Evidence:** "Modifica evolutiva di OpenMRS 3". OpenMRS is a component/system.
+    - **Analysis:** "OpenMRS 3 (Reference Application 3.8.0)". This is 3rd party software being modified.
+    - **Does the PE use a component?** It uses OpenMRS.
+    - **Rule:** "Un componente software... è un pacchetto software... che incapsula...".
+    - **Evidence:** "Modifica evolutiva di OpenMRS".
+    - **Analysis:** The project is a modification of an existing system. The "Component" is the OpenMRS framework.
+    - **Does it count?** "Contare SOLO SE il processo usa componenti...".
+    - **Evidence:** The proposal doesn't explicitly state "Use Component X". It says "Evolution of OpenMRS".
+    - **Conclusion:** Likely `presente`: false, as it's an evolution of the system, not using external components for specific features within the new scope.
+
+14. **4.2 Multiple Input / Output Interfaces**
+    - **Rule:** Count ONLY IF same data exchange with other systems passes through additional interfaces with same tech.
+    - **Evidence:** No external interfaces mentioned (other than User).
+    - **Result:** `presente`: false.
+
+**Refining 1.1 (Data Entry Validation):**
+- **Levels:**
+    1. Auth (RNF01).
+    2. Format/Type (RF01).
+    3. List Check (RF01).
+    4. Duplicate Check (RNF02).
+    5. Free Text Warning (RNF04).
+    - Chain: Auth -> List Check -> Duplicate Check. (3 levels).
+    - Warning is conditional.
+    - Let's assume 3 levels.
+- **DET:**
+    - Allergene (1)
+    - Reazioni (1)
+    - Gravità (1)
+    - PatientID (for RNF02) (1)
+    - Total 4 DETs.
+- **Source:** P §RF01, P §RNF01, P §RNF02, P §RNF04.
+
+**Refining 1.4 (Internal Data Movements):**
+- **Partitions:** Frontend (React), Server (Java).
+- **PE:** PE-001.
+- **SCU:** PE-001 frontend -> server.
+- **Direction:** Input (Frontend to Server). Output (Server to Frontend).
+- **Synchronous?** Standard web request. Yes.
+- **Count:** 1 SCU.
+- **DET:** Input fields (Allergene, Reazioni, Gravità, Commenti, PatientID). Output (Confirmation, Errors).
+- **DETs transferred:** Allergene, Reazioni, Gravità, Commenti, PatientID. (5 DETs).
+- **FTR:** Patient, Allergy. (2 FTRs).
+
+**Refining 2.1 (User Interfaces):**
+- **Elements:**
+    - Text Box (Input fields).
+    - Button (Save).
+    - Message/Label (Errors, Notification).
+    - Dropdown (List selection).
+- **Properties:** Error placement (RNF03), Notification (RNF03).
+- **Source:** P §RNF03.
+
+**Refining 3.2 (Database Technology):**
+- **Modifications:**
+    - RNF02 "sistema non consente il salvataggio di un duplicato".
+    - This requires Unique Constraint/Index.
+    - Type 1 (Integrity) or Type 3 (Index).
+    - Catalog: "tipo 1... aggiungere o modificare relazioni di integrità referenziale". Unique constraint is integrity.
+    - "tipo 3... aggiungere... un indice". Unique index.
+    - I will include Type 1 and Type 3.
+    - Parameters: `modifiche`: [1, 3].
+    - `RET`, `DET`: Estimated for the table. (Patient/Allergy).
+    - **Source:** P §RNF02.
+
+**Final Check on JSON Structure:**
+- 14 sub-categories.
+- `codice`, `presente`, `elementi`.
+- Inside `elementi`: `scu`, `requisiti`, `parametri`, `stimati`, `fonte`, `evidenza`.
+- `stimati`: list of keys.
+- `requisiti`: list of IDs.
+
+**Specifics for JSON:**
+- 1.1: `presente`: true. `scu`: "PE-001". `requisiti`: ["RF01", "RNF01", "RNF02", "RNF04"]. `parametri`: `livelli_annidamento`, `DET`. `stimati`: ["DET"] (since exact DET count might be derived, but I can estimate 4). `fonte`: "P §RF01, RNF01, RNF02, RNF04". `evidenza`: "allergene, scelto da un elenco... duplicato... avvisa".
+- 1.4: `presente`: true. `scu`: "PE-001 frontend → server". `requisiti`: ["PE-001"]. `parametri`: `FTR`, `DET`. `stimati`: ["FTR", "DET"]. `fonte`: "P §Partizioni, PE-001". `evidenza`: "partizioni... server: java, frontend: react".
+- 2.1: `presente`: true. `scu`: "PE-001". `requisiti`: ["RNF03", "RNF04"]. `parametri`: `proprieta`, `elementi_ui`. `stimati`: ["elementi_ui"]. `fonte`: "P §RNF03". `evidenza`: "errori compaiono sotto i campi... notificato all'operatore".
+- 3.2: `presente`: true. `scu`: "PE-001". `requisiti`: ["RNF02"]. `parametri`: `RET`, `DET`, `modifiche`. `stimati`: ["RET", "DET"]. `fonte`: "P §RNF02". `evidenza`: "non consente il salvataggio di un duplicato".
+- Others: `presente`: false, `elementi`: [].
+
+**Wait, 1.4 Partitions:**
+- Catalog: "Conta SOLO SE PARTIZIONI elenca almeno due partizioni e il processo trasferisce dati da una all'altra."
+- Partitions are: "server: java, frontend: react".
+- Process: "PE-001 Inserimento allergia".
+- Does it transfer data? Yes, Input/Output.
+- SCU format: "PE1 A → B".
+- So `scu`: "PE-001 frontend → server".
+
+**Wait, 3.2 Database:**
+- Parameters: `RET`, `DET`, `modifiche`.
+- `modifiche` is a LIST of numbers.
+- `RET`, `DET` are for the most complex FTR.
+- I need to provide values or null. I should estimate or null.
+- Instruction: "Se un valore è scritto nei documenti o si ricava con certezza, usalo. Se l'elemento c'è ma il valore non è scritto, stimalo... e metti la chiave in 'stimati'."
+- Since table structure is not in Proposal, I must estimate or use null. I will use null for RET/DET and put them in `stimati`.
+- `modifiche`: [1, 3] (Integrity + Index).
+
+**Wait, 1.1 DET:**
+- I estimated 4. I will put "DET" in `stimati` to be safe, or provide the estimate.
+- Instruction: "Se l'elemento c'è ma il valore non è scritto, stimalo... e metti la chiave in 'stimati'."
+- I will provide the estimate (e.g., 4) and mark it as `stimati`.
+
+**Wait, 1.4 FTR/DET:**
+- FTRs: Patient, Allergy. (2).
+- DETs: 5.
+- I will estimate and mark as `stimati`.
+
+**Wait, 2.1 UI:**
+- `elementi_ui`: List of types.
+- `proprieta`: Sum of properties.
+- I will estimate `elementi_ui` (e.g. ["text box", "button", "message"]) and mark as `stimati`.
+
+**Wait, Order:**
+- 1.1, 1.2, 1.3, 1.4, 1.5, 2.1, 2.2, 2.3, 2.4, 3.1, 3.2, 3.3, 4.1, 4.2.
+
+**Wait, 1.5 Data Configuration:**
+- I decided `presente`: false.
+- Reason: PE is "Insert Allergy", not "Manage Allergy List". The configuration is implied to exist, not created/managed by this PE.
+
+**Wait, 4.1 Component:**
+- I decided `presente`: false.
+- Reason: OpenMRS is the base system, not a component used *within* the project scope as a distinct feature (e.g. "Use Payment Component").
+
+**Wait, 3.1 Platforms:**
+- I decided `presente`: false.
+- Reason: React/Java is architecture, not explicit "Support Chrome and Firefox" requirement.
+
+**Wait, 1.2 Logical:**
+- `presente`: false.
+
+**Wait, 1.3 Formatting:**
+- `presente`: false.
+
+**Wait, 2.2 Help:**
+- `presente`: false.
+
+**Wait, 2.3/2.4 Input/Output Methods:**
+- `presente`: false.
+
+**Wait, 3.3 Batch:**
+- `presente`: false.
+
+**Wait, 4.2 Interfaces:**
+- `presente`: false.
+
+**One detail on 1.1 Levels:**
+- RNF04: "quando l'allergene è descritto a testo libero, il sistema avvisa".
+- This is conditional logic.
+- Chain: Input -> Check List/Free -> Check Duplicate -> Check Free Text Warning.
+- Level 1: Input validation.
+- Level 2: List Check.
+- Level 3: Duplicate Check.
+- Level 4: Warning.
+- I will set `livelli_annidamento` to 4 and mark as `stimati`.
+
+**One detail on 1.4:**
+- SCU: "PE-001 frontend → server".
+- FTR: "Patient, Allergy".
+- DET: "Allergene, Reazioni, Gravità, Commenti, PatientID".
+
+**One detail on 3.2:**
+- `modifiche`: [1, 3].
+- `RET`: null, `DET`: null.
+
+**One detail on 2.1:**
+- `elementi_ui`: ["text box", "dropdown", "button", "message"].
+- `proprieta`: 3 (Error placement, Notification, Warning).
+
+**Let's construct the JSON.**
+- Ensure all 14 keys are present.
+- Ensure valid JSON (no comments).
+- Ensure `stimati` array contains keys of parameters that are estimated.
+- Ensure `fonte` is short.
+- Ensure `evidenza` is max 25 words.
+
+**Double Check 1.4 Partitions:**
+- "Partizioni (nella fase Proposal): server: java, frontend: react".
+- "Conta SOLO SE PARTIZIONI elenca almeno due partizioni e il processo trasferisce dati da una all'altra."
+- Yes, 2 partitions.
+- SCU: "PE-001 frontend → server". (Synchronous).
+- If async, 2 SCU. But web form is usually synchronous. I will assume 1 SCU.
+
+**Double Check 3.2:**
+- "Tipo 1... aggiungere o modificare relazioni di integrità referenziale".
+- "Tipo 3... aggiungere... un indice".
+- RNF02 "sistema non consente il salvataggio di un duplicato".
+- This implies a Unique Constraint (Type 1) and likely a Unique Index (Type 3).
+- I will include both [1, 3].
+
+**Double Check 1.1:**
+- "livelli_annidamento": 4 (Input -> List -> Duplicate -> Warning).
+- "DET": 4 (Allergene, Reazioni, Gravità, PatientID).
+- `stimati`: ["DET", "livelli_annidamento"]. (Since not explicitly counted in text).
+
+**Double Check 2.1:**
+- "elementi_ui": ["text box", "dropdown", "button", "message"].
+- "proprieta": 3.
+- `stimati`: ["elementi_ui", "proprieta"].
+
+**Double Check 1.4:**
+- "FTR": 2.
+- "DET": 5.
+- `stimati`: ["FTR", "DET"].
+
+**Double Check 3.2:**
+- "RET": null.
+- "DET": null.
+- "modifiche": [1, 3].
+- `stimati`: ["RET", "DET"].
+
+**Final verification of JSON structure:**
+- Root object.
+- Key "sottocategorie": Array.
+- Objects inside array: "codice", "presente", "elementi".
+- "elementi" is Array.
+- Inside "elementi": "scu", "requisiti", "parametri", "stimati", "fonte", "evidenza".
+- "parametri" is Object.
+- "requisiti" is Array.
+- "stimati" is Array of strings.
+- "presente" is Boolean.
+- All 14 codes.
+
+Let's write the JSON.
